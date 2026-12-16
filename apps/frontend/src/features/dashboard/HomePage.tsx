@@ -52,15 +52,20 @@ export function HomePage() {
 
   return (
     <PageShell>
-      <section className="border-b border-slate-200 bg-gradient-to-b from-brand-50 to-slate-50">
-        <div className="mx-auto max-w-7xl px-4 py-16 text-center sm:px-6 lg:px-8">
-          <span className="inline-flex items-center rounded-full bg-brand-100 px-3 py-1 text-xs font-medium text-brand-700">
+      {/* Hero: nền navy thương hiệu #21408F, chữ trắng - đồng bộ với màn Đăng nhập */}
+      <section className="relative overflow-hidden bg-brand-700">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+          <div className="absolute -left-24 -top-24 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
+          <div className="absolute -bottom-32 right-0 h-80 w-80 rounded-full bg-brand-400/30 blur-3xl" />
+        </div>
+        <div className="relative mx-auto max-w-7xl px-4 py-16 text-center sm:px-6 lg:px-8">
+          <span className="inline-flex items-center rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white ring-1 ring-inset ring-white/20">
             HKMedi One v1.0
           </span>
-          <h1 className="mt-4 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+          <h1 className="mt-4 text-3xl font-bold tracking-tight text-white sm:text-4xl">
             Vận hành doanh nghiệp tập trung, gọn nhẹ và trực quan
           </h1>
-          <p className="mx-auto mt-4 max-w-2xl text-base text-slate-600">
+          <p className="mx-auto mt-4 max-w-2xl text-base text-brand-100">
             Mọi nghiệp vụ nội bộ của doanh nghiệp trên
             cùng một nền tảng, truy cập mượt mà trên mọi thiết bị.
           </p>

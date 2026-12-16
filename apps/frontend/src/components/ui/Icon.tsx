@@ -7,7 +7,6 @@ export type IconName =
   | "attendance"
   | "users"
   | "arrow-right"
-  | "logo"
   | "close"
   | "search"
   | "download"
@@ -70,8 +69,6 @@ const paths: Record<IconName, JSX.Element> = {
     </>
   ),
   "arrow-right": <path d="M5 12h14M13 6l6 6-6 6" />,
-  // Mark chữ "Z" (HKMedi One) - đồng nhất với apps/frontend/public/favicon.svg
-  logo: <path d="M7 8h10L7 16h10" strokeWidth={2.4} />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   search: (
     <>

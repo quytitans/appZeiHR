@@ -135,7 +135,7 @@ export function AttendancePage() {
                 aria-selected={tab === t}
                 onClick={() => setSearchParams({ tab: t }, { replace: true })}
                 className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium transition-colors ${
-                  tab === t ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500 hover:text-slate-700"
+                  tab === t ? "border-brand-700 text-brand-700" : "border-transparent text-slate-500 hover:text-slate-700"
                 }`}
               >
                 {TAB_LABELS[t]}

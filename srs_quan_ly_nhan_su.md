@@ -245,7 +245,7 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
 # 4. Yêu cầu phi chức năng
 
 ## 4.1. Giao diện và khả năng đáp ứng
-- **Thiết kế:** hiện đại, trực quan, dùng **thang màu thương hiệu `brand-*`** (gốc `#4FC9A9`, mint/ngọc lam) xuyên suốt; phân hệ mới không tự thêm màu khác.
+- **Thiết kế:** hiện đại, trực quan, dùng **thang màu thương hiệu `brand-*`** (bộ nhận diện HKMedi: nền `#F3F7FF`/`#FFFFFF`, chữ/nhấn `#21408F`/`#000000`) xuyên suốt; phân hệ mới không tự thêm màu khác.
 - **Trình duyệt hỗ trợ:** Chrome, Safari, Firefox, Edge.
 - **Responsive:** bảng trên desktop chuyển sang dạng thẻ trên mobile.
 

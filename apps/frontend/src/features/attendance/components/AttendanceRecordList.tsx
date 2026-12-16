@@ -39,7 +39,7 @@ export function AttendanceRecordList({ records }: { records: AttendanceRecord[] 
     <>
       <div className="hidden overflow-x-auto md:block">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <thead className="bg-brand-50/70 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
             <tr>
               <th className="px-4 py-3">Ngày</th>
               <th className="px-4 py-3">Nhân viên</th>

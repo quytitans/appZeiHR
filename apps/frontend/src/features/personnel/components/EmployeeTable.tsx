@@ -56,7 +56,7 @@ export function EmployeeTable({
     <div className="hidden overflow-x-auto md:block">
       <table className="w-full text-left text-sm">
         <thead>
-          <tr className="border-b border-slate-200 bg-slate-50/60">
+          <tr className="border-b border-slate-200 bg-brand-50/70">
             <th className="px-4 py-3 font-medium" />
             <th className="px-4 py-3">
               <SortHeader

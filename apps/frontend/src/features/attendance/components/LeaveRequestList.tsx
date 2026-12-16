@@ -34,7 +34,7 @@ export function LeaveRequestList({ requests, showEmployee, emptyText, onSelect }
     <>
       <div className="hidden overflow-x-auto md:block">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <thead className="bg-brand-50/70 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
             <tr>
               {showEmployee && <th className="px-4 py-3">Nhân viên</th>}
               <th className="px-4 py-3">Loại nghỉ</th>

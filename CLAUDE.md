@@ -73,7 +73,22 @@ Xem [README.md](README.md) mục "Chạy thủ công". Lưu ý: `apps/backend/up
 
 - Backend: 1 phân hệ = 1 thư mục `app/modules/<domain>/` gồm `router.py` + `schemas.py` (+ `service.py` nếu có logic đáng tách riêng — xem `app/modules/personnel/` làm mẫu đầy đủ nhất). RBAC qua `require_roles(...)` trong `app/common/deps.py`, khớp 4 vai trò ở SRS mục 2.1.
 - Frontend: 1 phân hệ = 1 thư mục `src/features/<domain>/`, tái dùng component chung ở `src/components/ui/` (Button, Modal, Pagination, Icon...) thay vì viết lại. Xem `src/features/personnel/` làm mẫu tham chiếu (responsive table/card, debounced search, form modal, PDF viewer).
-- Màu sắc: chỉ dùng thang màu `brand-*` định nghĩa ở `apps/frontend/tailwind.config.js` (gốc `#4FC9A9`, mint/ngọc lam) — đây là màu thương hiệu xuyên suốt, không tự thêm màu khác cho các phân hệ mới.
+- Màu sắc: chỉ dùng thang màu `brand-*` định nghĩa ở `apps/frontend/tailwind.config.js` — xem mục "Màu thương hiệu HKMedi" bên dưới. Không tự thêm màu khác cho các phân hệ mới.
+
+## Màu thương hiệu HKMedi (bộ nhận diện chính thức — follow chặt)
+
+| Vai trò (theo bộ nhận diện) | Mã | Token trong app | Dùng cho |
+|---|---|---|---|
+| Màu chính — nền | `#F3F7FF` | `brand-50` | Nền trang (`PageShell`, `body`), đầu bảng (`bg-brand-50/70`), nền icon chip/badge nhạt |
+| Màu chính — nền | `#FFFFFF` | `white` | Thẻ, bảng, popup, header, footer |
+| Màu phụ — chữ/nhấn | `#21408F` (navy) | `brand-700` | Nút chính (`Button` primary), link, chữ nhấn, tab active, logo, hero trang chủ, nền màn Đăng nhập |
+| Màu phụ — chữ | `#000000` | `slate-900` / `slate-800` | Tiêu đề, chữ thường (thang `slate` ánh xanh nhẹ, hợp navy) |
+
+- 2 mốc `brand-50 = #F3F7FF` và `brand-700 = #21408F` là **cố định**; các sắc 100–600, 800–950 chỉ nội suy từ đó cho hover (`brand-800`), viền, focus ring (`brand-500`). Không đổi 2 mốc này.
+- Tô nền đặc màu thương hiệu dùng `bg-brand-700` (không dùng `bg-brand-600`); hover → `brand-800`.
+- Ngoài thang brand chỉ được dùng: `red-*` cho lỗi/xóa, `amber-*` cho cảnh báo/đang chờ/đang phát triển. Không thêm xanh lá, tím, cam...
+- Đổi `tailwind.config.js` xong phải `docker compose restart frontend` — Vite không tự nạp lại config Tailwind.
+- Logo công ty: file gốc `apps/frontend/public/brand/logo-hkmedi.png` (chữ navy, nền trong suốt) — hiển thị qua component `BrandLogo` (Header, Đăng nhập), chỉ đặt trên nền sáng. Favicon/app icon (`public/brand/favicon-32.png`, `favicon.ico`, `apple-touch-icon.png`, `icon-512.png`) = phần chữ "HK" cắt từ logo, chữ trắng trên ô vuông bo góc nền `#21408F`. Đổi logo thì sinh lại các icon này từ file mới, không vẽ tay logo bằng SVG/Icon.
 - Khi đổi model backend (`app/models/`), luôn sinh migration mới: `alembic revision --autogenerate -m "..."`, review file sinh ra trước khi commit. Không dùng `Base.metadata.create_all()`.
 
 ## Mẫu "Phân quyền xem theo chức danh / tài khoản" (dùng lại cho mọi chỗ cần giới hạn người xem)

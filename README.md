@@ -14,7 +14,7 @@ Nền tảng web vận hành nội bộ **HKMedi One** của Zei Group (gom các
 - **Hợp đồng, Phúc lợi, Quản lý tài sản**: frontend còn là trang placeholder (`/contracts`, `/benefits`, `/assets`), triển khai chi tiết ở các lần sau.
 - **Auth/RBAC**: JWT + 4 vai trò hoạt động đầy đủ, khớp bảng phân quyền SRS mục 2.1.
 - **Database**: MySQL, schema quản lý bằng Alembic migration (không dùng `create_all`).
-- **Màu chủ đạo (brand color)**: thang màu mint/ngọc lam dùng xuyên suốt UI — xem [Bảng màu thương hiệu](#bảng-màu-thương-hiệu-brand-color) bên dưới.
+- **Màu chủ đạo (brand color)**: navy HKMedi `#21408F` trên nền `#F3F7FF` — xem [Bảng màu thương hiệu](#bảng-màu-thương-hiệu-brand-color) bên dưới.
 - **Deploy hosting**: xem [`DEPLOYMENT.md`](DEPLOYMENT.md) — chưa xong (còn thiếu object storage cho file upload, tách release/start command...).
 
 ## Công nghệ
@@ -111,17 +111,17 @@ Mở http://localhost:5173.
 
 ## Bảng màu thương hiệu (brand color)
 
-Định nghĩa tại [`apps/frontend/tailwind.config.js`](apps/frontend/tailwind.config.js) dưới tên `brand` (alias `primary`), trích từ mẫu màu xanh mint/ngọc lam được cung cấp (gốc `#4FC9A9`). Đây là màu chủ đạo duy nhất cho toàn bộ hệ thống — mọi màn hình mới nên tái sử dụng thang màu này (`brand-50` → `brand-950`) thay vì tự chọn màu khác, để giữ UI/UX nhất quán xuyên suốt.
+Định nghĩa tại [`apps/frontend/tailwind.config.js`](apps/frontend/tailwind.config.js) dưới tên `brand` (alias `primary`), theo bộ nhận diện HKMedi: nền `#F3F7FF` / `#FFFFFF`, chữ/nhấn `#21408F` (navy) / `#000000`. Quy tắc dùng chi tiết: [CLAUDE.md](CLAUDE.md) mục "Màu thương hiệu HKMedi".
 
 | Token | Hex | Dùng cho |
 | --- | --- | --- |
-| `brand-50` / `brand-100` | `#EFFAF7` / `#DCF4EE` | Nền nhạt, badge |
-| `brand-500` | `#4FC9A9` | Màu gốc tham chiếu |
-| `brand-600` | `#36B08F` | Nút CTA chính, icon nổi bật |
-| `brand-700` | `#2C9076` | Hover/active state, text nhấn |
-| `brand-900` / `brand-950` | `#1D5E4C` / `#123B30` | Text đậm trên nền sáng |
+| `brand-50` | `#F3F7FF` | **Màu chính (nền)** — nền trang, đầu bảng, chip nhạt |
+| `brand-100` / `brand-200` | `#E4ECFC` / `#C9D8F7` | Hover nền nhạt, viền nhạt |
+| `brand-500` | `#466CC6` | Focus ring, chấm/icon nhấn nhỏ |
+| `brand-700` | `#21408F` | **Màu phụ (chữ/nhấn)** — nút chính, link, tab active, logo, hero |
+| `brand-800` | `#1A3374` | Hover của nút chính |
 
-Logo/favicon là mark chữ **"Z"** (HKMedi One) trên nền `brand-600`, định nghĩa tại [`apps/frontend/public/favicon.svg`](apps/frontend/public/favicon.svg) (dùng cho tab trình duyệt) và icon `logo` trong [`Icon.tsx`](apps/frontend/src/components/ui/Icon.tsx) (dùng trong Header/Login) — cả hai dùng chung 1 path để đồng nhất.
+Logo chính thức: [`apps/frontend/public/brand/logo-hkmedi.png`](apps/frontend/public/brand/logo-hkmedi.png), hiển thị qua component [`BrandLogo`](apps/frontend/src/components/ui/BrandLogo.tsx) ở Header và màn Đăng nhập. Favicon tab trình duyệt và icon app (`public/brand/favicon-32.png`, `favicon.ico`, `apple-touch-icon.png`, `icon-512.png`) là phần chữ "HK" cắt từ logo, chữ trắng trên nền navy `#21408F`.
 
 ## Kiến trúc backend (tóm tắt)
 

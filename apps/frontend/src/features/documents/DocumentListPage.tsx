@@ -308,7 +308,7 @@ export function DocumentListPage() {
               {/* Desktop/tablet: bảng */}
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <thead className="bg-brand-50/70 text-xs font-semibold uppercase tracking-wide text-slate-500">
                     <tr>
                       <th className="w-14 px-4 py-3 text-center">STT</th>
                       <th className="px-4 py-3">

@@ -3,11 +3,12 @@
 @tailwind utilities;
 
 :root {
-  --brand-500: #4fc9a9;
+  --brand-50: #f3f7ff;
+  --brand-700: #21408f;
 }
 
 body {
-  @apply bg-slate-50 text-slate-800 antialiased;
+  @apply bg-brand-50 text-slate-800 antialiased;
 }
 
 /* Animation cho ConfirmDialog (components/ui/ConfirmDialog.tsx) */

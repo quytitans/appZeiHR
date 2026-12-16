@@ -19,7 +19,7 @@ interface ConfirmDialogProps {
 
 const TONE = {
   brand: {
-    iconWrap: "bg-brand-50 text-brand-600 ring-8 ring-brand-50/50",
+    iconWrap: "bg-brand-50 text-brand-700 ring-8 ring-brand-50/50",
     button: "",
   },
   danger: {

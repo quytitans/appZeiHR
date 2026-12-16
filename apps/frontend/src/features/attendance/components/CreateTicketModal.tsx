@@ -187,7 +187,7 @@ export function CreateTicketModal({ me, onClose }: CreateTicketModalProps) {
                 type="checkbox"
                 checked={isHalfDay}
                 onChange={(e) => setIsHalfDay(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                className="h-4 w-4 rounded border-slate-300 text-brand-700 focus:ring-brand-500"
               />
               Nghỉ nửa ngày
             </label>
@@ -271,7 +271,7 @@ export function CreateTicketModal({ me, onClose }: CreateTicketModalProps) {
             ) : (
               <ol className="space-y-3">
                 <li className="flex items-center gap-3 text-sm text-slate-600">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold text-white">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-700 text-xs font-semibold text-white">
                     1
                   </span>
                   Bạn tạo ticket

@@ -66,7 +66,7 @@ export function LeaveBalanceConfig() {
       {rows.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <thead className="bg-brand-50/70 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3">Nhân viên</th>
                 {LEAVE_TYPES.map((t) => (

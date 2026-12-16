@@ -75,7 +75,7 @@ export function MultiSelectList({
                 type="checkbox"
                 checked={selected.has(o.id)}
                 onChange={() => toggle(o.id)}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-700 focus:ring-brand-500"
               />
               <span className="min-w-0">
                 <span className="block text-sm text-slate-800">{o.label}</span>

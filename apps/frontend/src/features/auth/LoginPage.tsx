@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { login } from "@/api/auth";
 import { apiClient } from "@/api/client";
 import { Button } from "@/components/ui/Button";
-import { Icon } from "@/components/ui/Icon";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import { useAuthStore } from "@/store/authStore";
 
 function describeLoginError(err: unknown): string {
@@ -43,13 +43,16 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-brand-700 px-4">
+      {/* Nền navy thương hiệu + vệt sáng mờ (giống mặt nền bộ nhận diện) */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+        <div className="absolute -left-32 -top-32 h-96 w-96 rounded-full bg-white/10 blur-3xl" />
+        <div className="absolute -bottom-40 -right-24 h-[28rem] w-[28rem] rounded-full bg-brand-400/30 blur-3xl" />
+      </div>
+      <div className="relative w-full max-w-sm rounded-2xl bg-white p-8 shadow-2xl shadow-brand-950/30">
         <div className="mb-6 flex flex-col items-center text-center">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-600 text-white">
-            <Icon name="logo" className="h-6 w-6" />
-          </span>
-          <h1 className="mt-4 text-lg font-semibold text-slate-900">Đăng nhập HKMedi One v1.0</h1>
+          <BrandLogo className="h-14 w-auto" />
+          <h1 className="mt-6 text-lg font-semibold text-slate-900">Đăng nhập HKMedi One v1.0</h1>
           <p className="mt-1 text-sm text-slate-500">Nền tảng vận hành nội bộ doanh nghiệp</p>
         </div>
 
