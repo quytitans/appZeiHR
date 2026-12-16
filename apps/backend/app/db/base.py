@@ -9,6 +9,7 @@ from app.models.attendance import (  # noqa: F401
 )
 from app.models.benefit import BenefitPlan, BenefitUsageLog, EmployeeBenefit  # noqa: F401
 from app.models.contract import Contract, ContractAppendix  # noqa: F401
+from app.models.document import DocumentCategory, DocumentGroup, IssuedDocument  # noqa: F401
 from app.models.personnel import (  # noqa: F401
     Department,
     EmployeeCodeRegistry,

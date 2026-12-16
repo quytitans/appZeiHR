@@ -19,7 +19,7 @@ export function PlaceholderPage({ icon, title, description }: PlaceholderPagePro
         <h1 className="mt-6 text-2xl font-bold text-slate-900">{title}</h1>
         <p className="mt-3 max-w-md text-sm text-slate-500">{description}</p>
         <span className="mt-6 inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700">
-          Đang được triển khai chi tiết
+          Chức năng đang phát triển
         </span>
         <Link
           to="/"

@@ -5,7 +5,7 @@ export interface ModuleConfig {
   title: string;
   description: string;
   path: string;
-  icon: "personnel" | "contracts" | "benefits" | "attendance" | "users" | "database" | "assets";
+  icon: "personnel" | "contracts" | "benefits" | "attendance" | "users" | "database" | "assets" | "documents" | "training";
   /** Vai trò được phép truy cập, khớp bảng phân quyền SRS mục 2.1 */
   roles: Role[];
 }
@@ -42,6 +42,24 @@ export const MODULES: ModuleConfig[] = [
     description: "Theo dõi tài sản, thiết bị cấp phát cho nhân viên, bàn giao và thu hồi.",
     path: "/assets",
     icon: "assets",
+    roles: ["employee", "line_manager", "hr_admin", "system_admin"],
+  },
+  {
+    // Placeholder - chưa có backend, chờ phát triển sau
+    key: "documents",
+    title: "Tài liệu văn bản ban hành",
+    description: "Quy chế, quy định, quyết định và thông báo nội bộ được công ty ban hành.",
+    path: "/documents",
+    icon: "documents",
+    roles: ["employee", "line_manager", "hr_admin", "system_admin"],
+  },
+  {
+    // Placeholder - chưa có backend, chờ phát triển sau
+    key: "training",
+    title: "Đào tạo nội bộ",
+    description: "Khóa học, tài liệu đào tạo và lộ trình phát triển dành cho nhân viên.",
+    path: "/training",
+    icon: "training",
     roles: ["employee", "line_manager", "hr_admin", "system_admin"],
   },
   {

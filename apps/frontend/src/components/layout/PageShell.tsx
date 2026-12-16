@@ -11,7 +11,7 @@ export function PageShell({ children }: { children: ReactNode }) {
       <footer className="border-t border-slate-200 bg-white px-4 py-6 text-center text-xs text-slate-400">
         {/* TẠM THỜI - xóa khi hoàn thiện app, xem DevRoleSwitcher.tsx */}
         <DevRoleSwitcher />
-        Zei OXA v1.0 &middot; Nội bộ doanh nghiệp
+        HKMedi One v1.0 &middot; Nội bộ doanh nghiệp
       </footer>
     </div>
   );

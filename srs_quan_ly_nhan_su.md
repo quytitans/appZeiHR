@@ -1,4 +1,4 @@
-# Zei OXA v1.0 — Đặc tả Yêu cầu Phần mềm (SRS)
+# HKMedi One v1.0 — Đặc tả Yêu cầu Phần mềm (SRS)
 
 > **Phiên bản tài liệu:** 2026-10-27
 >
@@ -13,12 +13,12 @@
 # 1. Giới thiệu chung
 
 ## 1.1. Mục đích
-Tài liệu này mô tả yêu cầu chức năng và phi chức năng cho **Zei OXA v1.0**, nền tảng web vận hành doanh nghiệp nội bộ của Zei Group. Tài liệu dùng cho hai mục đích:
+Tài liệu này mô tả yêu cầu chức năng và phi chức năng cho **HKMedi One v1.0**, nền tảng web vận hành doanh nghiệp nội bộ của Zei Group. Tài liệu dùng cho hai mục đích:
 - Làm cơ sở để đội phát triển xây dựng từng phân hệ.
 - Làm tài liệu tham chiếu chung cho các bên liên quan trong suốt vòng đời dự án.
 
 ## 1.2. Phạm vi sản phẩm
-Zei OXA số hóa các nghiệp vụ vận hành nội bộ trên cùng một nền tảng:
+HKMedi One số hóa các nghiệp vụ vận hành nội bộ trên cùng một nền tảng:
 - **Nhân sự:** hồ sơ nhân viên, tài liệu đính kèm, dữ liệu nền (phòng ban, chức vụ).
 - **Hợp đồng lao động** và **phúc lợi**.
 - **Chấm công & nghỉ phép:** ticket nghỉ duyệt nhiều cấp, quỹ ngày nghỉ theo loại.
@@ -281,7 +281,7 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
 > Mục này mô tả **những gì đã thực sự được xây dựng** trong code, để khi đổi máy hoặc `git pull` về máy mới có thể dựng lại môi trường và biết chính xác dự án đang ở đâu. **Cập nhật lần cuối: 2026-10-27.** Nếu mục này lệch với code thực tế thì code là nguồn đúng; hãy sửa lại mục này cho khớp.
 
 ## 6.1. Tên sản phẩm & bộ nhận diện
-- **Tên hiển thị:** **Zei OXA v1.0** (lịch sử đổi tên: "HRM Web App" → "Zei Group HR" → "Zei OXA v1.0").
+- **Tên hiển thị:** **HKMedi One v1.0** (lịch sử đổi tên: "HRM Web App" → "Zei Group HR" → "Zei OXA v1.0" → "Zei One v1.0" → "HKMedi One v1.0").
 - **Khẩu hiệu trang chủ:** "Vận hành doanh nghiệp tập trung, gọn nhẹ và trực quan".
 - **Logo/favicon:** mark chữ "Z" trên nền brand — `apps/frontend/public/favicon.svg` và icon `logo` trong `src/components/ui/Icon.tsx`.
 - **Màu chủ đạo:** `apps/frontend/tailwind.config.js` (`brand-50` → `brand-950`).

@@ -24,7 +24,11 @@ export type IconName =
   | "assets"
   | "check"
   | "copy"
-  | "key";
+  | "key"
+  | "documents"
+  | "training"
+  | "star"
+  | "folder";
 
 const paths: Record<IconName, JSX.Element> = {
   personnel: (
@@ -64,7 +68,7 @@ const paths: Record<IconName, JSX.Element> = {
     </>
   ),
   "arrow-right": <path d="M5 12h14M13 6l6 6-6 6" />,
-  // Mark chữ "Z" (Zei OXA) - đồng nhất với apps/frontend/public/favicon.svg
+  // Mark chữ "Z" (HKMedi One) - đồng nhất với apps/frontend/public/favicon.svg
   logo: <path d="M7 8h10L7 16h10" strokeWidth={2.4} />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   search: (
@@ -140,6 +144,25 @@ const paths: Record<IconName, JSX.Element> = {
       <circle cx="8" cy="15.5" r="3.5" />
       <path d="M10.5 13 18 5.5M15.5 8 18 5.5M18 5.5 20.5 8" />
     </>
+  ),
+  documents: (
+    <>
+      <path d="M14 3H7a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 7 21h10a1.5 1.5 0 0 0 1.5-1.5V7.5L14 3Z" />
+      <path d="M14 3v4.5h4.5M9 12h6M9 15.5h6M9 8.5h2" />
+    </>
+  ),
+  training: (
+    <>
+      <path d="M2.5 9 12 4.5 21.5 9 12 13.5 2.5 9Z" />
+      <path d="M6.5 11v4.5c0 1.38 2.46 2.5 5.5 2.5s5.5-1.12 5.5-2.5V11M21.5 9v5" />
+    </>
+  ),
+  // Sao 5 cánh - mặc định chỉ viền; thêm class "fill-current" để tô đặc
+  star: (
+    <path d="M12 3.5l2.6 5.27 5.82.85-4.21 4.1.99 5.79L12 16.77l-5.2 2.74.99-5.79-4.21-4.1 5.82-.85L12 3.5Z" />
+  ),
+  folder: (
+    <path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4.38l2 2.5H19A1.5 1.5 0 0 1 20.5 9.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5V7Z" />
   ),
 };
 

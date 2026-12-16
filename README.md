@@ -1,6 +1,6 @@
-# Zei OXA
+# HKMedi One
 
-Web App Quản lý Nhân sự **Zei OXA**, xây theo `srs_quan_ly_nhan_su.md` (đọc mục 6 "Phụ lục: Trạng thái triển khai hiện tại" trong file đó để biết chính xác hiện trạng code).
+Nền tảng web vận hành nội bộ **HKMedi One** của Zei Group (gom các chức năng nội bộ dùng chung cho toàn công ty), xây theo `srs_quan_ly_nhan_su.md` (đọc mục 6 "Phụ lục: Trạng thái triển khai hiện tại" trong file đó để biết chính xác hiện trạng code).
 
 ## Trạng thái hiện tại
 
@@ -73,6 +73,12 @@ Thông tin tài khoản:
 - Email: `<mã NV>@zeigroup.test`.
 - Mật khẩu chung: `Test@123`.
 
+Tài liệu văn bản ban hành (9 nhóm nghiệp vụ, 6 danh mục, 30 tài liệu kèm file PDF mẫu sinh tự động trong `uploads/documents/`):
+
+```bash
+docker compose exec backend python scripts/seed_documents.py
+```
+
 Script chạy lại nhiều lần vẫn an toàn: nếu đã có dữ liệu thì tự bỏ qua. Muốn làm lại từ đầu: `docker compose down -v` rồi `up -d`, sau đó chạy lại lệnh trên.
 
 Khi chạy dev, chân trang có nút **"Dev · đổi tài khoản"** (TẠM THỜI). Bấm vào sẽ mở dropdown liệt kê 18 tài khoản test, nhóm theo Nhân viên / Trưởng phòng / Giám đốc / CEO / HR / Admin; chọn tài khoản nào thì đăng nhập ngay bằng tài khoản đó. Danh sách nằm ở [`DevRoleSwitcher.tsx`](apps/frontend/src/components/layout/DevRoleSwitcher.tsx) và phải khớp với seed. Khi hoàn thiện app thì xóa file này và dòng `<DevRoleSwitcher />` trong `PageShell.tsx`.
@@ -115,7 +121,7 @@ Mở http://localhost:5173.
 | `brand-700` | `#2C9076` | Hover/active state, text nhấn |
 | `brand-900` / `brand-950` | `#1D5E4C` / `#123B30` | Text đậm trên nền sáng |
 
-Logo/favicon là mark chữ **"Z"** (Zei OXA) trên nền `brand-600`, định nghĩa tại [`apps/frontend/public/favicon.svg`](apps/frontend/public/favicon.svg) (dùng cho tab trình duyệt) và icon `logo` trong [`Icon.tsx`](apps/frontend/src/components/ui/Icon.tsx) (dùng trong Header/Login) — cả hai dùng chung 1 path để đồng nhất.
+Logo/favicon là mark chữ **"Z"** (HKMedi One) trên nền `brand-600`, định nghĩa tại [`apps/frontend/public/favicon.svg`](apps/frontend/public/favicon.svg) (dùng cho tab trình duyệt) và icon `logo` trong [`Icon.tsx`](apps/frontend/src/components/ui/Icon.tsx) (dùng trong Header/Login) — cả hai dùng chung 1 path để đồng nhất.
 
 ## Kiến trúc backend (tóm tắt)
 

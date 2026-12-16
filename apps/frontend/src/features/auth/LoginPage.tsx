@@ -49,8 +49,8 @@ export function LoginPage() {
           <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-600 text-white">
             <Icon name="logo" className="h-6 w-6" />
           </span>
-          <h1 className="mt-4 text-lg font-semibold text-slate-900">Đăng nhập Zei OXA v1.0</h1>
-          <p className="mt-1 text-sm text-slate-500">Quản lý nhân sự nội bộ doanh nghiệp</p>
+          <h1 className="mt-4 text-lg font-semibold text-slate-900">Đăng nhập HKMedi One v1.0</h1>
+          <p className="mt-1 text-sm text-slate-500">Nền tảng vận hành nội bộ doanh nghiệp</p>
         </div>
 
         <form className="space-y-4" onSubmit={handleSubmit}>
