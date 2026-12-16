@@ -28,7 +28,9 @@ export type IconName =
   | "documents"
   | "training"
   | "star"
-  | "folder";
+  | "folder"
+  | "refresh"
+  | "shield";
 
 const paths: Record<IconName, JSX.Element> = {
   personnel: (
@@ -160,6 +162,18 @@ const paths: Record<IconName, JSX.Element> = {
   // Sao 5 cánh - mặc định chỉ viền; thêm class "fill-current" để tô đặc
   star: (
     <path d="M12 3.5l2.6 5.27 5.82.85-4.21 4.1.99 5.79L12 16.77l-5.2 2.74.99-5.79-4.21-4.1 5.82-.85L12 3.5Z" />
+  ),
+  refresh: (
+    <>
+      <path d="M19.5 12a7.5 7.5 0 0 1-12.9 5.2M4.5 12a7.5 7.5 0 0 1 12.9-5.2" />
+      <path d="M17.5 3v3.8h-3.8M6.5 21v-3.8h3.8" />
+    </>
+  ),
+  shield: (
+    <>
+      <path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6L12 3Z" />
+      <path d="m9 12 2 2 4-4" />
+    </>
   ),
   folder: (
     <path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4.38l2 2.5H19A1.5 1.5 0 0 1 20.5 9.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5V7Z" />

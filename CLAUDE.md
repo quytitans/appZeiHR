@@ -76,6 +76,33 @@ Xem [README.md](README.md) mục "Chạy thủ công". Lưu ý: `apps/backend/up
 - Màu sắc: chỉ dùng thang màu `brand-*` định nghĩa ở `apps/frontend/tailwind.config.js` (gốc `#4FC9A9`, mint/ngọc lam) — đây là màu thương hiệu xuyên suốt, không tự thêm màu khác cho các phân hệ mới.
 - Khi đổi model backend (`app/models/`), luôn sinh migration mới: `alembic revision --autogenerate -m "..."`, review file sinh ra trước khi commit. Không dùng `Base.metadata.create_all()`.
 
+## Mẫu "Phân quyền xem theo chức danh / tài khoản" (dùng lại cho mọi chỗ cần giới hạn người xem)
+
+User sẽ áp dụng kiểu phân quyền này ở nhiều chỗ khác. Khi được yêu cầu "phân quyền" cho 1 đối tượng mới (nhóm, thư mục, khóa đào tạo...), làm **đúng theo mẫu này**, không tự nghĩ cơ chế khác. Bản gốc: nhóm nghiệp vụ của Tài liệu văn bản ban hành.
+
+**Quy tắc (giữ nguyên giữa các chỗ):**
+- Mỗi đối tượng có 2 danh sách: **chức danh được xem** (`Position`, ở Master Data) và **tài khoản được xem** (`User`).
+- Cả 2 danh sách trống = **mặc định, tất cả được xem**. Nút **Reset** = xóa sạch 2 danh sách, đưa về mặc định.
+- Có chọn ⇒ người dùng xem được khi **chức danh của hồ sơ nhân viên gắn với tài khoản** nằm trong danh sách chức danh **HOẶC** tài khoản nằm trong danh sách tài khoản (OR, không phải AND).
+- **System Admin luôn xem được tất cả** và là vai trò duy nhất được cấu hình phân quyền (trừ khi user chỉ định thêm vai trò khác).
+- Người không có quyền: đối tượng **biến mất khỏi danh sách** (không hiện mờ/khóa), truy cập trực tiếp trả **404** (không phải 403, để không lộ sự tồn tại), và mọi API con (danh sách tài liệu, tìm kiếm...) cũng phải lọc theo cùng quy tắc.
+
+**Đang áp dụng ở:** (1) nhóm nghiệp vụ Tài liệu văn bản ban hành, (2) mọi chức năng chính ở trang chủ (`MODULE_KEYS`).
+
+**Backend — phần dùng chung, KHÔNG viết lại:**
+- `app/common/access.py`: `user_can_view(user, position_ids, user_ids)` là nơi DUY NHẤT chứa quy tắc; `ACCESS_ADMIN_ROLES`; `MODULE_KEYS` (phải khớp `key` trong `apps/frontend/src/config/modules.ts`); dependency `require_module_access("<key>")` gắn ở cấp router của phân hệ (đã gắn: documents, benefits, attendance; `/personnel` dùng `personnel_router_guard` vì phục vụ cả "personnel" lẫn "master-data").
+- `app/modules/access/`: `GET /access/options` (chức danh + tài khoản active cho popup), `GET /access/modules` (chức năng chính user được xem + cờ `is_restricted`), `GET|PUT /access/modules/{key}`; `validate_access_rule()` và schema `AccessRule {position_ids, user_ids}` dùng lại cho đối tượng khác.
+- Đối tượng có bảng riêng (vd `DocumentGroup`): 2 bảng nối `<object>_positions` / `<object>_users` (PK kép, FK `ondelete="CASCADE"`), relationship `allowed_positions` / `allowed_users` (`lazy="selectin"`) + property `is_restricted`; `GET|PUT .../{id}/access` dùng `AccessRule` + `validate_access_rule`. Đối tượng tĩnh (chức năng chính) thì 2 bảng nối theo mã (`module_access_*`).
+- Thêm chức năng chính mới: thêm key vào `MODULE_KEYS` + `config/modules.ts`, bọc route bằng `guarded("<key>", ...)` trong `App.tsx`, và gắn `require_module_access("<key>")` vào router backend của nó.
+
+**Frontend — phần dùng chung trong `src/components/ui/`:**
+- `AccessButton` (nút "Phân quyền", tô nền + chấm khi đang giới hạn) — chỉ render khi `ACCESS_ADMIN_ROLES` (`src/api/access.ts`) chứa role user.
+- `AccessControlModal` (nhận `subjectName`, `loadAccess`, `saveAccess`, `accessQueryKey`, `invalidateKeys`) — đã gồm `MultiSelectList` 2 cột, dòng trạng thái, Reset/Hủy/Lưu.
+- `ConfirmDialog` — hộp xác nhận chuẩn của app; **không dùng `window.confirm()`** ở bất kỳ đâu (tone `brand` | `danger`).
+- `ModuleGuard` (`components/layout/`) + hook `useVisibleModules` — ẩn/chặn chức năng chính theo quyền.
+
+**Hạn chế đã biết:** file tĩnh phục vụ qua `/files/...` không kiểm tra đăng nhập/quyền — ai có link vẫn tải được. Nếu đối tượng được phân quyền có file đính kèm nhạy cảm, cần chuyển tải file qua endpoint có kiểm tra `can_view_...`.
+
 ## Khi cần chi tiết hơn
 
 - [README.md](README.md) — chạy dự án, kiến trúc backend/frontend tóm tắt.

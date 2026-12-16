@@ -1,0 +1,104 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import delete, func, insert
+from sqlalchemy.orm import Session
+
+from app.common.access import (
+    ACCESS_ADMIN_ROLES,
+    MODULE_KEYS,
+    get_all_module_access,
+    get_module_access,
+    user_can_view,
+)
+from app.common.deps import get_current_user, require_roles
+from app.db.session import get_db
+from app.models.access import module_access_positions, module_access_users
+from app.models.personnel import Employee, Position
+from app.models.user import User
+from app.modules.access.schemas import (
+    AccessAccountOption,
+    AccessOptions,
+    AccessPositionOption,
+    AccessRule,
+    VisibleModuleOut,
+)
+
+router = APIRouter(prefix="/access", tags=["access"], dependencies=[Depends(get_current_user)])
+
+admin_only = [Depends(require_roles(*ACCESS_ADMIN_ROLES))]
+
+
+def validate_access_rule(db: Session, payload: AccessRule) -> tuple[list[Position], list[User]]:
+    """Kiểm tra id chức danh/tài khoản tồn tại; trả về object để gán vào relationship."""
+    position_ids = set(payload.position_ids)
+    user_ids = set(payload.user_ids)
+    positions = db.query(Position).filter(Position.id.in_(position_ids)).all() if position_ids else []
+    users = db.query(User).filter(User.id.in_(user_ids)).all() if user_ids else []
+    if len(positions) != len(position_ids) or len(users) != len(user_ids):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Chức danh hoặc tài khoản không tồn tại")
+    return positions, users
+
+
+@router.get("/options", response_model=AccessOptions, dependencies=admin_only)
+def get_access_options(db: Session = Depends(get_db)):
+    """Danh sách chức danh và tài khoản đang hoạt động để chọn trong popup phân quyền."""
+    positions = db.query(Position).order_by(Position.title).all()
+    rows = (
+        db.query(User, Employee.full_name, Position.title)
+        .outerjoin(Employee, Employee.user_id == User.id)
+        .outerjoin(Position, Position.id == Employee.position_id)
+        .filter(User.is_active.is_(True))
+        .order_by(func.coalesce(Employee.full_name, User.email))
+        .all()
+    )
+    return AccessOptions(
+        positions=[AccessPositionOption(id=p.id, title=p.title) for p in positions],
+        accounts=[
+            AccessAccountOption(id=u.id, email=u.email, full_name=name, position_title=title)
+            for u, name, title in rows
+        ],
+    )
+
+
+# ---------- Chức năng chính ở trang chủ ----------
+
+
+@router.get("/modules", response_model=list[VisibleModuleOut])
+def list_visible_modules(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Các chức năng chính người dùng hiện tại được xem (admin: tất cả, kèm cờ đang giới hạn)."""
+    access = get_all_module_access(db)
+    return [
+        VisibleModuleOut(key=key, is_restricted=bool(pos or usr))
+        for key, (pos, usr) in access.items()
+        if key in MODULE_KEYS and user_can_view(current_user, pos, usr)
+    ]
+
+
+def _check_module_key(module_key: str) -> None:
+    if module_key not in MODULE_KEYS:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy chức năng")
+
+
+@router.get("/modules/{module_key}", response_model=AccessRule, dependencies=admin_only)
+def get_module_access_rule(module_key: str, db: Session = Depends(get_db)):
+    _check_module_key(module_key)
+    position_ids, user_ids = get_module_access(db, module_key)
+    return AccessRule(position_ids=position_ids, user_ids=user_ids)
+
+
+@router.put("/modules/{module_key}", response_model=AccessRule, dependencies=admin_only)
+def update_module_access_rule(module_key: str, payload: AccessRule, db: Session = Depends(get_db)):
+    """Ghi đè phân quyền. Gửi 2 danh sách rỗng = reset về mặc định (tất cả được xem)."""
+    _check_module_key(module_key)
+    positions, users = validate_access_rule(db, payload)
+
+    db.execute(delete(module_access_positions).where(module_access_positions.c.module_key == module_key))
+    db.execute(delete(module_access_users).where(module_access_users.c.module_key == module_key))
+    if positions:
+        db.execute(
+            insert(module_access_positions),
+            [{"module_key": module_key, "position_id": p.id} for p in positions],
+        )
+    if users:
+        db.execute(insert(module_access_users), [{"module_key": module_key, "user_id": u.id} for u in users])
+    db.commit()
+    return AccessRule(position_ids=[p.id for p in positions], user_ids=[u.id for u in users])

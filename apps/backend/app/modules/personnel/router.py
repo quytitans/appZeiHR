@@ -3,6 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
+from app.common.access import personnel_router_guard
 from app.common.deps import get_current_user, require_roles
 from app.common.storage import save_pdf_upload
 from app.db.session import get_db
@@ -25,7 +26,12 @@ from app.modules.personnel.schemas import (
     PositionUpdate,
 )
 
-router = APIRouter(prefix="/personnel", tags=["personnel"], dependencies=[Depends(get_current_user)])
+# Chặn theo phân quyền chức năng chính: /employees* = "personnel", ghi phòng ban/chức vụ = "master-data"
+router = APIRouter(
+    prefix="/personnel",
+    tags=["personnel"],
+    dependencies=[Depends(get_current_user), Depends(personnel_router_guard)],
+)
 
 MANAGE_ROLES = (Role.HR_ADMIN, Role.SYSTEM_ADMIN)
 

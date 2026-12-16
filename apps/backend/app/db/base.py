@@ -1,6 +1,7 @@
 """Import toàn bộ models để Alembic autogenerate nhận diện đầy đủ bảng."""
 
 from app.db.base_class import Base  # noqa: F401
+from app.models.access import module_access_positions, module_access_users  # noqa: F401
 from app.models.attendance import (  # noqa: F401
     AttendanceRecord,
     LeaveApprovalStep,

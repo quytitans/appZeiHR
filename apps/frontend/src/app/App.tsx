@@ -1,5 +1,7 @@
+import type { ReactNode } from "react";
 import { Route, Routes } from "react-router-dom";
 
+import { ModuleGuard } from "@/components/layout/ModuleGuard";
 import { UsersPage } from "@/features/admin/UsersPage";
 import { AssetsPage } from "@/features/assets/AssetsPage";
 import { AttendancePage } from "@/features/attendance/AttendancePage";
@@ -14,22 +16,25 @@ import { EmployeeDetailPage } from "@/features/personnel/EmployeeDetailPage";
 import { PersonnelPage } from "@/features/personnel/PersonnelPage";
 import { TrainingPage } from "@/features/training/TrainingPage";
 
+/** Route của 1 chức năng chính - chặn theo phân quyền (key khớp config/modules.ts) */
+const guarded = (moduleKey: string, element: ReactNode) => <ModuleGuard moduleKey={moduleKey}>{element}</ModuleGuard>;
+
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/personnel" element={<PersonnelPage />} />
-      <Route path="/personnel/:id" element={<EmployeeDetailPage />} />
+      <Route path="/personnel" element={guarded("personnel", <PersonnelPage />)} />
+      <Route path="/personnel/:id" element={guarded("personnel", <EmployeeDetailPage />)} />
       <Route path="/contracts" element={<ContractsPage />} />
-      <Route path="/benefits" element={<BenefitsPage />} />
-      <Route path="/attendance" element={<AttendancePage />} />
-      <Route path="/assets" element={<AssetsPage />} />
-      <Route path="/documents" element={<DocumentsPage />} />
-      <Route path="/documents/:groupId" element={<DocumentListPage />} />
-      <Route path="/training" element={<TrainingPage />} />
-      <Route path="/admin/users" element={<UsersPage />} />
-      <Route path="/master-data" element={<MasterDataPage />} />
+      <Route path="/benefits" element={guarded("benefits", <BenefitsPage />)} />
+      <Route path="/attendance" element={guarded("attendance", <AttendancePage />)} />
+      <Route path="/assets" element={guarded("assets", <AssetsPage />)} />
+      <Route path="/documents" element={guarded("documents", <DocumentsPage />)} />
+      <Route path="/documents/:groupId" element={guarded("documents", <DocumentListPage />)} />
+      <Route path="/training" element={guarded("training", <TrainingPage />)} />
+      <Route path="/admin/users" element={guarded("users", <UsersPage />)} />
+      <Route path="/master-data" element={guarded("master-data", <MasterDataPage />)} />
     </Routes>
   );
 }

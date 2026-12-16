@@ -1,0 +1,40 @@
+import { apiClient } from "@/api/client";
+
+/** Phân quyền xem 1 đối tượng. Cả 2 danh sách rỗng = tất cả được xem (xem CLAUDE.md). */
+export interface AccessRule {
+  position_ids: number[];
+  user_ids: number[];
+}
+
+export interface AccessOptions {
+  positions: { id: number; title: string }[];
+  accounts: { id: number; email: string; full_name: string | null; position_title: string | null }[];
+}
+
+export interface VisibleModule {
+  key: string;
+  is_restricted: boolean;
+}
+
+/** Vai trò được cấu hình phân quyền - khớp ACCESS_ADMIN_ROLES ở backend (app/common/access.py) */
+export const ACCESS_ADMIN_ROLES = ["system_admin"];
+
+export async function getAccessOptions(): Promise<AccessOptions> {
+  const { data } = await apiClient.get<AccessOptions>("/access/options");
+  return data;
+}
+
+export async function listVisibleModules(): Promise<VisibleModule[]> {
+  const { data } = await apiClient.get<VisibleModule[]>("/access/modules");
+  return data;
+}
+
+export async function getModuleAccess(moduleKey: string): Promise<AccessRule> {
+  const { data } = await apiClient.get<AccessRule>(`/access/modules/${moduleKey}`);
+  return data;
+}
+
+export async function updateModuleAccess(moduleKey: string, payload: AccessRule): Promise<AccessRule> {
+  const { data } = await apiClient.put<AccessRule>(`/access/modules/${moduleKey}`, payload);
+  return data;
+}

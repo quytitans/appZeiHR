@@ -4,12 +4,21 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session, joinedload
 
-from app.common.deps import get_current_user
+from app.common.access import ACCESS_ADMIN_ROLES, is_access_admin, require_module_access, user_can_view
+from app.common.deps import get_current_user, require_roles
 from app.db.session import get_db
 from app.models.document import DocumentCategory, DocumentGroup, IssuedDocument
+from app.models.user import User
+from app.modules.access.router import validate_access_rule
+from app.modules.access.schemas import AccessRule
 from app.modules.documents.schemas import DocumentCategoryOut, DocumentGroupOut, IssuedDocumentPageOut
 
-router = APIRouter(prefix="/documents", tags=["documents"], dependencies=[Depends(get_current_user)])
+# Cả phân hệ bị chặn nếu người dùng không được phân quyền chức năng chính "documents"
+router = APIRouter(
+    prefix="/documents",
+    tags=["documents"],
+    dependencies=[Depends(get_current_user), Depends(require_module_access("documents"))],
+)
 
 SORTABLE_FIELDS = {
     "title": IssuedDocument.title,
@@ -21,20 +30,42 @@ SORTABLE_FIELDS = {
 }
 
 
-@router.get("/categories", response_model=list[DocumentCategoryOut])
-def list_categories(db: Session = Depends(get_db)):
-    return db.query(DocumentCategory).order_by(DocumentCategory.name).all()
+# ---------- Phân quyền xem nhóm nghiệp vụ ----------
+
+
+def can_view_group(group: DocumentGroup, user: User) -> bool:
+    """Quy tắc chung ở app/common/access.py (chức danh HOẶC tài khoản; trống = tất cả)."""
+    return user_can_view(
+        user, (p.id for p in group.allowed_positions), (u.id for u in group.allowed_users)
+    )
+
+
+def _get_visible_group(db: Session, group_id: int, user: User) -> DocumentGroup:
+    group = db.get(DocumentGroup, group_id)
+    # Trả 404 cả khi không có quyền để không lộ sự tồn tại của nhóm bị giới hạn
+    if group is None or not can_view_group(group, user):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy nhóm nghiệp vụ")
+    return group
 
 
 def _group_out(group: DocumentGroup, count: int) -> DocumentGroupOut:
     out = DocumentGroupOut.model_validate(group)
     out.document_count = count
+    out.is_restricted = group.is_restricted
     return out
 
 
+# ---------- Danh mục / nhóm nghiệp vụ ----------
+
+
+@router.get("/categories", response_model=list[DocumentCategoryOut])
+def list_categories(db: Session = Depends(get_db)):
+    return db.query(DocumentCategory).order_by(DocumentCategory.name).all()
+
+
 @router.get("/groups", response_model=list[DocumentGroupOut])
-def list_groups(db: Session = Depends(get_db)):
-    """Danh sách nhóm nghiệp vụ kèm số tài liệu của từng nhóm."""
+def list_groups(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Danh sách nhóm nghiệp vụ người dùng được xem, kèm số tài liệu của từng nhóm."""
     rows = (
         db.query(DocumentGroup, func.count(IssuedDocument.id))
         .outerjoin(IssuedDocument, IssuedDocument.group_id == DocumentGroup.id)
@@ -42,16 +73,50 @@ def list_groups(db: Session = Depends(get_db)):
         .order_by(DocumentGroup.sort_order, DocumentGroup.id)
         .all()
     )
-    return [_group_out(group, count) for group, count in rows]
+    return [_group_out(group, count) for group, count in rows if can_view_group(group, current_user)]
 
 
 @router.get("/groups/{group_id}", response_model=DocumentGroupOut)
-def get_group(group_id: int, db: Session = Depends(get_db)):
+def get_group(group_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    group = _get_visible_group(db, group_id, current_user)
+    count = db.query(func.count(IssuedDocument.id)).filter(IssuedDocument.group_id == group_id).scalar() or 0
+    return _group_out(group, count)
+
+
+@router.get(
+    "/groups/{group_id}/access",
+    response_model=AccessRule,
+    dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
+)
+def get_group_access(group_id: int, db: Session = Depends(get_db)):
     group = db.get(DocumentGroup, group_id)
     if group is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy nhóm nghiệp vụ")
-    count = db.query(func.count(IssuedDocument.id)).filter(IssuedDocument.group_id == group_id).scalar() or 0
-    return _group_out(group, count)
+    return AccessRule(
+        position_ids=[p.id for p in group.allowed_positions],
+        user_ids=[u.id for u in group.allowed_users],
+    )
+
+
+@router.put(
+    "/groups/{group_id}/access",
+    response_model=AccessRule,
+    dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
+)
+def update_group_access(group_id: int, payload: AccessRule, db: Session = Depends(get_db)):
+    """Ghi đè phân quyền. Gửi 2 danh sách rỗng = reset về mặc định (tất cả được xem)."""
+    group = db.get(DocumentGroup, group_id)
+    if group is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy nhóm nghiệp vụ")
+
+    positions, users = validate_access_rule(db, payload)
+    group.allowed_positions = positions
+    group.allowed_users = users
+    db.commit()
+    return AccessRule(position_ids=[p.id for p in positions], user_ids=[u.id for u in users])
+
+
+# ---------- Tài liệu ----------
 
 
 @router.get("", response_model=IssuedDocumentPageOut)
@@ -64,11 +129,18 @@ def list_documents(
     sort_by: Literal["title", "description", "file_name", "status", "updated_at"] = Query("updated_at"),
     sort_dir: Literal["asc", "desc"] = Query("desc"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     query = db.query(IssuedDocument).options(joinedload(IssuedDocument.category))
 
     if group_id is not None:
+        _get_visible_group(db, group_id, current_user)
         query = query.filter(IssuedDocument.group_id == group_id)
+    elif not is_access_admin(current_user):
+        # Không chỉ định nhóm -> chỉ trả tài liệu thuộc các nhóm người dùng được xem
+        visible_ids = [g.id for g in db.query(DocumentGroup).all() if can_view_group(g, current_user)]
+        query = query.filter(IssuedDocument.group_id.in_(visible_ids))
+
     if category_id is not None:
         query = query.filter(IssuedDocument.category_id == category_id)
 

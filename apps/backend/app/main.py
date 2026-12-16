@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
+from app.modules.access.router import router as access_router
 from app.modules.attendance.router import router as attendance_router
 from app.modules.auth.router import router as auth_router
 from app.modules.benefits.router import router as benefits_router
@@ -34,6 +35,7 @@ app.include_router(contracts_router, prefix=api_router_prefix)
 app.include_router(benefits_router, prefix=api_router_prefix)
 app.include_router(attendance_router, prefix=api_router_prefix)
 app.include_router(documents_router, prefix=api_router_prefix)
+app.include_router(access_router, prefix=api_router_prefix)
 
 
 @app.get("/health", tags=["health"])

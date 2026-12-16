@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -14,6 +15,8 @@ interface FeatureCardProps {
     active: boolean;
     onToggle: () => void;
   };
+  /** Nút phụ ở góc phải dưới thẻ (vd "Phân quyền"), nằm ngoài vùng link của thẻ */
+  footerAction?: ReactNode;
 }
 
 export function FeatureCard({
@@ -23,6 +26,7 @@ export function FeatureCard({
   to,
   actionLabel = "Truy cập",
   favorite,
+  footerAction,
 }: FeatureCardProps) {
   return (
     <div className="relative h-full">
@@ -65,6 +69,8 @@ export function FeatureCard({
           </span>
         </div>
       )}
+
+      {footerAction && <div className="absolute bottom-5 right-5">{footerAction}</div>}
     </div>
   );
 }

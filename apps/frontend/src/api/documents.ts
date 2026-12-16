@@ -1,3 +1,4 @@
+import type { AccessRule } from "@/api/access";
 import { apiClient } from "@/api/client";
 import type {
   DocumentCategory,
@@ -34,5 +35,16 @@ export async function listDocumentGroups(): Promise<DocumentGroup[]> {
 
 export async function getDocumentGroup(groupId: number): Promise<DocumentGroup> {
   const { data } = await apiClient.get<DocumentGroup>(`/documents/groups/${groupId}`);
+  return data;
+}
+
+export async function getDocumentGroupAccess(groupId: number): Promise<AccessRule> {
+  const { data } = await apiClient.get<AccessRule>(`/documents/groups/${groupId}/access`);
+  return data;
+}
+
+/** Ghi đè phân quyền; gửi 2 danh sách rỗng = reset về "tất cả được xem" */
+export async function updateDocumentGroupAccess(groupId: number, payload: AccessRule): Promise<AccessRule> {
+  const { data } = await apiClient.put<AccessRule>(`/documents/groups/${groupId}/access`, payload);
   return data;
 }

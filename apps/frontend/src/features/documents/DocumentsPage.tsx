@@ -1,14 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
+import { ACCESS_ADMIN_ROLES } from "@/api/access";
 import { listDocumentGroups } from "@/api/documents";
 import { PageShell } from "@/components/layout/PageShell";
+import { AccessButton } from "@/components/ui/AccessButton";
 import { FeatureCard } from "@/components/ui/FeatureCard";
 import { DocumentsLoginRequired } from "@/features/documents/components/DocumentsLoginRequired";
+import { GroupAccessModal } from "@/features/documents/components/GroupAccessModal";
 import { useAuthStore } from "@/store/authStore";
+import type { DocumentGroup } from "@/types/documents";
 
 /** Màn đầu của Tài liệu văn bản ban hành: chọn nhóm nghiệp vụ, bấm vào mới tới bảng tài liệu. */
 export function DocumentsPage() {
   const user = useAuthStore((state) => state.user);
+  const canManageAccess = !!user && ACCESS_ADMIN_ROLES.includes(user.role);
+  const [accessGroup, setAccessGroup] = useState<DocumentGroup | null>(null);
 
   const { data: groups = [], isLoading, isError } = useQuery({
     queryKey: ["document-groups"],
@@ -36,7 +43,7 @@ export function DocumentsPage() {
         )}
         {isLoading && <p className="py-10 text-center text-sm text-slate-400">Đang tải...</p>}
         {!isLoading && !isError && groups.length === 0 && (
-          <p className="py-10 text-center text-sm text-slate-400">Chưa có nhóm nghiệp vụ nào.</p>
+          <p className="py-10 text-center text-sm text-slate-400">Chưa có nhóm nghiệp vụ nào bạn được xem.</p>
         )}
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -48,10 +55,17 @@ export function DocumentsPage() {
               description={group.description ?? ""}
               to={`/documents/${group.id}`}
               actionLabel={`${group.document_count} tài liệu`}
+              footerAction={
+                canManageAccess ? (
+                  <AccessButton restricted={group.is_restricted} onClick={() => setAccessGroup(group)} />
+                ) : undefined
+              }
             />
           ))}
         </div>
       </div>
+
+      {accessGroup && <GroupAccessModal group={accessGroup} onClose={() => setAccessGroup(null)} />}
     </PageShell>
   );
 }

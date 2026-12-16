@@ -18,6 +18,8 @@ export interface DocumentGroup {
   code: string;
   description: string | null;
   document_count: number;
+  /** Đang giới hạn người xem (có chọn chức danh/tài khoản) */
+  is_restricted: boolean;
 }
 
 export interface IssuedDocument {

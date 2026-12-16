@@ -4,6 +4,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session, selectinload
 
+from app.common.access import require_module_access
 from app.common.deps import get_current_employee, get_current_user
 from app.db.session import get_db
 from app.models.attendance import AttendanceRecord, LeaveRequest
@@ -22,7 +23,11 @@ from app.modules.attendance.schemas import (
     WorkflowStepOut,
 )
 
-router = APIRouter(prefix="/attendance", tags=["attendance"], dependencies=[Depends(get_current_user)])
+router = APIRouter(
+    prefix="/attendance",
+    tags=["attendance"],
+    dependencies=[Depends(get_current_user), Depends(require_module_access("attendance"))],
+)
 
 # Được xem toàn bộ dữ liệu chấm công/đơn nghỉ của công ty
 VIEW_ALL_ROLES = (Role.HR_ADMIN, Role.SYSTEM_ADMIN)

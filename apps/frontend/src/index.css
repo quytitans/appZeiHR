@@ -9,3 +9,18 @@
 body {
   @apply bg-slate-50 text-slate-800 antialiased;
 }
+
+/* Animation cho ConfirmDialog (components/ui/ConfirmDialog.tsx) */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes popIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [class*="animate-["] { animation: none !important; }
+}

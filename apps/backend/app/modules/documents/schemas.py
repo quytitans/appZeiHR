@@ -21,6 +21,8 @@ class DocumentGroupOut(BaseModel):
     code: str
     description: str | None
     document_count: int = 0
+    # True khi nhóm đang giới hạn người xem (có ít nhất 1 chức danh/tài khoản được chọn)
+    is_restricted: bool = False
 
 
 class IssuedDocumentOut(BaseModel):

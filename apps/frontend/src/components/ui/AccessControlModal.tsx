@@ -1,0 +1,172 @@
+import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+
+import { getAccessOptions, type AccessRule } from "@/api/access";
+import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Icon } from "@/components/ui/Icon";
+import { Modal } from "@/components/ui/Modal";
+import { MultiSelectList, type MultiSelectOption } from "@/components/ui/MultiSelectList";
+import { getErrorDetail } from "@/lib/errors";
+
+interface AccessControlModalProps {
+  /** Tên đối tượng hiển thị trên tiêu đề, vd "Kế toán", "Hồ sơ nhân sự" */
+  subjectName: string;
+  /** Query key để cache phân quyền hiện tại của đối tượng */
+  accessQueryKey: QueryKey;
+  loadAccess: () => Promise<AccessRule>;
+  saveAccess: (rule: AccessRule) => Promise<AccessRule>;
+  /** Query cần làm mới sau khi lưu (vd danh sách đối tượng để cập nhật cờ is_restricted) */
+  invalidateKeys: QueryKey[];
+  onClose: () => void;
+}
+
+/**
+ * Popup "Phân quyền" dùng chung - mẫu ở CLAUDE.md mục "Phân quyền xem theo chức danh / tài
+ * khoản". Người dùng xem được khi chức danh HOẶC tài khoản của họ được chọn; không chọn gì =
+ * tất cả được xem; Reset đưa về trạng thái đó (lưu ngay sau khi xác nhận).
+ */
+export function AccessControlModal({
+  subjectName,
+  accessQueryKey,
+  loadAccess,
+  saveAccess,
+  invalidateKeys,
+  onClose,
+}: AccessControlModalProps) {
+  const queryClient = useQueryClient();
+  const [positionIds, setPositionIds] = useState<Set<number>>(new Set());
+  const [userIds, setUserIds] = useState<Set<number>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  const optionsQuery = useQuery({ queryKey: ["access-options"], queryFn: getAccessOptions });
+  const accessQuery = useQuery({ queryKey: accessQueryKey, queryFn: loadAccess });
+
+  useEffect(() => {
+    if (accessQuery.data) {
+      setPositionIds(new Set(accessQuery.data.position_ids));
+      setUserIds(new Set(accessQuery.data.user_ids));
+    }
+  }, [accessQuery.data]);
+
+  const saveMutation = useMutation({
+    mutationFn: saveAccess,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: accessQueryKey });
+      invalidateKeys.forEach((key) => queryClient.invalidateQueries({ queryKey: key }));
+      onClose();
+    },
+    onError: (err) => {
+      setConfirmReset(false);
+      setError(getErrorDetail(err) ?? "Không thể lưu phân quyền. Vui lòng thử lại.");
+    },
+  });
+
+  const positionOptions: MultiSelectOption[] = (optionsQuery.data?.positions ?? []).map((p) => ({
+    id: p.id,
+    label: p.title,
+  }));
+  const accountOptions: MultiSelectOption[] = (optionsQuery.data?.accounts ?? []).map((a) => ({
+    id: a.id,
+    label: a.full_name ?? a.email,
+    hint: [a.full_name ? a.email : null, a.position_title].filter(Boolean).join(" · ") || undefined,
+  }));
+
+  const loading = optionsQuery.isLoading || accessQuery.isLoading;
+  const nothingSelected = positionIds.size === 0 && userIds.size === 0;
+  const savedRestricted =
+    !!accessQuery.data && (accessQuery.data.position_ids.length > 0 || accessQuery.data.user_ids.length > 0);
+
+  return (
+    <>
+      <Modal
+        title={`Phân quyền: ${subjectName}`}
+        onClose={onClose}
+        size="xl"
+        footer={
+          <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <Button
+              variant="ghost"
+              onClick={() => setConfirmReset(true)}
+              disabled={saveMutation.isPending || loading}
+            >
+              <Icon name="refresh" className="h-4 w-4" />
+              Reset về mặc định
+            </Button>
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={onClose} disabled={saveMutation.isPending}>
+                Hủy
+              </Button>
+              <Button
+                onClick={() => {
+                  setError(null);
+                  saveMutation.mutate({ position_ids: [...positionIds], user_ids: [...userIds] });
+                }}
+                disabled={saveMutation.isPending || loading}
+              >
+                {saveMutation.isPending && !confirmReset ? "Đang lưu..." : "Lưu"}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-brand-50 px-3 py-2.5 text-sm text-brand-800">
+          <Icon name="shield" className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            {nothingSelected
+              ? "Chưa giới hạn: tất cả mọi người đều xem được."
+              : "Chỉ những người có chức danh HOẶC tài khoản được chọn dưới đây mới xem được. Quản trị hệ thống luôn xem được."}
+          </p>
+        </div>
+
+        {loading ? (
+          <p className="py-10 text-center text-sm text-slate-400">Đang tải...</p>
+        ) : optionsQuery.isError || accessQuery.isError ? (
+          <p className="py-10 text-center text-sm text-red-600">Không tải được dữ liệu phân quyền.</p>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            <MultiSelectList
+              title="Chức danh"
+              options={positionOptions}
+              selected={positionIds}
+              onChange={setPositionIds}
+              placeholder="Lọc chức danh..."
+            />
+            <MultiSelectList
+              title="Tài khoản nhân sự"
+              options={accountOptions}
+              selected={userIds}
+              onChange={setUserIds}
+              placeholder="Lọc theo tên, email, chức danh..."
+            />
+          </div>
+        )}
+
+        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+      </Modal>
+
+      {confirmReset && (
+        <ConfirmDialog
+          icon="refresh"
+          title="Reset phân quyền?"
+          message={
+            <>
+              {savedRestricted ? "Toàn bộ chức danh và tài khoản đã chọn cho " : "Phân quyền của "}
+              <strong className="text-slate-700">{subjectName}</strong>{" "}
+              {savedRestricted ? "sẽ bị xóa." : "sẽ trở về mặc định."} Sau đó{" "}
+              <span className="font-medium text-brand-700">tất cả mọi người đều xem được</span>.
+            </>
+          }
+          confirmLabel="Reset"
+          loading={saveMutation.isPending}
+          onCancel={() => setConfirmReset(false)}
+          onConfirm={() => {
+            setError(null);
+            saveMutation.mutate({ position_ids: [], user_ids: [] });
+          }}
+        />
+      )}
+    </>
+  );
+}

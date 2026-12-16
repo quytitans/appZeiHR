@@ -1,20 +1,34 @@
+import { useState } from "react";
+
+import { ACCESS_ADMIN_ROLES, getModuleAccess, updateModuleAccess } from "@/api/access";
 import { PageShell } from "@/components/layout/PageShell";
+import { AccessButton } from "@/components/ui/AccessButton";
+import { AccessControlModal } from "@/components/ui/AccessControlModal";
 import { FeatureCard } from "@/components/ui/FeatureCard";
 import { Icon } from "@/components/ui/Icon";
 import { MODULES, type ModuleConfig } from "@/config/modules";
+import { useVisibleModules } from "@/hooks/useVisibleModules";
 import { useAuthStore } from "@/store/authStore";
 import { useFavoritesStore } from "@/store/favoritesStore";
 
 const EMPTY: string[] = [];
 
 export function HomePage() {
-  const userKey = useAuthStore((s) => (s.user ? String(s.user.id) : "guest"));
+  const user = useAuthStore((s) => s.user);
+  const userKey = user ? String(user.id) : "guest";
+  const canManageAccess = !!user && ACCESS_ADMIN_ROLES.includes(user.role);
   const favoriteKeys = useFavoritesStore((s) => s.byUser[userKey] ?? EMPTY);
   const toggleFavorite = useFavoritesStore((s) => s.toggle);
+  const { visible, isLoading, isLoggedIn } = useVisibleModules();
+  const [accessModule, setAccessModule] = useState<ModuleConfig | null>(null);
 
-  // Giữ thứ tự theo lúc bấm chọn; bỏ qua key không còn tồn tại trong MODULES
+  // Chỉ hiện chức năng được phân quyền. Chưa đăng nhập -> hiện tất cả (trang con tự yêu cầu
+  // đăng nhập); đang tải -> chưa hiện gì để không nháy chức năng bị giới hạn.
+  const modules = !isLoggedIn ? MODULES : visible ? MODULES.filter((m) => visible.has(m.key)) : [];
+
+  // Giữ thứ tự theo lúc bấm chọn; bỏ qua key không còn tồn tại / không còn được xem
   const favoriteModules = favoriteKeys
-    .map((key) => MODULES.find((m) => m.key === key))
+    .map((key) => modules.find((m) => m.key === key))
     .filter((m): m is ModuleConfig => Boolean(m));
 
   const renderCard = (mod: ModuleConfig) => (
@@ -28,6 +42,11 @@ export function HomePage() {
         active: favoriteKeys.includes(mod.key),
         onToggle: () => toggleFavorite(userKey, mod.key),
       }}
+      footerAction={
+        canManageAccess ? (
+          <AccessButton restricted={!!visible?.get(mod.key)?.is_restricted} onClick={() => setAccessModule(mod)} />
+        ) : undefined
+      }
     />
   );
 
@@ -66,12 +85,29 @@ export function HomePage() {
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="mb-6 flex items-baseline justify-between">
           <h2 className="text-lg font-semibold text-slate-900">Chức năng chính</h2>
-          <span className="text-sm text-slate-400">{MODULES.length} phân hệ</span>
+          {!isLoading && <span className="text-sm text-slate-400">{modules.length} phân hệ</span>}
         </div>
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {MODULES.map(renderCard)}
-        </div>
+        {isLoading ? (
+          <div className="flex justify-center py-12">
+            <Icon name="spinner" className="h-6 w-6 animate-spin text-brand-500" />
+          </div>
+        ) : modules.length === 0 ? (
+          <p className="py-12 text-center text-sm text-slate-400">Bạn chưa được cấp quyền chức năng nào.</p>
+        ) : (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">{modules.map(renderCard)}</div>
+        )}
       </section>
+
+      {accessModule && (
+        <AccessControlModal
+          subjectName={accessModule.title}
+          accessQueryKey={["module-access", accessModule.key]}
+          loadAccess={() => getModuleAccess(accessModule.key)}
+          saveAccess={(rule) => updateModuleAccess(accessModule.key, rule)}
+          invalidateKeys={[["visible-modules"]]}
+          onClose={() => setAccessModule(null)}
+        />
+      )}
     </PageShell>
   );
 }

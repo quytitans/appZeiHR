@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
+from app.common.access import require_module_access
 from app.common.deps import get_current_user, require_roles
 from app.db.session import get_db
 from app.models.benefit import BenefitPlan, EmployeeBenefit
@@ -12,7 +13,11 @@ from app.modules.benefits.schemas import (
     EmployeeBenefitOut,
 )
 
-router = APIRouter(prefix="/benefits", tags=["benefits"], dependencies=[Depends(get_current_user)])
+router = APIRouter(
+    prefix="/benefits",
+    tags=["benefits"],
+    dependencies=[Depends(get_current_user), Depends(require_module_access("benefits"))],
+)
 
 MANAGE_ROLES = (Role.HR_ADMIN, Role.SYSTEM_ADMIN)
 

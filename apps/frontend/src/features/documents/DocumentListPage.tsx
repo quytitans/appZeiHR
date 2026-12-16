@@ -82,6 +82,30 @@ function StatusBadge({ status }: { status: DocumentStatus }) {
   );
 }
 
+/** Nút Sửa / Xóa - TODO: chưa có chức năng, để tạm giống nút "Upload tài liệu" */
+function RowActions({ doc }: { doc: IssuedDocument }) {
+  return (
+    <div className="flex items-center gap-1">
+      <button
+        type="button"
+        title="Sửa"
+        aria-label={`Sửa tài liệu ${doc.title}`}
+        className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-brand-50 hover:text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+      >
+        <Icon name="edit" className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        title="Xóa"
+        aria-label={`Xóa tài liệu ${doc.title}`}
+        className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+      >
+        <Icon name="trash" className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
 function DownloadLink({ doc }: { doc: IssuedDocument }) {
   return (
     <a
@@ -302,6 +326,9 @@ export function DocumentListPage() {
                       <th className="w-40 px-4 py-3">
                         <SortHeader label="Ngày sửa đổi lần cuối" field="updated_at" {...sortProps} />
                       </th>
+                      <th className="w-24 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Thao tác
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -321,6 +348,9 @@ export function DocumentListPage() {
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-slate-600">
                           {formatDateTime(doc.updated_at)}
+                        </td>
+                        <td className="px-3 py-2">
+                          <RowActions doc={doc} />
                         </td>
                       </tr>
                     ))}
@@ -343,7 +373,10 @@ export function DocumentListPage() {
                     </div>
                     {doc.description && <p className="text-sm text-slate-600">{doc.description}</p>}
                     <DownloadLink doc={doc} />
-                    <p className="text-xs text-slate-400">Sửa đổi lần cuối: {formatDateTime(doc.updated_at)}</p>
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-xs text-slate-400">Sửa đổi lần cuối: {formatDateTime(doc.updated_at)}</p>
+                      <RowActions doc={doc} />
+                    </div>
                   </li>
                 ))}
               </ul>

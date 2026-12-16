@@ -1,6 +1,7 @@
 import type { Role } from "@/types/auth";
 
 export interface ModuleConfig {
+  /** Mã chức năng - PHẢI khớp MODULE_KEYS ở backend (app/common/access.py) để phân quyền hoạt động */
   key: string;
   title: string;
   description: string;

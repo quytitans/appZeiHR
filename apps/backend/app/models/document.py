@@ -2,10 +2,26 @@
 
 import enum
 
-from sqlalchemy import Enum, ForeignKey, Integer, String, Text
+from sqlalchemy import Column, Enum, ForeignKey, Integer, String, Table, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base_class import Base, TimestampMixin
+
+# Phân quyền xem nhóm nghiệp vụ: chức danh / tài khoản được phép xem.
+# Cả 2 bảng đều trống cho 1 nhóm = mặc định, ai cũng xem được.
+document_group_positions = Table(
+    "document_group_positions",
+    Base.metadata,
+    Column("group_id", ForeignKey("document_groups.id", ondelete="CASCADE"), primary_key=True),
+    Column("position_id", ForeignKey("positions.id", ondelete="CASCADE"), primary_key=True),
+)
+
+document_group_users = Table(
+    "document_group_users",
+    Base.metadata,
+    Column("group_id", ForeignKey("document_groups.id", ondelete="CASCADE"), primary_key=True),
+    Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+)
 
 
 class DocumentStatus(str, enum.Enum):
@@ -28,6 +44,16 @@ class DocumentGroup(TimestampMixin, Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
 
     documents: Mapped[list["IssuedDocument"]] = relationship("IssuedDocument", back_populates="group")
+    allowed_positions: Mapped[list["Position"]] = relationship(  # noqa: F821
+        "Position", secondary=document_group_positions, lazy="selectin"
+    )
+    allowed_users: Mapped[list["User"]] = relationship(  # noqa: F821
+        "User", secondary=document_group_users, lazy="selectin"
+    )
+
+    @property
+    def is_restricted(self) -> bool:
+        return bool(self.allowed_positions or self.allowed_users)
 
 
 class DocumentCategory(TimestampMixin, Base):
