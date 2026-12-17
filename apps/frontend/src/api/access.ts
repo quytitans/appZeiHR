@@ -1,9 +1,13 @@
 import { apiClient } from "@/api/client";
 
-/** Phân quyền xem 1 đối tượng. Cả 2 danh sách rỗng = tất cả được xem (xem CLAUDE.md). */
+/**
+ * Phân quyền xem 1 đối tượng. Cả 2 danh sách rỗng = tất cả được xem (xem CLAUDE.md).
+ * is_blocked=true ghi đè 2 danh sách: không ai xem được trừ ACCESS_ADMIN_ROLES.
+ */
 export interface AccessRule {
   position_ids: number[];
   user_ids: number[];
+  is_blocked: boolean;
 }
 
 export interface AccessOptions {
@@ -14,6 +18,7 @@ export interface AccessOptions {
 export interface VisibleModule {
   key: string;
   is_restricted: boolean;
+  is_blocked: boolean;
 }
 
 /** Vai trò được cấu hình phân quyền - khớp ACCESS_ADMIN_ROLES ở backend (app/common/access.py) */

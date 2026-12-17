@@ -36,7 +36,7 @@ SORTABLE_FIELDS = {
 def can_view_group(group: DocumentGroup, user: User) -> bool:
     """Quy tắc chung ở app/common/access.py (chức danh HOẶC tài khoản; trống = tất cả)."""
     return user_can_view(
-        user, (p.id for p in group.allowed_positions), (u.id for u in group.allowed_users)
+        user, (p.id for p in group.allowed_positions), (u.id for u in group.allowed_users), group.is_blocked
     )
 
 
@@ -52,6 +52,7 @@ def _group_out(group: DocumentGroup, count: int) -> DocumentGroupOut:
     out = DocumentGroupOut.model_validate(group)
     out.document_count = count
     out.is_restricted = group.is_restricted
+    out.is_blocked = group.is_blocked
     return out
 
 
@@ -95,6 +96,7 @@ def get_group_access(group_id: int, db: Session = Depends(get_db)):
     return AccessRule(
         position_ids=[p.id for p in group.allowed_positions],
         user_ids=[u.id for u in group.allowed_users],
+        is_blocked=group.is_blocked,
     )
 
 
@@ -112,8 +114,11 @@ def update_group_access(group_id: int, payload: AccessRule, db: Session = Depend
     positions, users = validate_access_rule(db, payload)
     group.allowed_positions = positions
     group.allowed_users = users
+    group.is_blocked = payload.is_blocked
     db.commit()
-    return AccessRule(position_ids=[p.id for p in positions], user_ids=[u.id for u in users])
+    return AccessRule(
+        position_ids=[p.id for p in positions], user_ids=[u.id for u in users], is_blocked=group.is_blocked
+    )
 
 
 # ---------- Tài liệu ----------

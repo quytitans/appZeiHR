@@ -2,7 +2,7 @@
 
 import enum
 
-from sqlalchemy import Column, Enum, ForeignKey, Integer, String, Table, Text
+from sqlalchemy import Boolean, Column, Enum, ForeignKey, Integer, String, Table, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base_class import Base, TimestampMixin
@@ -42,6 +42,9 @@ class DocumentGroup(TimestampMixin, Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Thứ tự hiển thị trên màn chọn nhóm (nhỏ đứng trước)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    # Chặn hoàn toàn với mọi vai trò trừ ACCESS_ADMIN_ROLES, bất kể allowed_positions/allowed_users
+    # (xem user_can_view ở app/common/access.py) - nút "Chặn tất cả" riêng trong popup Phân quyền.
+    is_blocked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
 
     documents: Mapped[list["IssuedDocument"]] = relationship("IssuedDocument", back_populates="group")
     allowed_positions: Mapped[list["Position"]] = relationship(  # noqa: F821

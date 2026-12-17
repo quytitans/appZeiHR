@@ -20,6 +20,8 @@ export interface DocumentGroup {
   document_count: number;
   /** Đang giới hạn người xem (có chọn chức danh/tài khoản) */
   is_restricted: boolean;
+  /** Bị chặn hoàn toàn - ưu tiên cao hơn is_restricted */
+  is_blocked: boolean;
 }
 
 export interface IssuedDocument {

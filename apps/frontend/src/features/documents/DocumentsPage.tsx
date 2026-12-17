@@ -57,7 +57,11 @@ export function DocumentsPage() {
               actionLabel={`${group.document_count} tài liệu`}
               footerAction={
                 canManageAccess ? (
-                  <AccessButton restricted={group.is_restricted} onClick={() => setAccessGroup(group)} />
+                  <AccessButton
+                    restricted={group.is_restricted}
+                    blocked={group.is_blocked}
+                    onClick={() => setAccessGroup(group)}
+                  />
                 ) : undefined
               }
             />

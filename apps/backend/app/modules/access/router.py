@@ -6,12 +6,14 @@ from app.common.access import (
     ACCESS_ADMIN_ROLES,
     MODULE_KEYS,
     get_all_module_access,
+    get_blocked_modules,
     get_module_access,
+    is_module_blocked,
     user_can_view,
 )
 from app.common.deps import get_current_user, require_roles
 from app.db.session import get_db
-from app.models.access import module_access_positions, module_access_users
+from app.models.access import module_access_positions, module_access_users, module_blocks
 from app.models.personnel import Employee, Position
 from app.models.user import User
 from app.modules.access.schemas import (
@@ -64,12 +66,13 @@ def get_access_options(db: Session = Depends(get_db)):
 
 @router.get("/modules", response_model=list[VisibleModuleOut])
 def list_visible_modules(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    """Các chức năng chính người dùng hiện tại được xem (admin: tất cả, kèm cờ đang giới hạn)."""
+    """Các chức năng chính người dùng hiện tại được xem (admin: tất cả, kèm cờ đang giới hạn/chặn)."""
     access = get_all_module_access(db)
+    blocked = get_blocked_modules(db)
     return [
-        VisibleModuleOut(key=key, is_restricted=bool(pos or usr))
+        VisibleModuleOut(key=key, is_restricted=bool(pos or usr), is_blocked=key in blocked)
         for key, (pos, usr) in access.items()
-        if key in MODULE_KEYS and user_can_view(current_user, pos, usr)
+        if key in MODULE_KEYS and user_can_view(current_user, pos, usr, key in blocked)
     ]
 
 
@@ -82,7 +85,7 @@ def _check_module_key(module_key: str) -> None:
 def get_module_access_rule(module_key: str, db: Session = Depends(get_db)):
     _check_module_key(module_key)
     position_ids, user_ids = get_module_access(db, module_key)
-    return AccessRule(position_ids=position_ids, user_ids=user_ids)
+    return AccessRule(position_ids=position_ids, user_ids=user_ids, is_blocked=is_module_blocked(db, module_key))
 
 
 @router.put("/modules/{module_key}", response_model=AccessRule, dependencies=admin_only)
@@ -100,5 +103,12 @@ def update_module_access_rule(module_key: str, payload: AccessRule, db: Session 
         )
     if users:
         db.execute(insert(module_access_users), [{"module_key": module_key, "user_id": u.id} for u in users])
+
+    db.execute(delete(module_blocks).where(module_blocks.c.module_key == module_key))
+    if payload.is_blocked:
+        db.execute(insert(module_blocks).values(module_key=module_key))
+
     db.commit()
-    return AccessRule(position_ids=[p.id for p in positions], user_ids=[u.id for u in users])
+    return AccessRule(
+        position_ids=[p.id for p in positions], user_ids=[u.id for u in users], is_blocked=payload.is_blocked
+    )

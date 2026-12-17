@@ -29,7 +29,8 @@ export type IconName =
   | "star"
   | "folder"
   | "refresh"
-  | "shield";
+  | "shield"
+  | "lock";
 
 const paths: Record<IconName, JSX.Element> = {
   personnel: (
@@ -174,6 +175,12 @@ const paths: Record<IconName, JSX.Element> = {
   ),
   folder: (
     <path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4.38l2 2.5H19A1.5 1.5 0 0 1 20.5 9.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5V7Z" />
+  ),
+  lock: (
+    <>
+      <rect x="5" y="10.5" width="14" height="10" rx="1.5" />
+      <path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" />
+    </>
   ),
 };
 

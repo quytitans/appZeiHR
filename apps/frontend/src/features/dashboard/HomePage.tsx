@@ -44,7 +44,11 @@ export function HomePage() {
       }}
       footerAction={
         canManageAccess ? (
-          <AccessButton restricted={!!visible?.get(mod.key)?.is_restricted} onClick={() => setAccessModule(mod)} />
+          <AccessButton
+            restricted={!!visible?.get(mod.key)?.is_restricted}
+            blocked={!!visible?.get(mod.key)?.is_blocked}
+            onClick={() => setAccessModule(mod)}
+          />
         ) : undefined
       }
     />

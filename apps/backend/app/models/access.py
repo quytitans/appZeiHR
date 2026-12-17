@@ -22,3 +22,12 @@ module_access_users = Table(
     Column("module_key", String(50), primary_key=True),
     Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
 )
+
+# Chặn hoàn toàn 1 chức năng với mọi vai trò trừ ACCESS_ADMIN_ROLES, bất kể chức danh/tài khoản
+# được chọn ở module_access_positions/users (xem user_can_view ở app/common/access.py). Có dòng
+# cho 1 mã = đang bị chặn; không có dòng = không chặn.
+module_blocks = Table(
+    "module_blocks",
+    Base.metadata,
+    Column("module_key", String(50), primary_key=True),
+)

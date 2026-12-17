@@ -23,6 +23,8 @@ class DocumentGroupOut(BaseModel):
     document_count: int = 0
     # True khi nhóm đang giới hạn người xem (có ít nhất 1 chức danh/tài khoản được chọn)
     is_restricted: bool = False
+    # True khi nhóm bị chặn hoàn toàn (nút "Chặn tất cả") - ưu tiên cao hơn is_restricted
+    is_blocked: bool = False
 
 
 class IssuedDocumentOut(BaseModel):

@@ -39,9 +39,11 @@ export function AccessControlModal({
   const [userIds, setUserIds] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmBlock, setConfirmBlock] = useState(false);
 
   const optionsQuery = useQuery({ queryKey: ["access-options"], queryFn: getAccessOptions });
   const accessQuery = useQuery({ queryKey: accessQueryKey, queryFn: loadAccess });
+  const isBlocked = !!accessQuery.data?.is_blocked;
 
   useEffect(() => {
     if (accessQuery.data) {
@@ -59,6 +61,7 @@ export function AccessControlModal({
     },
     onError: (err) => {
       setConfirmReset(false);
+      setConfirmBlock(false);
       setError(getErrorDetail(err) ?? "Không thể lưu phân quyền. Vui lòng thử lại.");
     },
   });
@@ -86,14 +89,25 @@ export function AccessControlModal({
         size="xl"
         footer={
           <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <Button
-              variant="ghost"
-              onClick={() => setConfirmReset(true)}
-              disabled={saveMutation.isPending || loading}
-            >
-              <Icon name="refresh" className="h-4 w-4" />
-              Reset về mặc định
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="ghost"
+                onClick={() => setConfirmReset(true)}
+                disabled={saveMutation.isPending || loading}
+              >
+                <Icon name="refresh" className="h-4 w-4" />
+                Reset về mặc định
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => setConfirmBlock(true)}
+                disabled={saveMutation.isPending || loading}
+                className={isBlocked ? "!bg-red-50 !text-red-700 hover:!bg-red-100" : ""}
+              >
+                <Icon name="lock" className="h-4 w-4" />
+                {isBlocked ? "Đang chặn tất cả" : "Chặn tất cả"}
+              </Button>
+            </div>
             <div className="flex gap-2">
               <Button variant="secondary" onClick={onClose} disabled={saveMutation.isPending}>
                 Hủy
@@ -101,31 +115,41 @@ export function AccessControlModal({
               <Button
                 onClick={() => {
                   setError(null);
-                  saveMutation.mutate({ position_ids: [...positionIds], user_ids: [...userIds] });
+                  saveMutation.mutate({ position_ids: [...positionIds], user_ids: [...userIds], is_blocked: isBlocked });
                 }}
                 disabled={saveMutation.isPending || loading}
               >
-                {saveMutation.isPending && !confirmReset ? "Đang lưu..." : "Lưu"}
+                {saveMutation.isPending && !confirmReset && !confirmBlock ? "Đang lưu..." : "Lưu"}
               </Button>
             </div>
           </div>
         }
       >
-        <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-brand-50 px-3 py-2.5 text-sm text-brand-800">
-          <Icon name="shield" className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>
-            {nothingSelected
-              ? "Chưa giới hạn: tất cả mọi người đều xem được."
-              : "Chỉ những người có chức danh HOẶC tài khoản được chọn dưới đây mới xem được. Quản trị hệ thống luôn xem được."}
-          </p>
-        </div>
+        {isBlocked ? (
+          <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-800">
+            <Icon name="lock" className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>
+              Đang <strong>chặn hoàn toàn</strong> - không ai xem được trừ Quản trị hệ thống, bất kể chức danh/tài
+              khoản chọn bên dưới. Bấm "Đang chặn tất cả" ở góc dưới để bỏ chặn.
+            </p>
+          </div>
+        ) : (
+          <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-brand-50 px-3 py-2.5 text-sm text-brand-800">
+            <Icon name="shield" className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>
+              {nothingSelected
+                ? "Chưa giới hạn: tất cả mọi người đều xem được."
+                : "Chỉ những người có chức danh HOẶC tài khoản được chọn dưới đây mới xem được. Quản trị hệ thống luôn xem được."}
+            </p>
+          </div>
+        )}
 
         {loading ? (
           <p className="py-10 text-center text-sm text-slate-400">Đang tải...</p>
         ) : optionsQuery.isError || accessQuery.isError ? (
           <p className="py-10 text-center text-sm text-red-600">Không tải được dữ liệu phân quyền.</p>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className={`grid gap-4 md:grid-cols-2 ${isBlocked ? "pointer-events-none opacity-40" : ""}`}>
             <MultiSelectList
               title="Chức danh"
               options={positionOptions}
@@ -163,7 +187,36 @@ export function AccessControlModal({
           onCancel={() => setConfirmReset(false)}
           onConfirm={() => {
             setError(null);
-            saveMutation.mutate({ position_ids: [], user_ids: [] });
+            saveMutation.mutate({ position_ids: [], user_ids: [], is_blocked: false });
+          }}
+        />
+      )}
+
+      {confirmBlock && (
+        <ConfirmDialog
+          icon="lock"
+          tone={isBlocked ? "brand" : "danger"}
+          title={isBlocked ? "Bỏ chặn?" : "Chặn tất cả?"}
+          message={
+            isBlocked ? (
+              <>
+                <strong className="text-slate-700">{subjectName}</strong> sẽ hiện lại theo phân quyền chức danh/tài
+                khoản bên dưới (hoặc tất cả được xem nếu chưa chọn gì).
+              </>
+            ) : (
+              <>
+                <strong className="text-slate-700">{subjectName}</strong> sẽ bị chặn với{" "}
+                <span className="font-medium text-red-700">tất cả mọi người trừ Quản trị hệ thống</span>, bất kể
+                chức danh/tài khoản đã chọn.
+              </>
+            )
+          }
+          confirmLabel={isBlocked ? "Bỏ chặn" : "Chặn tất cả"}
+          loading={saveMutation.isPending}
+          onCancel={() => setConfirmBlock(false)}
+          onConfirm={() => {
+            setError(null);
+            saveMutation.mutate({ position_ids: [...positionIds], user_ids: [...userIds], is_blocked: !isBlocked });
           }}
         />
       )}
