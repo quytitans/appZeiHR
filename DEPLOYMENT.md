@@ -53,7 +53,7 @@ Schema được quản lý bằng Alembic (`apps/backend/alembic/versions/`). Qu
 
 1. Trước khi start server mới, chạy `alembic upgrade head` (một lần, không chạy song song nhiều instance cùng lúc để tránh migration lock conflict).
 2. Nhiều hosting có khái niệm "release command"/"pre-deploy command" riêng biệt với "start command" — đặt `alembic upgrade head` vào đó, `uvicorn app.main:app` vào start command. Không nhét cả hai vào chung 1 lệnh như `docker-compose.yml` local đang làm (cách đó chỉ hợp lý khi chạy 1 instance duy nhất).
-3. `scripts/seed.py` chỉ tạo 1 tài khoản System Admin mặc định (`admin@hrm.local` / `Admin@123`) — **bắt buộc đổi mật khẩu này ngay sau lần deploy production đầu tiên**, hoặc sửa `DEFAULT_ADMIN_EMAIL`/`DEFAULT_ADMIN_PASSWORD` trong script trước khi chạy seed trên production.
+3. `scripts/seed.py` chỉ tạo 1 tài khoản System Admin mặc định (`admin@hrm.local` / `Admin@123`) — **phải sửa `DEFAULT_ADMIN_EMAIL`/`DEFAULT_ADMIN_PASSWORD` trong script trước khi chạy seed trên production**, vì app **chưa có chức năng đổi mật khẩu**. Script in mật khẩu ra log và tạo lại tài khoản mặc định nếu không tìm thấy email đó, nên chỉ chạy seed một lần, không đặt vào start command. Không commit mật khẩu thật.
 4. Khi thay đổi model (`apps/backend/app/models/`), luôn sinh migration mới bằng `alembic revision --autogenerate -m "..."` và review file sinh ra trước khi commit — không sửa schema production bằng tay.
 
 ## 5. Checklist trước khi deploy lần đầu
@@ -64,5 +64,49 @@ Schema được quản lý bằng Alembic (`apps/backend/alembic/versions/`). Qu
 - [ ] Frontend build với đúng `VITE_API_URL` production (build-arg, không phải env runtime).
 - [ ] Xác định giải pháp lưu file upload (object storage hoặc volume bền vững) trước khi có nhân sự thật upload hợp đồng.
 - [ ] Chạy `alembic upgrade head` trước khi start server mới.
-- [ ] Đổi mật khẩu admin mặc định ngay sau khi seed lần đầu trên production.
+- [ ] Đặt email/mật khẩu admin riêng trong `scripts/seed.py` trước khi seed (không dùng `Admin@123`, không commit), chỉ seed một lần.
+- [ ] Google Drive: làm hết mục 6, `scripts/google_drive.py check` báo OK cả 3 dòng trên server production.
+- [ ] Đã có danh mục tài liệu, không có tài khoản test `@zeigroup.test` (mục 7, 8).
+- [ ] Frontend chạy bằng bản build (`apps/frontend/Dockerfile`), không chạy `npm run dev`: bản dev có nút "đổi tài khoản" đăng nhập nhanh không cần mật khẩu.
+- [ ] Không mở Adminer (8080) và MySQL (3306) ra internet; không dùng `docker-compose.yml` của dev để chạy production (đang bật `--reload` và mount code).
+- [ ] Chặn truy cập công khai vào `/files/...` hoặc chuyển sang endpoint có kiểm tra quyền trước khi có hợp đồng thật (xem mục 7).
 - [ ] Có cơ chế backup định kỳ cho MySQL (yêu cầu phi chức năng 4.2 trong SRS).
+
+## 6. Google Drive (Tài liệu văn bản ban hành)
+
+Cách lấy từng giá trị: README mục "Cấu hình Google Drive". Phần dưới là những điểm dễ vướng khi lên production.
+
+**Biến cần đặt trên hosting** (trong secret manager, không commit): `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REFRESH_TOKEN`, `GOOGLE_DRIVE_FOLDER_ID`. Giá trị không cần dấu `""`. Đổi biến xong phải tạo lại container (`docker compose up -d backend` hoặc redeploy), `restart` không nạp lại.
+
+**Publish app Google trước khi chạy thật.** App OAuth ở chế độ *Testing* thì refresh token hết hạn sau 7 ngày, upload và tải file sẽ ngừng. Trạng thái ngày 22/12/2026: đang *Testing*, token hiện tại hết hạn khoảng **29/12/2026**. Để publish:
+1. Có trang chủ và trang chính sách bảo mật mở được công khai trên tên miền thật, điền vào **Google Auth Platform → Branding** (hai ô này đang trống, nhiều khả năng là lý do nút *Publish app* bị khóa).
+2. **Audience → Publish app**, trạng thái chuyển thành *In production*.
+3. Chạy lại `auth` để lấy refresh token mới, vì token cấp lúc *Testing* vẫn hết hạn.
+
+**Lấy token cho server:** lệnh `auth` cần trình duyệt và dán địa chỉ `localhost:8765`, nên chạy trên máy dev rồi chép token sang biến môi trường của hosting. Sau đó chạy `python scripts/google_drive.py check` ngay trên server.
+
+**Tách production khỏi dev:** dùng thư mục Drive riêng, tốt nhất là tài khoản và OAuth client riêng. Dùng chung thì xóa vĩnh viễn hoặc thử nghiệm ở dev có thể đụng tới file thật.
+
+**Vận hành:**
+- Đổi thư mục (cùng tài khoản): chỉ đổi `GOOGLE_DRIVE_FOLDER_ID`. File cũ vẫn tải được vì app tìm theo mã file; có thể *di chuyển* file trên Drive, không tạo bản sao.
+- Đổi tài khoản Google: chạy lại `auth`, chia sẻ thư mục cũ cho tài khoản mới. Xóa vĩnh viễn file cũ có thể bị Google từ chối do khác chủ sở hữu.
+- Ai được chia sẻ thư mục trên Drive sẽ xem được file mà không qua phân quyền của app, nên hạn chế chia sẻ.
+- Database chỉ giữ mã file: phải backup **cả** MySQL và thư mục Drive. Xóa vĩnh viễn trong app không qua thùng rác của Drive.
+- File chiếm dung lượng của tài khoản Google đó, cần theo dõi để không đầy.
+
+**Upload chậm hoặc lỗi trên hosting:** file đi qua backend (trình duyệt → backend → Drive). Reverse proxy cần cho body lớn hơn 25 MB và timeout dài, ví dụ Nginx: `client_max_body_size 30m; proxy_read_timeout 300s;`. Giới hạn 12 file tải lên cùng lúc tính **theo từng process**: chạy nhiều worker/instance thì tổng tăng tương ứng.
+
+## 7. Hạn chế đã biết, cần xử lý trước hoặc ngay sau khi chạy thật
+
+- **Database trống thì chưa upload tài liệu được:** upload bắt buộc chọn danh mục (Quy chế, Quyết định...), mà danh mục hiện chỉ được tạo bởi `scripts/seed_documents.py`, script này tạo kèm 30 tài liệu mẫu. Cần tách phần tạo danh mục ra script riêng hoặc thêm màn hình quản lý danh mục trước khi deploy.
+- **`/files/...` không kiểm tra đăng nhập:** ai có link đều tải được hồ sơ/hợp đồng nhân viên. Tài liệu văn bản ban hành mới upload đã nằm trên Drive và có kiểm tra quyền, nhưng file cũ trên đĩa thì chưa.
+- **Chưa có chức năng đổi mật khẩu** cho người dùng.
+- **Chưa có nhật ký xóa vĩnh viễn:** xóa xong không tra được ai xóa, lúc nào.
+- **Các trang upload, Lưu trữ và hộp cảnh báo xóa chưa được thử trên màn hình điện thoại.**
+
+## 8. Nếu mang dữ liệu từ máy dev lên
+
+- File cũ còn nằm trong `apps/backend/uploads/`, thư mục này **không có trong git** và không được đóng vào image. Chuyển database thì phải chép cả thư mục này vào `UPLOAD_DIR` trên server, nếu không các tài liệu đó sẽ không tải được.
+- Dữ liệu ở máy dev là dữ liệu mẫu. Nếu bắt đầu sạch: chạy `alembic upgrade head`, seed admin, thêm danh mục tài liệu (mục 7), rồi tạo nhóm nghiệp vụ trong app.
+- **Không chạy `seed_test_data.py` trên production:** script tạo các tài khoản test có mật khẩu chung đã công khai trong README. Nếu chuyển database từ dev lên thì phải xóa hoặc khóa các tài khoản `@zeigroup.test` và đổi mật khẩu `admin@hrm.local`.
+- Migration `bcc0e0297882` và `a64c26265eae` chạy tự động cùng `alembic upgrade head`. Backup database trước khi chạy trên database đã có dữ liệu.
