@@ -14,6 +14,7 @@ Ghi chú cấu hình để deploy lên hosting thật (không phải máy dev). 
 | `CORS_ORIGINS` | `http://localhost:5173` | domain thật của frontend, vd `https://hr.zeigroup.com` (nhiều domain cách nhau bởi dấu phẩy) | Sai giá trị này = frontend gọi API bị chặn CORS. |
 | `UPLOAD_DIR` | `uploads` (đĩa cục bộ trong container) | **xem mục 3** | Đĩa container không bền vững trên hầu hết hosting (redeploy = mất file). |
 | `MAX_UPLOAD_SIZE_MB` | 10 | tuỳ nhu cầu | |
+| `GOOGLE_*` | xem README mục "Cấu hình Google Drive" | tài khoản/thư mục riêng cho production | Nơi lưu file của Tài liệu văn bản ban hành. Nếu có reverse proxy, giới hạn body phải lớn hơn `DOCUMENT_MAX_SIZE_MB` (25) và timeout đủ dài cho upload. |
 
 ### Frontend (`apps/frontend`)
 

@@ -1,8 +1,9 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { normalizeText } from "@/lib/text";
 
 interface ConfirmDialogProps {
   title: string;
@@ -12,6 +13,8 @@ interface ConfirmDialogProps {
   /** brand: thao tác thường (mặc định) · danger: thao tác không hoàn tác được (xóa...) */
   tone?: "brand" | "danger";
   icon?: IconName;
+  /** Phải gõ đúng cụm này mới bấm xác nhận được (không phân biệt dấu/hoa thường) - cho thao tác mất dữ liệu */
+  confirmPhrase?: string;
   loading?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -39,10 +42,14 @@ export function ConfirmDialog({
   cancelLabel = "Hủy",
   tone = "brand",
   icon = tone === "danger" ? "trash" : "refresh",
+  confirmPhrase,
   loading = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const [typed, setTyped] = useState("");
+  const confirmed = !confirmPhrase || normalizeText(typed.trim()) === normalizeText(confirmPhrase);
+
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
@@ -56,6 +63,11 @@ export function ConfirmDialog({
 
   const styles = TONE[tone];
 
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (confirmed && !loading) onConfirm();
+  }
+
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-end justify-center p-4 sm:items-center">
       <div
@@ -63,11 +75,12 @@ export function ConfirmDialog({
         onClick={() => !loading && onCancel()}
         aria-hidden="true"
       />
-      <div
+      <form
+        onSubmit={handleSubmit}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
-        className="relative w-full max-w-sm animate-[popIn_160ms_ease-out] rounded-2xl bg-white p-6 text-center shadow-2xl ring-1 ring-slate-900/5"
+        className="relative max-h-full w-full max-w-sm overflow-y-auto animate-[popIn_160ms_ease-out] rounded-2xl bg-white p-6 text-center shadow-2xl ring-1 ring-slate-900/5"
       >
         <span className={`mx-auto flex h-12 w-12 items-center justify-center rounded-full ${styles.iconWrap}`}>
           <Icon name={icon} className="h-6 w-6" />
@@ -76,15 +89,33 @@ export function ConfirmDialog({
           {title}
         </h2>
         <div className="mt-2 text-sm leading-relaxed text-slate-500">{message}</div>
+        {confirmPhrase && (
+          <label className="mt-4 block text-left text-sm text-slate-600">
+            Gõ <strong className="text-red-600">{confirmPhrase}</strong> để xác nhận
+            <input
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              disabled={loading}
+              autoFocus
+              autoComplete="off"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/30"
+            />
+          </label>
+        )}
         <div className="mt-6 grid grid-cols-2 gap-3">
-          <Button variant="secondary" onClick={onCancel} disabled={loading} className="w-full">
+          <Button type="button" variant="secondary" onClick={onCancel} disabled={loading} className="w-full">
             {cancelLabel}
           </Button>
-          <Button onClick={onConfirm} disabled={loading} className={`w-full ${styles.button}`} autoFocus>
+          <Button
+            type="submit"
+            disabled={loading || !confirmed}
+            className={`w-full ${styles.button}`}
+            autoFocus={!confirmPhrase}
+          >
             {loading ? "Đang xử lý..." : confirmLabel}
           </Button>
         </div>
-      </div>
+      </form>
     </div>,
     document.body,
   );

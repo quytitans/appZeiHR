@@ -1,0 +1,7 @@
+# Không đóng gói secret và file upload vào image
+.env
+secrets/
+uploads/
+**/__pycache__/
+.venv/
+venv/

@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.common.access import (
     ACCESS_ADMIN_ROLES,
+    ADMIN_DEFAULT_KEYS,
     MODULE_KEYS,
     get_all_module_access,
     get_blocked_modules,
@@ -77,7 +78,7 @@ def list_visible_modules(db: Session = Depends(get_db), current_user: User = Dep
 
 
 def _check_module_key(module_key: str) -> None:
-    if module_key not in MODULE_KEYS:
+    if module_key not in MODULE_KEYS and module_key not in ADMIN_DEFAULT_KEYS:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy chức năng")
 
 

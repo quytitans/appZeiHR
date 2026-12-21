@@ -1,9 +1,10 @@
 """Tài liệu văn bản ban hành nội bộ (quy chế, quy định, quyết định, thông báo...)."""
 
 import enum
+from datetime import datetime
 
-from sqlalchemy import Boolean, Column, Enum, ForeignKey, Integer, String, Table, Text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import Boolean, Column, DateTime, Enum, ForeignKey, Integer, String, Table, Text
+from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
 from app.db.base_class import Base, TimestampMixin
 
@@ -31,7 +32,25 @@ class DocumentStatus(str, enum.Enum):
     APPROVED = "approved"
 
 
-class DocumentGroup(TimestampMixin, Base):
+class ArchivableMixin:
+    """Xóa mềm: có deleted_at = đang nằm trong Lưu trữ (thùng rác).
+
+    Mọi quan hệ (nhóm, phân quyền...) giữ nguyên khi xóa để khôi phục được về đúng vị trí ban đầu.
+    Tài liệu trong nhóm bị xóa KHÔNG bị đánh dấu riêng - nó bị ẩn theo nhóm.
+    """
+
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+
+    @declared_attr
+    def deleted_by_id(cls) -> Mapped[int | None]:
+        return mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+    @declared_attr
+    def deleted_by(cls) -> Mapped["User | None"]:  # noqa: F821
+        return relationship("User", foreign_keys=[cls.deleted_by_id])
+
+
+class DocumentGroup(ArchivableMixin, TimestampMixin, Base):
     """Nhóm nghiệp vụ (Chung, Đào tạo, Kế toán...) - cấp trên cùng khi duyệt tài liệu."""
 
     __tablename__ = "document_groups"
@@ -45,6 +64,11 @@ class DocumentGroup(TimestampMixin, Base):
     # Chặn hoàn toàn với mọi vai trò trừ ACCESS_ADMIN_ROLES, bất kể allowed_positions/allowed_users
     # (xem user_can_view ở app/common/access.py) - nút "Chặn tất cả" riêng trong popup Phân quyền.
     is_blocked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
+
+
+    # Đã xóa vĩnh viễn nhưng còn tài liệu bị xóa riêng lẻ trong Lưu trữ trỏ về: giữ dòng này (ẩn khỏi
+    # mọi danh sách) để biết vị trí gốc + phân quyền khi khôi phục; tự mất khi hết tài liệu trỏ về.
+    purged_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     documents: Mapped[list["IssuedDocument"]] = relationship("IssuedDocument", back_populates="group")
     allowed_positions: Mapped[list["Position"]] = relationship(  # noqa: F821
@@ -69,7 +93,7 @@ class DocumentCategory(TimestampMixin, Base):
     documents: Mapped[list["IssuedDocument"]] = relationship("IssuedDocument", back_populates="category")
 
 
-class IssuedDocument(TimestampMixin, Base):
+class IssuedDocument(ArchivableMixin, TimestampMixin, Base):
     __tablename__ = "issued_documents"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -79,7 +103,11 @@ class IssuedDocument(TimestampMixin, Base):
     # nullable ở DB chỉ để migration chạy được trên bảng đã có dữ liệu; tài liệu mới luôn phải có nhóm
     group_id: Mapped[int | None] = mapped_column(ForeignKey("document_groups.id"), nullable=True)
     file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Link xem trên Google Drive; tài liệu mẫu cũ (drive_file_id trống) là đường dẫn /files/... trên đĩa
     file_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    drive_file_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Mã do trình duyệt sinh cho mỗi file, để gửi lại khi rớt mạng không tạo tài liệu trùng
+    upload_key: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
     status: Mapped[DocumentStatus] = mapped_column(
         Enum(DocumentStatus), default=DocumentStatus.NEW, server_default=DocumentStatus.NEW.name, nullable=False
     )

@@ -83,6 +83,46 @@ Script chạy lại nhiều lần vẫn an toàn: nếu đã có dữ liệu th�
 
 Khi chạy dev, chân trang có nút **"Dev · đổi tài khoản"** (TẠM THỜI). Bấm vào sẽ mở dropdown liệt kê 18 tài khoản test, nhóm theo Nhân viên / Trưởng phòng / Giám đốc / CEO / HR / Admin; chọn tài khoản nào thì đăng nhập ngay bằng tài khoản đó. Danh sách nằm ở [`DevRoleSwitcher.tsx`](apps/frontend/src/components/layout/DevRoleSwitcher.tsx) và phải khớp với seed. Khi hoàn thiện app thì xóa file này và dòng `<DevRoleSwitcher />` trong `PageShell.tsx`.
 
+## Cấu hình Google Drive (upload Tài liệu văn bản ban hành)
+
+File thật lưu trên Google Drive, database chỉ giữ thông tin và link. File trên Drive ở chế độ riêng tư; người dùng tải qua backend để kiểm tra đúng phân quyền. Chưa cấu hình thì trang upload báo "Chưa cấu hình Google Drive", các phần khác vẫn chạy bình thường.
+
+Chọn **một** trong hai cách.
+
+### Cách A: tài khoản Google (Gmail thường hoặc Workspace)
+
+1. Vào https://console.cloud.google.com, tạo một project.
+2. **APIs & Services → Library**: tìm **Google Drive API**, bấm **Enable**.
+3. **OAuth consent screen**: điền tên app và email. Chọn **Internal** nếu dùng Workspace. Nếu chọn **External** thì bấm **Publish app** để chuyển sang *In production* (để ở *Testing* thì token hết hạn sau 7 ngày).
+4. **Credentials → Create credentials → OAuth client ID**, loại **Desktop app**. Điền `GOOGLE_OAUTH_CLIENT_ID` và `GOOGLE_OAUTH_CLIENT_SECRET` vào `.env`.
+5. Chọn nơi lưu file:
+   - **Thư mục có sẵn**: dán link thư mục vào `GOOGLE_DRIVE_FOLDER_ID`. App sẽ xin quyền truy cập toàn bộ Drive của tài khoản đó (Google không cho xin quyền riêng một thư mục), nên dùng tài khoản Google riêng cho app nếu được.
+   - **Để app tự tạo thư mục**: để trống `GOOGLE_DRIVE_FOLDER_ID`. App chỉ xin quyền với file do chính nó tạo.
+6. Nạp cấu hình và lấy các giá trị còn lại:
+
+   ```bash
+   docker compose up -d backend
+   docker compose exec backend python scripts/google_drive.py auth
+   ```
+
+7. Dán (các) dòng được in ra vào `.env`.
+
+### Cách B: service account + Shared Drive (chỉ Google Workspace)
+
+1. Làm bước 1 và 2 của Cách A.
+2. **Credentials → Create credentials → Service account**, sau đó tạo **key** dạng JSON. Lưu thành `apps/backend/secrets/google-service-account.json` (thư mục này không vào git).
+3. Tạo một **Shared Drive**, thêm email của service account với vai trò **Manager** (vai trò thấp hơn không xóa vĩnh viễn được). Thư mục trong *My Drive* không dùng được vì service account không có dung lượng riêng.
+4. Điền `GOOGLE_SERVICE_ACCOUNT_FILE=secrets/google-service-account.json` và `GOOGLE_DRIVE_FOLDER_ID` (link thư mục).
+
+### Kiểm tra
+
+```bash
+docker compose up -d backend    # nạp lại .env ("restart" không nạp lại)
+docker compose exec backend python scripts/google_drive.py check
+```
+
+Ba dòng Upload / Tải về / Xóa đều `OK` là dùng được.
+
 ## Chạy thủ công (không dùng Docker)
 
 ### Backend

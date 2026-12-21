@@ -1,20 +1,12 @@
 import { useMemo, useState } from "react";
 
 import { Icon } from "@/components/ui/Icon";
+import { normalizeText as normalize } from "@/lib/text";
 
 export interface MultiSelectOption {
   id: number;
   label: string;
   hint?: string;
-}
-
-/** Bỏ dấu tiếng Việt + về chữ thường để lọc không phân biệt dấu */
-function normalize(s: string): string {
-  return s
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/đ/gi, "d")
-    .toLowerCase();
 }
 
 /** Danh sách checkbox chọn nhiều, có ô lọc không dấu. */

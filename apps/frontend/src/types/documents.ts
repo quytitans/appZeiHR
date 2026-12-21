@@ -24,6 +24,28 @@ export interface DocumentGroup {
   is_blocked: boolean;
 }
 
+/** 1 mục trong Lưu trữ: cả nhóm nghiệp vụ (thư mục) hoặc 1 tài liệu bị xóa riêng lẻ */
+export interface ArchiveItem {
+  kind: "group" | "document";
+  id: number;
+  name: string;
+  description: string | null;
+  /** Chỉ có với kind="group" */
+  document_count: number | null;
+  /** 2 trường dưới chỉ có với kind="document" */
+  file_name: string | null;
+  origin_group_name: string | null;
+  /** Nhóm chứa ban đầu cũng đang nằm trong Lưu trữ */
+  origin_group_deleted: boolean;
+  deleted_at: string;
+  deleted_by: string | null;
+}
+
+export interface DocumentGroupInput {
+  name: string;
+  description: string | null;
+}
+
 export interface IssuedDocument {
   id: number;
   title: string;
@@ -31,10 +53,22 @@ export interface IssuedDocument {
   category: DocumentCategory;
   group_id: number | null;
   file_name: string;
-  file_url: string;
   status: DocumentStatus;
   created_at: string;
   updated_at: string;
+}
+
+export interface ArchiveInfo {
+  item_count: number;
+  is_restricted: boolean;
+  is_blocked: boolean;
+}
+
+/** Lỗi 409 khi khôi phục: tên nhóm đã bị nhóm khác dùng */
+export interface GroupNameConflict {
+  code: "group_name_conflict";
+  group_id: number;
+  group_name: string;
 }
 
 export type DocumentSortBy = "title" | "description" | "file_name" | "status" | "updated_at";

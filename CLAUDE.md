@@ -102,7 +102,7 @@ User sẽ áp dụng kiểu phân quyền này ở nhiều chỗ khác. Khi đư
 - **System Admin luôn xem được tất cả** và là vai trò duy nhất được cấu hình phân quyền (trừ khi user chỉ định thêm vai trò khác).
 - Người không có quyền: đối tượng **biến mất khỏi danh sách** (không hiện mờ/khóa), truy cập trực tiếp trả **404** (không phải 403, để không lộ sự tồn tại), và mọi API con (danh sách tài liệu, tìm kiếm...) cũng phải lọc theo cùng quy tắc.
 
-**Đang áp dụng ở:** (1) nhóm nghiệp vụ Tài liệu văn bản ban hành, (2) mọi chức năng chính ở trang chủ (`MODULE_KEYS`).
+**Đang áp dụng ở:** (1) nhóm nghiệp vụ Tài liệu văn bản ban hành, (2) mọi chức năng chính ở trang chủ (`MODULE_KEYS`), (3) hai quyền phụ của Tài liệu văn bản ban hành: xem Lưu trữ và upload tài liệu (`ADMIN_DEFAULT_KEYS`) — ngoại lệ về mặc định: không chọn ai = **chỉ System Admin** (`has_admin_default_access`, prop `adminOnlyByDefault`). Người xem được Lưu trữ không khôi phục/xóa được; người upload được vẫn phải có quyền xem nhóm đích.
 
 **Backend — phần dùng chung, KHÔNG viết lại:**
 - `app/common/access.py`: `user_can_view(user, position_ids, user_ids)` là nơi DUY NHẤT chứa quy tắc; `ACCESS_ADMIN_ROLES`; `MODULE_KEYS` (phải khớp `key` trong `apps/frontend/src/config/modules.ts`); dependency `require_module_access("<key>")` gắn ở cấp router của phân hệ (đã gắn: documents, benefits, attendance; `/personnel` dùng `personnel_router_guard` vì phục vụ cả "personnel" lẫn "master-data").
@@ -113,10 +113,10 @@ User sẽ áp dụng kiểu phân quyền này ở nhiều chỗ khác. Khi đư
 **Frontend — phần dùng chung trong `src/components/ui/`:**
 - `AccessButton` (nút "Phân quyền", tô nền + chấm khi đang giới hạn) — chỉ render khi `ACCESS_ADMIN_ROLES` (`src/api/access.ts`) chứa role user.
 - `AccessControlModal` (nhận `subjectName`, `loadAccess`, `saveAccess`, `accessQueryKey`, `invalidateKeys`) — đã gồm `MultiSelectList` 2 cột, dòng trạng thái, Reset/Hủy/Lưu.
-- `ConfirmDialog` — hộp xác nhận chuẩn của app; **không dùng `window.confirm()`** ở bất kỳ đâu (tone `brand` | `danger`).
+- `ConfirmDialog` — hộp xác nhận chuẩn của app; **không dùng `window.confirm()`** ở bất kỳ đâu (tone `brand` | `danger`; thao tác mất dữ liệu vĩnh viễn phải thêm `confirmPhrase` để bắt gõ chữ xác nhận).
 - `ModuleGuard` (`components/layout/`) + hook `useVisibleModules` — ẩn/chặn chức năng chính theo quyền.
 
-**Hạn chế đã biết:** file tĩnh phục vụ qua `/files/...` không kiểm tra đăng nhập/quyền — ai có link vẫn tải được. Nếu đối tượng được phân quyền có file đính kèm nhạy cảm, cần chuyển tải file qua endpoint có kiểm tra `can_view_...`.
+**Hạn chế đã biết:** file tĩnh phục vụ qua `/files/...` không kiểm tra đăng nhập/quyền — ai có link vẫn tải được. Nếu đối tượng được phân quyền có file đính kèm nhạy cảm, cần chuyển tải file qua endpoint có kiểm tra `can_view_...` — mẫu: Tài liệu văn bản ban hành lưu file riêng tư trên Google Drive (`app/common/google_drive.py`, `app/modules/documents/files.py`), tải qua `GET /documents/{id}/download`. Không trả `file_url` ra API.
 
 ## Khi cần chi tiết hơn
 

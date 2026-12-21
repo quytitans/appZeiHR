@@ -36,6 +36,13 @@ MODULE_KEYS = (
 )
 
 
+# Quyền phụ trong Tài liệu văn bản ban hành. Lưu chung bảng module_access_* nhưng không phải chức năng
+# chính ở trang chủ, và mặc định khác: chưa chọn ai = CHỈ admin (xem has_admin_default_access).
+DOCUMENT_ARCHIVE_KEY = "documents-archive"  # xem Lưu trữ (thùng rác)
+DOCUMENT_UPLOAD_KEY = "documents-upload"  # upload tài liệu
+ADMIN_DEFAULT_KEYS = (DOCUMENT_ARCHIVE_KEY, DOCUMENT_UPLOAD_KEY)
+
+
 def is_access_admin(user: User) -> bool:
     return user.role in ACCESS_ADMIN_ROLES
 
@@ -95,6 +102,21 @@ def can_view_module(db: Session, user: User, module_key: str) -> bool:
         return True
     position_ids, user_ids = get_module_access(db, module_key)
     return user_can_view(user, position_ids, user_ids, is_module_blocked(db, module_key))
+
+
+def has_admin_default_access(db: Session, user: User, key: str) -> bool:
+    """Dùng cho ADMIN_DEFAULT_KEYS: chưa chọn ai = CHỈ admin có quyền (không phải tất cả)."""
+    position_ids, user_ids = get_module_access(db, key)
+    nobody_selected = not position_ids and not user_ids
+    return user_can_view(user, position_ids, user_ids, nobody_selected or is_module_blocked(db, key))
+
+
+def can_view_document_archive(db: Session, user: User) -> bool:
+    return has_admin_default_access(db, user, DOCUMENT_ARCHIVE_KEY)
+
+
+def can_upload_document(db: Session, user: User) -> bool:
+    return has_admin_default_access(db, user, DOCUMENT_UPLOAD_KEY)
 
 
 MODULE_FORBIDDEN = HTTPException(

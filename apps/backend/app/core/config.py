@@ -1,3 +1,4 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,6 +26,26 @@ class Settings(BaseSettings):
     # storage (S3-compatible) - xem DEPLOYMENT.md.
     UPLOAD_DIR: str = "uploads"
     MAX_UPLOAD_SIZE_MB: int = 10
+
+    # Tài liệu văn bản ban hành: file thật nằm trên Google Drive - xem app/common/google_drive.py
+    GOOGLE_DRIVE_FOLDER_ID: str = ""
+    GOOGLE_OAUTH_CLIENT_ID: str = ""
+    GOOGLE_OAUTH_CLIENT_SECRET: str = ""
+    GOOGLE_OAUTH_REFRESH_TOKEN: str = ""
+    GOOGLE_SERVICE_ACCOUNT_FILE: str = ""
+    DOCUMENT_MAX_SIZE_MB: int = 25
+    # Số tài liệu tối đa trong 1 lần bấm Lưu, và số file 1 người dùng tải lên song song
+    DOCUMENT_UPLOAD_MAX_FILES: int = 50
+    DOCUMENT_UPLOAD_CONCURRENCY: int = 3
+
+    @field_validator("GOOGLE_DRIVE_FOLDER_ID")
+    @classmethod
+    def _folder_id_from_link(cls, value: str) -> str:
+        """Cho phép dán nguyên link thư mục Drive thay vì tự tách mã."""
+        value = value.strip()
+        if "/folders/" in value:
+            value = value.split("/folders/", 1)[1]
+        return value.split("?")[0].split("/")[0]
 
     @property
     def max_upload_size_bytes(self) -> int:

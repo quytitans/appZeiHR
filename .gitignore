@@ -8,6 +8,7 @@ apps/backend/.pytest_cache/
 apps/backend/.mypy_cache/
 apps/backend/.env
 apps/backend/uploads/
+apps/backend/secrets/
 
 # --- Frontend (Node) ---
 apps/frontend/node_modules/

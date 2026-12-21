@@ -18,6 +18,10 @@ interface AccessControlModalProps {
   saveAccess: (rule: AccessRule) => Promise<AccessRule>;
   /** Query cần làm mới sau khi lưu (vd danh sách đối tượng để cập nhật cờ is_restricted) */
   invalidateKeys: QueryKey[];
+  /** Hành động được cấp quyền, ghép vào câu "... được" (mặc định "xem"; vd "upload") */
+  action?: string;
+  /** Quyền nhạy cảm (vd Lưu trữ, upload): không chọn ai = chỉ Quản trị hệ thống, thay vì tất cả */
+  adminOnlyByDefault?: boolean;
   onClose: () => void;
 }
 
@@ -32,6 +36,8 @@ export function AccessControlModal({
   loadAccess,
   saveAccess,
   invalidateKeys,
+  action = "xem",
+  adminOnlyByDefault = false,
   onClose,
 }: AccessControlModalProps) {
   const queryClient = useQueryClient();
@@ -129,7 +135,7 @@ export function AccessControlModal({
           <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-800">
             <Icon name="lock" className="mt-0.5 h-4 w-4 shrink-0" />
             <p>
-              Đang <strong>chặn hoàn toàn</strong> - không ai xem được trừ Quản trị hệ thống, bất kể chức danh/tài
+              Đang <strong>chặn hoàn toàn</strong> - không ai {action} được trừ Quản trị hệ thống, bất kể chức danh/tài
               khoản chọn bên dưới. Bấm "Đang chặn tất cả" ở góc dưới để bỏ chặn.
             </p>
           </div>
@@ -138,8 +144,10 @@ export function AccessControlModal({
             <Icon name="shield" className="mt-0.5 h-4 w-4 shrink-0" />
             <p>
               {nothingSelected
-                ? "Chưa giới hạn: tất cả mọi người đều xem được."
-                : "Chỉ những người có chức danh HOẶC tài khoản được chọn dưới đây mới xem được. Quản trị hệ thống luôn xem được."}
+                ? adminOnlyByDefault
+                  ? `Chưa chọn ai: chỉ Quản trị hệ thống ${action} được.`
+                  : `Chưa giới hạn: tất cả mọi người đều ${action} được.`
+                : `Chỉ những người có chức danh HOẶC tài khoản được chọn dưới đây mới ${action} được. Quản trị hệ thống luôn ${action} được.`}
             </p>
           </div>
         )}
@@ -179,7 +187,9 @@ export function AccessControlModal({
               {savedRestricted ? "Toàn bộ chức danh và tài khoản đã chọn cho " : "Phân quyền của "}
               <strong className="text-slate-700">{subjectName}</strong>{" "}
               {savedRestricted ? "sẽ bị xóa." : "sẽ trở về mặc định."} Sau đó{" "}
-              <span className="font-medium text-brand-700">tất cả mọi người đều xem được</span>.
+              <span className="font-medium text-brand-700">
+                {adminOnlyByDefault ? `chỉ Quản trị hệ thống ${action} được` : `tất cả mọi người đều ${action} được`}
+              </span>.
             </>
           }
           confirmLabel="Reset"
@@ -200,8 +210,8 @@ export function AccessControlModal({
           message={
             isBlocked ? (
               <>
-                <strong className="text-slate-700">{subjectName}</strong> sẽ hiện lại theo phân quyền chức danh/tài
-                khoản bên dưới (hoặc tất cả được xem nếu chưa chọn gì).
+                <strong className="text-slate-700">{subjectName}</strong> sẽ áp dụng lại theo phân quyền chức danh/tài
+                khoản bên dưới (hoặc {adminOnlyByDefault ? `chỉ Quản trị hệ thống ${action} được` : `tất cả được ${action}`} nếu chưa chọn gì).
               </>
             ) : (
               <>

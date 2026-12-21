@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -21,6 +22,7 @@ function describeLoginError(err: unknown): string {
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const setAuth = useAuthStore((state) => state.setAuth);
   const [email, setEmail] = useState("admin@hrm.local");
   const [password, setPassword] = useState("");
@@ -33,6 +35,7 @@ export function LoginPage() {
     setLoading(true);
     try {
       const { token, user } = await login(email, password);
+      queryClient.clear(); // bỏ dữ liệu đã cache của tài khoản trước
       setAuth(token, user);
       navigate("/");
     } catch (err) {

@@ -1,17 +1,44 @@
+import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy import and_, func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from app.common.access import ACCESS_ADMIN_ROLES, is_access_admin, require_module_access, user_can_view
+from app.common import google_drive
+from app.common.access import (
+    ACCESS_ADMIN_ROLES,
+    DOCUMENT_ARCHIVE_KEY,
+    DOCUMENT_UPLOAD_KEY,
+    can_upload_document,
+    can_view_document_archive,
+    get_module_access,
+    is_access_admin,
+    is_module_blocked,
+    require_module_access,
+    user_can_view,
+)
 from app.common.deps import get_current_user, require_roles
+from app.core.config import settings
 from app.db.session import get_db
 from app.models.document import DocumentCategory, DocumentGroup, IssuedDocument
 from app.models.user import User
 from app.modules.access.router import validate_access_rule
 from app.modules.access.schemas import AccessRule
-from app.modules.documents.schemas import DocumentCategoryOut, DocumentGroupOut, IssuedDocumentPageOut
+from app.modules.documents import files
+from app.modules.documents.schemas import (
+    ArchiveInfoOut,
+    ArchiveItemOut,
+    DocumentCategoryOut,
+    DocumentGroupIn,
+    DocumentGroupOut,
+    IssuedDocumentOut,
+    IssuedDocumentPageOut,
+    RestoreIn,
+    RestoreOut,
+    UploadConfigOut,
+)
 
 # Cả phân hệ bị chặn nếu người dùng không được phân quyền chức năng chính "documents"
 router = APIRouter(
@@ -40,12 +67,64 @@ def can_view_group(group: DocumentGroup, user: User) -> bool:
     )
 
 
+def _can_view_origin(group: DocumentGroup | None, user: User) -> bool:
+    """Được xem Lưu trữ không có nghĩa là xem được nội dung của nhóm mà mình vốn không có quyền."""
+    if group is None:
+        return is_access_admin(user)
+    return can_view_group(group, user)
+
+
+def _can_view_document(db: Session, document: IssuedDocument, user: User) -> bool:
+    group = document.group
+    in_archive = document.deleted_at is not None or (group is not None and group.deleted_at is not None)
+    return _can_view_origin(group, user) and (not in_archive or can_view_document_archive(db, user))
+
+
 def _get_visible_group(db: Session, group_id: int, user: User) -> DocumentGroup:
     group = db.get(DocumentGroup, group_id)
     # Trả 404 cả khi không có quyền để không lộ sự tồn tại của nhóm bị giới hạn
-    if group is None or not can_view_group(group, user):
+    if group is None or group.deleted_at is not None or not can_view_group(group, user):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy nhóm nghiệp vụ")
     return group
+
+
+def _get_editable_group(db: Session, group_id: int) -> DocumentGroup:
+    """Nhóm admin được sửa/xóa/phân quyền - nhóm đang trong Lưu trữ coi như không tồn tại."""
+    group = db.get(DocumentGroup, group_id)
+    if group is None or group.deleted_at is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy nhóm nghiệp vụ")
+    return group
+
+
+def _ensure_unique_name(db: Session, name: str, exclude_id: int | None = None) -> None:
+    # So sánh ở Python vì collation của MySQL bỏ qua dấu tiếng Việt ("Kế toán" = "Kê toán")
+    for group_id, existing in db.query(DocumentGroup.id, DocumentGroup.name).filter(DocumentGroup.deleted_at.is_(None)):
+        if group_id != exclude_id and existing.casefold() == name.casefold():
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Tên nhóm nghiệp vụ đã tồn tại")
+
+
+def _new_group_code() -> str:
+    return f"NHOM_{uuid.uuid4().hex[:12].upper()}"
+
+
+def _count_documents(db: Session, group_id: int) -> int:
+    return (
+        db.query(func.count(IssuedDocument.id))
+        .filter(IssuedDocument.group_id == group_id, IssuedDocument.deleted_at.is_(None))
+        .scalar()
+        or 0
+    )
+
+
+def _groups_with_count(db: Session):
+    """Query (nhóm, số tài liệu chưa bị xóa riêng lẻ)."""
+    return (
+        db.query(DocumentGroup, func.count(IssuedDocument.id))
+        .outerjoin(
+            IssuedDocument, and_(IssuedDocument.group_id == DocumentGroup.id, IssuedDocument.deleted_at.is_(None))
+        )
+        .group_by(DocumentGroup.id)
+    )
 
 
 def _group_out(group: DocumentGroup, count: int) -> DocumentGroupOut:
@@ -68,9 +147,8 @@ def list_categories(db: Session = Depends(get_db)):
 def list_groups(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """Danh sách nhóm nghiệp vụ người dùng được xem, kèm số tài liệu của từng nhóm."""
     rows = (
-        db.query(DocumentGroup, func.count(IssuedDocument.id))
-        .outerjoin(IssuedDocument, IssuedDocument.group_id == DocumentGroup.id)
-        .group_by(DocumentGroup.id)
+        _groups_with_count(db)
+        .filter(DocumentGroup.deleted_at.is_(None))
         .order_by(DocumentGroup.sort_order, DocumentGroup.id)
         .all()
     )
@@ -80,8 +158,54 @@ def list_groups(db: Session = Depends(get_db), current_user: User = Depends(get_
 @router.get("/groups/{group_id}", response_model=DocumentGroupOut)
 def get_group(group_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     group = _get_visible_group(db, group_id, current_user)
-    count = db.query(func.count(IssuedDocument.id)).filter(IssuedDocument.group_id == group_id).scalar() or 0
-    return _group_out(group, count)
+    return _group_out(group, _count_documents(db, group_id))
+
+
+@router.post(
+    "/groups",
+    response_model=DocumentGroupOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
+)
+def create_group(payload: DocumentGroupIn, db: Session = Depends(get_db)):
+    _ensure_unique_name(db, payload.name)
+    last_order = db.query(func.max(DocumentGroup.sort_order)).scalar() or 0
+    group = DocumentGroup(
+        name=payload.name,
+        description=payload.description,
+        code=_new_group_code(),
+        sort_order=last_order + 1,
+    )
+    db.add(group)
+    db.commit()
+    return _group_out(group, 0)
+
+
+@router.put(
+    "/groups/{group_id}",
+    response_model=DocumentGroupOut,
+    dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
+)
+def update_group(group_id: int, payload: DocumentGroupIn, db: Session = Depends(get_db)):
+    group = _get_editable_group(db, group_id)
+    _ensure_unique_name(db, payload.name, exclude_id=group_id)
+    group.name = payload.name
+    group.description = payload.description
+    db.commit()
+    return _group_out(group, _count_documents(db, group_id))
+
+
+@router.delete(
+    "/groups/{group_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
+)
+def delete_group(group_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Chuyển cả nhóm (kèm tài liệu bên trong) vào Lưu trữ."""
+    group = _get_editable_group(db, group_id)
+    group.deleted_at = func.now()
+    group.deleted_by_id = current_user.id
+    db.commit()
 
 
 @router.get(
@@ -90,9 +214,7 @@ def get_group(group_id: int, db: Session = Depends(get_db), current_user: User =
     dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
 )
 def get_group_access(group_id: int, db: Session = Depends(get_db)):
-    group = db.get(DocumentGroup, group_id)
-    if group is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy nhóm nghiệp vụ")
+    group = _get_editable_group(db, group_id)
     return AccessRule(
         position_ids=[p.id for p in group.allowed_positions],
         user_ids=[u.id for u in group.allowed_users],
@@ -107,9 +229,7 @@ def get_group_access(group_id: int, db: Session = Depends(get_db)):
 )
 def update_group_access(group_id: int, payload: AccessRule, db: Session = Depends(get_db)):
     """Ghi đè phân quyền. Gửi 2 danh sách rỗng = reset về mặc định (tất cả được xem)."""
-    group = db.get(DocumentGroup, group_id)
-    if group is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy nhóm nghiệp vụ")
+    group = _get_editable_group(db, group_id)
 
     positions, users = validate_access_rule(db, payload)
     group.allowed_positions = positions
@@ -136,15 +256,23 @@ def list_documents(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    query = db.query(IssuedDocument).options(joinedload(IssuedDocument.category))
+    query = (
+        db.query(IssuedDocument)
+        .options(joinedload(IssuedDocument.category))
+        .filter(IssuedDocument.deleted_at.is_(None))
+    )
 
     if group_id is not None:
         _get_visible_group(db, group_id, current_user)
         query = query.filter(IssuedDocument.group_id == group_id)
-    elif not is_access_admin(current_user):
-        # Không chỉ định nhóm -> chỉ trả tài liệu thuộc các nhóm người dùng được xem
-        visible_ids = [g.id for g in db.query(DocumentGroup).all() if can_view_group(g, current_user)]
-        query = query.filter(IssuedDocument.group_id.in_(visible_ids))
+    else:
+        # Không chỉ định nhóm -> chỉ trả tài liệu thuộc các nhóm (chưa xóa) người dùng được xem
+        active_groups = db.query(DocumentGroup).filter(DocumentGroup.deleted_at.is_(None))
+        in_visible_group = IssuedDocument.group_id.in_([g.id for g in active_groups if can_view_group(g, current_user)])
+        if is_access_admin(current_user):
+            # Admin thấy cả tài liệu cũ chưa gán nhóm
+            in_visible_group = or_(in_visible_group, IssuedDocument.group_id.is_(None))
+        query = query.filter(in_visible_group)
 
     if category_id is not None:
         query = query.filter(IssuedDocument.category_id == category_id)
@@ -173,3 +301,365 @@ def list_documents(
         .all()
     )
     return IssuedDocumentPageOut(items=items, total=total, page=page, page_size=page_size)
+
+
+def require_upload_access(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> User:
+    if not can_upload_document(db, current_user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bạn không được phân quyền upload tài liệu")
+    return current_user
+
+
+@router.get("/upload-config", response_model=UploadConfigOut)
+def get_upload_config(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    return UploadConfigOut(
+        can_upload=can_upload_document(db, current_user),
+        is_restricted=any(get_module_access(db, DOCUMENT_UPLOAD_KEY)),
+        is_blocked=is_module_blocked(db, DOCUMENT_UPLOAD_KEY),
+        is_ready=google_drive.is_configured(),
+        max_files=settings.DOCUMENT_UPLOAD_MAX_FILES,
+        concurrency=settings.DOCUMENT_UPLOAD_CONCURRENCY,
+        max_size_mb=settings.DOCUMENT_MAX_SIZE_MB,
+        extensions=sorted(files.MIME_TYPES),
+    )
+
+
+@router.post(
+    "",
+    response_model=IssuedDocumentOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def upload_document(
+    file: UploadFile = File(...),
+    title: str = Form(..., max_length=255),
+    description: str = Form(..., max_length=5000),
+    category_id: int = Form(...),
+    group_id: int = Form(...),
+    upload_key: str = Form(..., min_length=16, max_length=64),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_upload_access),
+):
+    """Upload 1 tài liệu lên Google Drive rồi lưu thông tin vào DB. Nhiều tài liệu = nhiều request, để
+    file này lỗi không ảnh hưởng file khác."""
+    title, description = title.strip(), description.strip()
+    if not title or not description:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Cần nhập tiêu đề và mô tả")
+    file_name, mime_type = files.validate_upload(file)
+
+    def existing() -> IssuedDocument | None:
+        return db.query(IssuedDocument).filter(IssuedDocument.upload_key == upload_key).first()
+
+    if document := existing():
+        return document
+    _get_visible_group(db, group_id, current_user)
+    if db.get(DocumentCategory, category_id) is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Danh mục không tồn tại")
+    # Trả kết nối DB về pool: upload có thể lâu, giữ kết nối sẽ làm nghẽn các API khác
+    db.rollback()
+
+    stored = files.upload_to_drive(file, file_name, mime_type)
+    try:
+        # Nhóm có thể vừa bị xóa trong lúc file đang tải lên
+        _get_visible_group(db, group_id, current_user)
+        document = IssuedDocument(
+            title=title,
+            description=description,
+            category_id=category_id,
+            group_id=group_id,
+            file_name=file_name,
+            file_url=stored.link,
+            drive_file_id=stored.id,
+            upload_key=upload_key,
+        )
+        db.add(document)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        # Không lưu được vào DB -> gỡ file vừa lên Drive để không thành file mồ côi
+        files.discard_uploaded(stored.id)
+        if isinstance(exc, IntegrityError) and (document := existing()):
+            return document
+        raise
+    return document
+
+
+@router.get("/{document_id}/download")
+def download_document(
+    document_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    """Tải file qua backend để kiểm tra đúng quyền xem nhóm / Lưu trữ."""
+    document = db.get(IssuedDocument, document_id)
+    if document is None or not _can_view_document(db, document, current_user):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài liệu")
+    drive_file_id, file_url, file_name = document.drive_file_id, document.file_url, document.file_name
+    db.rollback()  # trả kết nối DB trước khi truyền file
+    return files.download_response(drive_file_id, file_url, file_name)
+
+
+@router.delete(
+    "/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
+)
+def delete_document(
+    document_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    """Chuyển 1 tài liệu vào Lưu trữ."""
+    document = db.get(IssuedDocument, document_id)
+    if (
+        document is None
+        or document.deleted_at is not None
+        or (document.group is not None and document.group.deleted_at is not None)
+    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài liệu")
+    document.deleted_at = func.now()
+    document.deleted_by_id = current_user.id
+    # Giữ nguyên ngày sửa đổi (cột có onupdate): xóa không phải là sửa nội dung tài liệu
+    document.updated_at = IssuedDocument.updated_at
+    db.commit()
+
+
+# ---------- Lưu trữ (thùng rác) ----------
+# Xem: admin + người được phân quyền (mặc định chỉ admin). Khôi phục / xóa vĩnh viễn: chỉ admin.
+
+
+def _user_label(user: User | None) -> str | None:
+    if user is None:
+        return None
+    return user.employee.full_name if user.employee else user.email
+
+
+def require_archive_access(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> User:
+    if not can_view_document_archive(db, current_user):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy nhóm nghiệp vụ")
+    return current_user
+
+
+def _get_archived_group(db: Session, group_id: int, user: User) -> DocumentGroup:
+    group = db.get(DocumentGroup, group_id)
+    if (
+        group is None
+        or group.deleted_at is None
+        or group.purged_at is not None
+        or not can_view_group(group, user)
+    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy thư mục trong Lưu trữ")
+    return group
+
+
+def _get_archived_document(db: Session, document_id: int) -> IssuedDocument:
+    document = db.get(IssuedDocument, document_id)
+    if document is None or document.deleted_at is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài liệu trong Lưu trữ")
+    return document
+
+
+def _drop_group_if_unused(db: Session, group: DocumentGroup | None) -> None:
+    """Xóa hẳn dòng nhóm đã xóa vĩnh viễn khi không còn tài liệu nào trong Lưu trữ trỏ về."""
+    if group is None or group.purged_at is None:
+        return
+    db.flush()
+    if not db.query(IssuedDocument.id).filter(IssuedDocument.group_id == group.id).first():
+        db.expire(group)
+        db.delete(group)
+
+
+def _archive_items(db: Session, user: User) -> list[ArchiveItemOut]:
+    """Nhóm bị xóa (thư mục) và tài liệu bị xóa riêng lẻ, mới xóa đứng trước."""
+    items = [
+        ArchiveItemOut(
+            kind="group",
+            id=group.id,
+            name=group.name,
+            description=group.description,
+            document_count=count,
+            deleted_at=group.deleted_at,
+            deleted_by=_user_label(group.deleted_by),
+        )
+        for group, count in _groups_with_count(db).filter(
+            DocumentGroup.deleted_at.is_not(None), DocumentGroup.purged_at.is_(None)
+        )
+        if can_view_group(group, user)
+    ]
+    documents = (
+        db.query(IssuedDocument)
+        .options(joinedload(IssuedDocument.group), joinedload(IssuedDocument.deleted_by))
+        .filter(IssuedDocument.deleted_at.is_not(None))
+    )
+    items += [
+        ArchiveItemOut(
+            kind="document",
+            id=doc.id,
+            name=doc.title,
+            description=doc.description,
+            file_name=doc.file_name,
+            origin_group_name=doc.group.name if doc.group else None,
+            origin_group_deleted=doc.group is not None and doc.group.deleted_at is not None,
+            deleted_at=doc.deleted_at,
+            deleted_by=_user_label(doc.deleted_by),
+        )
+        for doc in documents
+        if _can_view_origin(doc.group, user)
+    ]
+    return sorted(items, key=lambda item: item.deleted_at, reverse=True)
+
+
+@router.get("/archive", response_model=list[ArchiveItemOut])
+def list_archive(db: Session = Depends(get_db), current_user: User = Depends(require_archive_access)):
+    return _archive_items(db, current_user)
+
+
+@router.get("/archive/info", response_model=ArchiveInfoOut | None)
+def get_archive_info(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """null khi người dùng không được xem Lưu trữ (thẻ không hiện)."""
+    if not can_view_document_archive(db, current_user):
+        return None
+    return ArchiveInfoOut(
+        item_count=len(_archive_items(db, current_user)),
+        is_restricted=any(get_module_access(db, DOCUMENT_ARCHIVE_KEY)),
+        is_blocked=is_module_blocked(db, DOCUMENT_ARCHIVE_KEY),
+    )
+
+
+@router.get("/archive/groups/{group_id}/documents", response_model=list[IssuedDocumentOut])
+def list_archived_group_documents(
+    group_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_archive_access)
+):
+    """Tài liệu nằm trong 1 thư mục đã xóa (không gồm tài liệu bị xóa riêng lẻ trước đó)."""
+    _get_archived_group(db, group_id, current_user)
+    return (
+        db.query(IssuedDocument)
+        .options(joinedload(IssuedDocument.category))
+        .filter(IssuedDocument.group_id == group_id, IssuedDocument.deleted_at.is_(None))
+        .order_by(IssuedDocument.title)
+        .all()
+    )
+
+
+def _name_for_restore(db: Session, name: str, new_name: str | None) -> str:
+    """Tên nhóm sau khôi phục; trùng tên nhóm đang dùng thì 409 kèm thông tin để giao diện hỏi cách xử lý."""
+    if new_name is not None:
+        _ensure_unique_name(db, new_name)
+        return new_name
+    for group_id, existing in db.query(DocumentGroup.id, DocumentGroup.name).filter(DocumentGroup.deleted_at.is_(None)):
+        if existing.casefold() == name.casefold():
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"code": "group_name_conflict", "group_id": group_id, "group_name": existing},
+            )
+    return name
+
+
+@router.post(
+    "/archive/groups/{group_id}/restore",
+    response_model=RestoreOut,
+    dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
+)
+def restore_group(
+    group_id: int,
+    payload: RestoreIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Đưa nhóm về chỗ cũ (thứ tự, phân quyền, tài liệu bên trong giữ nguyên), hoặc gộp vào nhóm khác."""
+    group = _get_archived_group(db, group_id, current_user)
+
+    if payload.merge_into_group_id is not None:
+        target = _get_editable_group(db, payload.merge_into_group_id)
+        # Gồm cả tài liệu đã bị xóa riêng lẻ: chúng vẫn ở Lưu trữ, nhưng vị trí gốc giờ là nhóm đích
+        db.query(IssuedDocument).filter(IssuedDocument.group_id == group_id).update(
+            {IssuedDocument.group_id: target.id, IssuedDocument.updated_at: IssuedDocument.updated_at},
+            synchronize_session=False,
+        )
+        db.delete(group)
+    else:
+        target = group
+        group.name = _name_for_restore(db, group.name, payload.new_group_name)
+        group.deleted_at = None
+        group.deleted_by_id = None
+    db.commit()
+    return RestoreOut(group_name=target.name)
+
+
+@router.post(
+    "/archive/documents/{document_id}/restore",
+    response_model=RestoreOut,
+    dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
+)
+def restore_document(document_id: int, payload: RestoreIn, db: Session = Depends(get_db)):
+    """Đưa tài liệu về nhóm cũ. Nhóm cũ cũng đã xóa -> tạo nhóm mới cùng tên chỉ chứa tài liệu này;
+    thư mục cũ và các tài liệu khác của nó vẫn nằm trong Lưu trữ."""
+    document = _get_archived_document(db, document_id)
+
+    old_group = document.group
+    if old_group is not None and old_group.deleted_at is not None:
+        if payload.merge_into_group_id is not None:
+            document.group = _get_editable_group(db, payload.merge_into_group_id)
+        else:
+            document.group = DocumentGroup(
+                name=_name_for_restore(db, old_group.name, payload.new_group_name),
+                description=old_group.description,
+                code=_new_group_code(),
+                sort_order=old_group.sort_order,
+                # Chép phân quyền cũ để tài liệu bị giới hạn không thành ai cũng xem được
+                is_blocked=old_group.is_blocked,
+                allowed_positions=list(old_group.allowed_positions),
+                allowed_users=list(old_group.allowed_users),
+            )
+    document.deleted_at = None
+    document.deleted_by_id = None
+    # Giữ nguyên ngày sửa đổi (cột có onupdate)
+    document.updated_at = IssuedDocument.updated_at
+    if document.group is not old_group:
+        _drop_group_if_unused(db, old_group)
+    db.commit()
+    return RestoreOut(group_name=document.group.name if document.group else None)
+
+
+@router.delete(
+    "/archive/documents/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
+)
+def purge_document(document_id: int, db: Session = Depends(get_db)):
+    """Xóa vĩnh viễn 1 tài liệu: xóa file thật trước, xong mới xóa thông tin trong DB (lỗi thì bấm lại được)."""
+    document = _get_archived_document(db, document_id)
+    try:
+        files.delete_stored(document.drive_file_id, document.file_url)
+    except google_drive.DriveError as exc:
+        raise files.http_error(exc) from exc
+    group = document.group
+    db.delete(document)
+    _drop_group_if_unused(db, group)
+    db.commit()
+
+
+@router.delete(
+    "/archive/groups/{group_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
+)
+def purge_group(group_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Xóa vĩnh viễn thư mục và mọi tài liệu bên trong. Tài liệu bị xóa riêng lẻ trước đó là mục độc lập
+    trong Lưu trữ nên không bị ảnh hưởng."""
+    group = _get_archived_group(db, group_id, current_user)
+    rows = (
+        db.query(IssuedDocument.id, IssuedDocument.drive_file_id, IssuedDocument.file_url)
+        .filter(IssuedDocument.group_id == group_id, IssuedDocument.deleted_at.is_(None))
+        .all()
+    )
+    deleted = 0
+    # Xóa theo lô và lưu ngay sau mỗi lô: lỗi giữa chừng thì phần đã xóa không phải làm lại
+    for start in range(0, len(rows), files.DELETE_BATCH_SIZE):
+        done_ids, error = files.delete_many(rows[start : start + files.DELETE_BATCH_SIZE])
+        db.query(IssuedDocument).filter(IssuedDocument.id.in_(done_ids)).delete(synchronize_session=False)
+        db.commit()
+        deleted += len(done_ids)
+        if error is not None:
+            raise files.http_error(
+                error, f"Đã xóa {deleted}/{len(rows)} tài liệu thì gặp lỗi: {error} Bấm xóa lại để tiếp tục."
+            )
+    group.purged_at = func.now()
+    db.flush()
+    db.refresh(group)
+    _drop_group_if_unused(db, group)
+    db.commit()

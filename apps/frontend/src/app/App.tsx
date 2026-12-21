@@ -9,8 +9,10 @@ import { LoginPage } from "@/features/auth/LoginPage";
 import { BenefitsPage } from "@/features/benefits/BenefitsPage";
 import { ContractsPage } from "@/features/contracts/ContractsPage";
 import { HomePage } from "@/features/dashboard/HomePage";
+import { DocumentArchivePage } from "@/features/documents/DocumentArchivePage";
 import { DocumentListPage } from "@/features/documents/DocumentListPage";
 import { DocumentsPage } from "@/features/documents/DocumentsPage";
+import { DocumentUploadPage } from "@/features/documents/DocumentUploadPage";
 import { MasterDataPage } from "@/features/master-data/MasterDataPage";
 import { EmployeeDetailPage } from "@/features/personnel/EmployeeDetailPage";
 import { PersonnelPage } from "@/features/personnel/PersonnelPage";
@@ -31,7 +33,9 @@ export default function App() {
       <Route path="/attendance" element={guarded("attendance", <AttendancePage />)} />
       <Route path="/assets" element={guarded("assets", <AssetsPage />)} />
       <Route path="/documents" element={guarded("documents", <DocumentsPage />)} />
+      <Route path="/documents/archive" element={guarded("documents", <DocumentArchivePage />)} />
       <Route path="/documents/:groupId" element={guarded("documents", <DocumentListPage />)} />
+      <Route path="/documents/:groupId/upload" element={guarded("documents", <DocumentUploadPage />)} />
       <Route path="/training" element={guarded("training", <TrainingPage />)} />
       <Route path="/admin/users" element={guarded("users", <UsersPage />)} />
       <Route path="/master-data" element={guarded("master-data", <MasterDataPage />)} />

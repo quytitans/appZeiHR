@@ -17,7 +17,24 @@ interface FeatureCardProps {
   };
   /** Nút phụ ở góc phải dưới thẻ (vd "Phân quyền"), nằm ngoài vùng link của thẻ */
   footerAction?: ReactNode;
+  /** Nút phụ ở góc phải trên thẻ (vd Sửa/Xóa) - không dùng cùng `favorite` */
+  headerAction?: ReactNode;
+  /** amber: thẻ đặc biệt cần phân biệt với các thẻ thường (vd nhóm Lưu trữ) */
+  tone?: "brand" | "amber";
 }
+
+const TONE = {
+  brand: {
+    card: "border-slate-200 bg-white hover:border-brand-300 focus-visible:ring-brand-500",
+    icon: "bg-brand-50 text-brand-700 group-hover:bg-brand-100",
+    action: "text-brand-700",
+  },
+  amber: {
+    card: "border-amber-300 bg-amber-50 hover:border-amber-400 focus-visible:ring-amber-500",
+    icon: "bg-amber-100 text-amber-700 group-hover:bg-amber-200",
+    action: "text-amber-800",
+  },
+};
 
 export function FeatureCard({
   icon,
@@ -27,21 +44,24 @@ export function FeatureCard({
   actionLabel = "Truy cập",
   favorite,
   footerAction,
+  headerAction,
+  tone = "brand",
 }: FeatureCardProps) {
+  const styles = TONE[tone];
   return (
     <div className="relative h-full">
       <Link
         to={to}
-        className="group flex h-full flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+        className={`group flex h-full flex-col gap-4 rounded-2xl border p-6 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 ${styles.card}`}
       >
-        <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 text-brand-700 group-hover:bg-brand-100">
+        <span className={`flex h-12 w-12 items-center justify-center rounded-xl ${styles.icon}`}>
           <Icon name={icon} className="h-6 w-6" />
         </span>
         <div className="space-y-1.5">
           <h3 className="text-base font-semibold text-slate-900">{title}</h3>
           <p className="text-sm leading-relaxed text-slate-500">{description}</p>
         </div>
-        <span className="mt-auto inline-flex items-center gap-1.5 text-sm font-medium text-brand-700">
+        <span className={`mt-auto inline-flex items-center gap-1.5 text-sm font-medium ${styles.action}`}>
           {actionLabel}
           <Icon name="arrow-right" className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
         </span>
@@ -70,6 +90,7 @@ export function FeatureCard({
         </div>
       )}
 
+      {headerAction && <div className="absolute right-4 top-4">{headerAction}</div>}
       {footerAction && <div className="absolute bottom-5 right-5">{footerAction}</div>}
     </div>
   );

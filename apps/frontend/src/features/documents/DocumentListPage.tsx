@@ -1,14 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import { resolveFileUrl } from "@/api/client";
-import { getDocumentGroup, listDocumentCategories, listDocuments } from "@/api/documents";
+import { ACCESS_ADMIN_ROLES } from "@/api/access";
+import { deleteDocument, getDocumentGroup, getUploadConfig, listDocumentCategories, listDocuments } from "@/api/documents";
 import { PageShell } from "@/components/layout/PageShell";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Pagination } from "@/components/ui/Pagination";
+import { DocumentGroupNotFound } from "@/features/documents/components/DocumentGroupNotFound";
 import { DocumentsLoginRequired } from "@/features/documents/components/DocumentsLoginRequired";
+import { DownloadLink } from "@/features/documents/components/DownloadLink";
+import { MoveToArchiveDialog } from "@/features/documents/components/MoveToArchiveDialog";
+import { SortHeader } from "@/features/documents/components/SortHeader";
+import { formatDateTime } from "@/features/documents/format";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useAuthStore } from "@/store/authStore";
 import {
@@ -29,44 +34,6 @@ const SORT_LABELS: Record<DocumentSortBy, string> = {
   updated_at: "Ngày sửa đổi",
 };
 
-function formatDateTime(value: string): string {
-  const d = new Date(value);
-  return `${d.toLocaleDateString("vi-VN")} ${d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`;
-}
-
-function SortHeader({
-  label,
-  field,
-  sortBy,
-  sortDir,
-  onSortChange,
-}: {
-  label: string;
-  field: DocumentSortBy;
-  sortBy: DocumentSortBy;
-  sortDir: SortDir;
-  onSortChange: (field: DocumentSortBy) => void;
-}) {
-  const active = sortBy === field;
-  return (
-    <button
-      type="button"
-      onClick={() => onSortChange(field)}
-      className={`inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wide ${
-        active ? "text-brand-700" : "text-slate-500 hover:text-slate-700"
-      }`}
-    >
-      {label}
-      <Icon
-        name="sort"
-        className={`h-3.5 w-3.5 transition-transform ${active && sortDir === "desc" ? "rotate-180" : ""} ${
-          active ? "" : "opacity-40"
-        }`}
-      />
-    </button>
-  );
-}
-
 const STATUS_CLASSES: Record<DocumentStatus, string> = {
   new: "bg-slate-100 text-slate-700",
   approved: "bg-brand-50 text-brand-700",
@@ -82,8 +49,8 @@ function StatusBadge({ status }: { status: DocumentStatus }) {
   );
 }
 
-/** Nút Sửa / Xóa - TODO: chưa có chức năng, để tạm giống nút "Upload tài liệu" */
-function RowActions({ doc }: { doc: IssuedDocument }) {
+/** Nút Sửa (TODO: chưa có chức năng) / Xóa (chỉ hiện khi truyền onDelete) */
+function RowActions({ doc, onDelete }: { doc: IssuedDocument; onDelete?: () => void }) {
   return (
     <div className="flex items-center gap-1">
       <button
@@ -94,31 +61,18 @@ function RowActions({ doc }: { doc: IssuedDocument }) {
       >
         <Icon name="edit" className="h-4 w-4" />
       </button>
-      <button
-        type="button"
-        title="Xóa"
-        aria-label={`Xóa tài liệu ${doc.title}`}
-        className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
-      >
-        <Icon name="trash" className="h-4 w-4" />
-      </button>
+      {onDelete && (
+        <button
+          type="button"
+          onClick={onDelete}
+          title="Xóa"
+          aria-label={`Xóa tài liệu ${doc.title}`}
+          className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+        >
+          <Icon name="trash" className="h-4 w-4" />
+        </button>
+      )}
     </div>
-  );
-}
-
-function DownloadLink({ doc }: { doc: IssuedDocument }) {
-  return (
-    <a
-      href={resolveFileUrl(doc.file_url)}
-      target="_blank"
-      rel="noopener noreferrer"
-      download={doc.file_name}
-      title={doc.file_name}
-      className="inline-flex max-w-full items-center gap-1.5 text-sm font-medium text-brand-700 hover:text-brand-800 hover:underline"
-    >
-      <Icon name="download" className="h-4 w-4 shrink-0" />
-      <span className="truncate">{doc.file_name}</span>
-    </a>
   );
 }
 
@@ -128,6 +82,14 @@ function DownloadLink({ doc }: { doc: IssuedDocument }) {
  */
 export function DocumentListPage() {
   const user = useAuthStore((state) => state.user);
+  const canDelete = !!user && ACCESS_ADMIN_ROLES.includes(user.role);
+  const [deletingDoc, setDeletingDoc] = useState<IssuedDocument | null>(null);
+  const navigate = useNavigate();
+  // Số tài liệu vừa upload, do DocumentUploadPage gửi sang; xóa khỏi lịch sử để tải lại trang không hiện nữa
+  const [uploadedCount] = useState<number>(useLocation().state?.uploadedCount ?? 0);
+  useEffect(() => {
+    if (uploadedCount) window.history.replaceState({ ...window.history.state, usr: null }, "");
+  }, [uploadedCount]);
   const groupId = Number(useParams().groupId);
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -169,6 +131,12 @@ export function DocumentListPage() {
     enabled: !!user,
   });
 
+  const { data: uploadConfig } = useQuery({
+    queryKey: ["document-upload-config"],
+    queryFn: getUploadConfig,
+    enabled: !!user,
+  });
+
   const groupQuery = useQuery({
     queryKey: ["document-group", groupId],
     queryFn: () => getDocumentGroup(groupId),
@@ -192,6 +160,12 @@ export function DocumentListPage() {
     placeholderData: (previous) => previous,
   });
 
+  // Vừa xóa tài liệu cuối cùng của trang cuối -> lùi về trang trước
+  useEffect(() => {
+    if (data && data.page === page && page > 1 && data.items.length === 0) updateParams({ page: page - 1 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, page]);
+
   // Bấm lại cột đang sắp xếp -> đảo chiều; cột mới -> ngày sắp mới nhất trước, còn lại A→Z
   function handleSortChange(field: DocumentSortBy) {
     if (field === sortBy) {
@@ -206,16 +180,7 @@ export function DocumentListPage() {
   if (!user) return <DocumentsLoginRequired />;
 
   if (groupQuery.isError || !Number.isFinite(groupId)) {
-    return (
-      <PageShell>
-        <div className="mx-auto flex max-w-md flex-col items-center px-4 py-24 text-center">
-          <h1 className="text-xl font-bold text-slate-900">Không tìm thấy nhóm nghiệp vụ</h1>
-          <Link to="/documents" className="mt-6 text-sm font-medium text-brand-700 hover:underline">
-            ← Quay lại danh sách nhóm nghiệp vụ
-          </Link>
-        </div>
-      </PageShell>
-    );
+    return <DocumentGroupNotFound />;
   }
 
   const documents = data?.items ?? [];
@@ -239,12 +204,19 @@ export function DocumentListPage() {
               {data ? `${data.total} tài liệu` : "Đang tải danh sách tài liệu..."}
             </p>
           </div>
-          {/* TODO: chưa có chức năng - để tạm, sẽ làm form upload sau */}
-          <Button type="button">
-            <Icon name="upload" className="h-4 w-4" />
-            Upload tài liệu
-          </Button>
+          {uploadConfig?.can_upload && (
+            <Button type="button" onClick={() => navigate(`/documents/${groupId}/upload`)}>
+              <Icon name="upload" className="h-4 w-4" />
+              Upload tài liệu
+            </Button>
+          )}
         </div>
+
+        {uploadedCount > 0 && (
+          <p role="status" className="mb-4 rounded-lg border border-brand-200 bg-white px-4 py-3 text-sm text-brand-700">
+            Đã tải lên {uploadedCount} tài liệu.
+          </p>
+        )}
 
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row">
@@ -341,7 +313,7 @@ export function DocumentListPage() {
                         </td>
                         <td className="px-4 py-3 text-slate-600">{doc.description || "—"}</td>
                         <td className="max-w-[14rem] px-4 py-3">
-                          <DownloadLink doc={doc} />
+                          <DownloadLink documentId={doc.id} fileName={doc.file_name} />
                         </td>
                         <td className="px-4 py-3">
                           <StatusBadge status={doc.status} />
@@ -350,7 +322,7 @@ export function DocumentListPage() {
                           {formatDateTime(doc.updated_at)}
                         </td>
                         <td className="px-3 py-2">
-                          <RowActions doc={doc} />
+                          <RowActions doc={doc} onDelete={canDelete ? () => setDeletingDoc(doc) : undefined} />
                         </td>
                       </tr>
                     ))}
@@ -372,10 +344,10 @@ export function DocumentListPage() {
                       <StatusBadge status={doc.status} />
                     </div>
                     {doc.description && <p className="text-sm text-slate-600">{doc.description}</p>}
-                    <DownloadLink doc={doc} />
+                    <DownloadLink documentId={doc.id} fileName={doc.file_name} />
                     <div className="flex items-center justify-between gap-3">
                       <p className="text-xs text-slate-400">Sửa đổi lần cuối: {formatDateTime(doc.updated_at)}</p>
-                      <RowActions doc={doc} />
+                      <RowActions doc={doc} onDelete={canDelete ? () => setDeletingDoc(doc) : undefined} />
                     </div>
                   </li>
                 ))}
@@ -394,6 +366,15 @@ export function DocumentListPage() {
           )}
         </div>
       </div>
+
+      {deletingDoc && (
+        <MoveToArchiveDialog
+          kind="tài liệu"
+          name={deletingDoc.title}
+          onDelete={() => deleteDocument(deletingDoc.id)}
+          onClose={() => setDeletingDoc(null)}
+        />
+      )}
     </PageShell>
   );
 }

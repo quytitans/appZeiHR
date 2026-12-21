@@ -8,7 +8,8 @@ export const apiClient = axios.create({
 
 apiClient.interceptors.request.use((config) => {
   const token = useAuthStore.getState().token;
-  if (token) {
+  // Request đã tự gắn token (vd /auth/me lúc đăng nhập tài khoản mới) thì không ghi đè bằng token cũ
+  if (token && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
