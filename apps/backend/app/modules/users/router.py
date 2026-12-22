@@ -22,7 +22,12 @@ def create_user(payload: UserCreate, db: Session = Depends(get_db)):
     if db.query(User).filter(User.email == payload.email).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email đã tồn tại")
 
-    user = User(email=payload.email, hashed_password=hash_password(payload.password), role=payload.role)
+    user = User(
+        email=payload.email,
+        hashed_password=hash_password(payload.password),
+        role=payload.role,
+        must_change_password=True,
+    )
     db.add(user)
     db.commit()
     db.refresh(user)

@@ -3,21 +3,48 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { ACCESS_ADMIN_ROLES } from "@/api/access";
-import { listEmployees } from "@/api/personnel";
+import { blobErrorDetail } from "@/api/documents";
+import { exportEmployees, getPersonnelPermissions, listDepartments, listEmployees } from "@/api/personnel";
 import { PageShell } from "@/components/layout/PageShell";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Pagination } from "@/components/ui/Pagination";
 import { EmployeeDocumentsModal } from "@/features/personnel/components/EmployeeDocumentsModal";
 import { EmployeeCardList } from "@/features/personnel/components/EmployeeCardList";
+import { EmployeeEditModal } from "@/features/personnel/components/EmployeeEditModal";
+import { EmployeeImportModal } from "@/features/personnel/components/EmployeeImportModal";
 import { EmployeeFormModal } from "@/features/personnel/components/EmployeeFormModal";
+import { EmployeeStatsCards, type QuickFilter } from "@/features/personnel/components/EmployeeStatsCards";
 import { EmployeeTable } from "@/features/personnel/components/EmployeeTable";
+import { PersonnelAccessModal } from "@/features/personnel/components/PersonnelAccessModal";
 import { OrgStructureModal } from "@/features/personnel/components/OrgStructureModal";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useAuthStore } from "@/store/authStore";
-import type { Employee, SortBy, SortDir } from "@/types/personnel";
+import {
+  SORT_LABELS,
+  STATUS_LABELS,
+  type Employee,
+  type EmployeePeriod,
+  type EmployeeStatus,
+  type SortBy,
+  type SortDir,
+} from "@/types/personnel";
 
 const MANAGE_ROLES = ["hr_admin", "system_admin"];
+
+const PAGE_SIZE_OPTIONS = [20, 30, 50];
+const SORT_FIELDS = Object.keys(SORT_LABELS) as SortBy[];
+/** Giá trị lọc "Chưa có phòng ban" trên URL (?department=none) */
+const NO_DEPARTMENT = "none";
+const STATUSES = Object.keys(STATUS_LABELS) as EmployeeStatus[];
+const PERIODS: EmployeePeriod[] = ["joined_month", "left_month"];
+const PERIOD_LABELS: Record<EmployeePeriod, string> = {
+  joined_month: "Mới vào tháng này",
+  left_month: "Nghỉ việc tháng này",
+};
+
+const selectClass =
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30";
 
 /**
  * Toàn bộ trạng thái danh sách (search/trang/sắp xếp) được lưu trong query string của URL
@@ -31,20 +58,35 @@ export function PersonnelPage() {
   // Admin cấu hình phòng ban / chức vụ ngay tại màn này (không còn trang Master Data riêng)
   const isAdmin = !!user && ACCESS_ADMIN_ROLES.includes(user.role);
   const [showOrgModal, setShowOrgModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [showAccessModal, setShowAccessModal] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const [searchParams, setSearchParams] = useSearchParams();
 
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
-  const pageSize = Number(searchParams.get("page_size") ?? "20") || 20;
-  const sortBy = (searchParams.get("sort_by") as SortBy) || "full_name";
-  const sortDir = (searchParams.get("sort_dir") as SortDir) || "asc";
+  // Chỉ nhận các giá trị có trong lựa chọn; giá trị lạ trên URL -> mặc định
+  const pageSizeParam = Number(searchParams.get("page_size"));
+  const pageSize = PAGE_SIZE_OPTIONS.includes(pageSizeParam) ? pageSizeParam : 20;
+  const sortByParam = searchParams.get("sort_by") as SortBy | null;
+  const sortBy: SortBy = sortByParam && SORT_FIELDS.includes(sortByParam) ? sortByParam : "full_name";
+  const sortDir: SortDir = searchParams.get("sort_dir") === "desc" ? "desc" : "asc";
+  const departmentParam = searchParams.get("department") ?? "";
+  const departmentId = Number(departmentParam) || undefined;
+  const withoutDepartment = departmentParam === NO_DEPARTMENT;
   const searchFromUrl = searchParams.get("search") ?? "";
+  const statusParam = searchParams.get("status") as EmployeeStatus | null;
+  const status = statusParam && STATUSES.includes(statusParam) ? statusParam : undefined;
+  const periodParam = searchParams.get("period") as EmployeePeriod | null;
+  const period = periodParam && PERIODS.includes(periodParam) ? periodParam : undefined;
 
   const [searchInput, setSearchInput] = useState(searchFromUrl);
   const debouncedSearch = useDebouncedValue(searchInput, 300);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [documentsEmployee, setDocumentsEmployee] = useState<Employee | null>(null);
+  const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
 
   function updateParams(patch: Record<string, string | number | undefined>) {
     setSearchParams(
@@ -68,19 +110,49 @@ export function PersonnelPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch]);
 
+  const { data: departments = [] } = useQuery({
+    queryKey: ["departments"],
+    queryFn: listDepartments,
+    enabled: !!user,
+  });
+
+  const { data: perms } = useQuery({
+    queryKey: ["personnel-permissions"],
+    queryFn: getPersonnelPermissions,
+    enabled: !!user,
+  });
+
+  // Bộ lọc dùng chung cho danh sách và xuất Excel (xuất đúng những gì đang xem, không phân trang)
+  const filters = {
+    search: searchFromUrl || undefined,
+    department_id: withoutDepartment ? undefined : departmentId,
+    without_department: withoutDepartment || undefined,
+    status,
+    period,
+    sort_by: sortBy,
+    sort_dir: sortDir,
+  };
+
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["employees", { search: searchFromUrl, page, pageSize, sortBy, sortDir }],
-    queryFn: () =>
-      listEmployees({
-        search: searchFromUrl || undefined,
-        page,
-        page_size: pageSize,
-        sort_by: sortBy,
-        sort_dir: sortDir,
-      }),
+    queryKey: ["employees", { ...filters, page, pageSize }],
+    queryFn: () => listEmployees({ ...filters, page, page_size: pageSize }),
     enabled: !!user,
     placeholderData: (previous) => previous,
   });
+
+  async function handleExport() {
+    setExporting(true);
+    setExportError(null);
+    try {
+      await exportEmployees(filters);
+    } catch (err) {
+      setExportError((await blobErrorDetail(err)) ?? "Xuất Excel thất bại, vui lòng thử lại.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  const hasFilter = !!(searchFromUrl || departmentParam || status || period);
 
   function handleSortChange(field: SortBy) {
     if (field === sortBy) {
@@ -123,9 +195,27 @@ export function PersonnelPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             {isAdmin && (
+              <Button variant="secondary" onClick={() => setShowAccessModal(true)}>
+                <Icon name="shield" className="h-4 w-4" />
+                Phân quyền
+              </Button>
+            )}
+            {isAdmin && (
               <Button variant="secondary" onClick={() => setShowOrgModal(true)}>
                 <Icon name="database" className="h-4 w-4" />
                 Phòng ban & chức vụ
+              </Button>
+            )}
+            {perms?.can_export && (
+              <Button variant="secondary" onClick={handleExport} disabled={exporting || !data?.total}>
+                <Icon name={exporting ? "spinner" : "download"} className={`h-4 w-4 ${exporting ? "animate-spin" : ""}`} />
+                {exporting ? "Đang xuất..." : "Xuất Excel"}
+              </Button>
+            )}
+            {canManage && (
+              <Button variant="secondary" onClick={() => setShowImportModal(true)}>
+                <Icon name="upload" className="h-4 w-4" />
+                Nhập từ file
               </Button>
             )}
             {canManage && (
@@ -137,9 +227,18 @@ export function PersonnelPage() {
           </div>
         </div>
 
+        {exportError && (
+          <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{exportError}</p>
+        )}
+
+        <EmployeeStatsCards
+          active={{ status, period }}
+          onSelect={(filter: QuickFilter) => updateParams({ status: filter.status, period: filter.period, page: undefined })}
+        />
+
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-200 p-4">
-            <div className="relative max-w-sm">
+          <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row">
+            <div className="relative w-full sm:max-w-sm">
               <Icon
                 name="search"
                 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
@@ -151,7 +250,66 @@ export function PersonnelPage() {
                 className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
               />
             </div>
+            <select
+              value={departmentParam}
+              onChange={(e) => updateParams({ department: e.target.value || undefined, page: undefined })}
+              aria-label="Lọc theo phòng ban"
+              className={`${selectClass} sm:w-60`}
+            >
+              <option value="">Tất cả phòng ban</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+              <option value={NO_DEPARTMENT}>Chưa có phòng ban</option>
+            </select>
+            <select
+              value={status ?? ""}
+              onChange={(e) => updateParams({ status: e.target.value || undefined, page: undefined })}
+              aria-label="Lọc theo trạng thái"
+              className={`${selectClass} sm:w-48`}
+            >
+              <option value="">Tất cả trạng thái</option>
+              {STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {STATUS_LABELS[s]}
+                </option>
+              ))}
+            </select>
+            {/* Mobile không có header bảng để bấm -> chọn sắp xếp qua dropdown */}
+            <select
+              value={`${sortBy}:${sortDir}`}
+              onChange={(e) => {
+                const [field, dir] = e.target.value.split(":");
+                updateParams({ sort_by: field, sort_dir: dir, page: undefined });
+              }}
+              aria-label="Sắp xếp"
+              className={`${selectClass} md:hidden`}
+            >
+              {SORT_FIELDS.flatMap((field) =>
+                (["asc", "desc"] as SortDir[]).map((dir) => (
+                  <option key={`${field}:${dir}`} value={`${field}:${dir}`}>
+                    {SORT_LABELS[field]} {dir === "asc" ? "↑" : "↓"}
+                  </option>
+                )),
+              )}
+            </select>
           </div>
+
+          {period && (
+            <div className="flex items-center gap-2 border-b border-slate-200 bg-brand-50/50 px-4 py-2 text-sm text-slate-600">
+              Đang lọc: <span className="font-medium text-brand-700">{PERIOD_LABELS[period]}</span>
+              <button
+                type="button"
+                onClick={() => updateParams({ period: undefined, page: undefined })}
+                className="ml-1 rounded p-0.5 text-slate-400 hover:bg-white hover:text-slate-600"
+                title="Bỏ lọc"
+              >
+                <Icon name="close" className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
 
           {isError && (
             <p className="px-4 py-6 text-center text-sm text-red-600">
@@ -161,7 +319,7 @@ export function PersonnelPage() {
 
           {!isError && !isLoading && employees.length === 0 && (
             <p className="px-4 py-10 text-center text-sm text-slate-400">
-              {searchFromUrl ? "Không tìm thấy nhân viên phù hợp." : "Chưa có nhân viên nào."}
+              {hasFilter ? "Không tìm thấy nhân viên phù hợp." : "Chưa có nhân viên nào."}
             </p>
           )}
 
@@ -174,8 +332,18 @@ export function PersonnelPage() {
                 onSortChange={handleSortChange}
                 onViewDocuments={setDocumentsEmployee}
                 canEdit={isAdmin}
+                canViewDetail={!!perms?.can_view_detail}
+                canViewFiles={!!perms?.can_view_files}
+                onEdit={setEditingEmployee}
               />
-              <EmployeeCardList employees={employees} onViewDocuments={setDocumentsEmployee} />
+              <EmployeeCardList
+                employees={employees}
+                onViewDocuments={setDocumentsEmployee}
+                canViewDetail={!!perms?.can_view_detail}
+                canViewFiles={!!perms?.can_view_files}
+                canEdit={isAdmin}
+                onEdit={setEditingEmployee}
+              />
             </>
           )}
 
@@ -183,6 +351,7 @@ export function PersonnelPage() {
             <Pagination
               page={page}
               pageSize={pageSize}
+              pageSizeOptions={PAGE_SIZE_OPTIONS}
               total={data.total}
               onPageChange={(p) => updateParams({ page: p })}
               onPageSizeChange={(size) => updateParams({ page_size: size, page: undefined })}
@@ -197,6 +366,14 @@ export function PersonnelPage() {
           onCreated={() => setShowCreateModal(false)}
         />
       )}
+
+      {editingEmployee && (
+        <EmployeeEditModal employee={editingEmployee} onClose={() => setEditingEmployee(null)} />
+      )}
+
+      {showImportModal && <EmployeeImportModal onClose={() => setShowImportModal(false)} />}
+
+      {showAccessModal && <PersonnelAccessModal onClose={() => setShowAccessModal(false)} />}
 
       {showOrgModal && <OrgStructureModal onClose={() => setShowOrgModal(false)} />}
 

@@ -11,6 +11,7 @@ export type IconName =
   | "search"
   | "download"
   | "plus"
+  | "minus"
   | "chevron-left"
   | "chevron-right"
   | "upload"
@@ -30,7 +31,15 @@ export type IconName =
   | "folder"
   | "refresh"
   | "shield"
-  | "lock";
+  | "lock"
+  | "eye"
+  | "link"
+  | "history"
+  | "maximize"
+  | "minimize"
+  | "lightbulb"
+  | "calendar"
+  | "alert";
 
 const paths: Record<IconName, JSX.Element> = {
   personnel: (
@@ -84,6 +93,7 @@ const paths: Record<IconName, JSX.Element> = {
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
   "chevron-left": <path d="M15 6l-6 6 6 6" />,
   "chevron-right": <path d="M9 6l6 6-6 6" />,
   upload: (
@@ -176,10 +186,48 @@ const paths: Record<IconName, JSX.Element> = {
   folder: (
     <path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4.38l2 2.5H19A1.5 1.5 0 0 1 20.5 9.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5V7Z" />
   ),
+  eye: (
+    <>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  link: (
+    <>
+      <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1.25 1.25" />
+      <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1.25-1.25" />
+    </>
+  ),
+  history: (
+    <>
+      <path d="M4 12a8 8 0 1 0 2.35-5.65L4 8.7" />
+      <path d="M4 4.5v4.2h4.2M12 8v4.5l3 1.75" />
+    </>
+  ),
+  maximize: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,
+  minimize: <path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" />,
   lock: (
     <>
       <rect x="5" y="10.5" width="14" height="10" rx="1.5" />
       <path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" />
+    </>
+  ),
+  lightbulb: (
+    <>
+      <path d="M9 18h6M10 21h4" />
+      <path d="M12 3a6 6 0 0 0-3.6 10.8c.6.46 1.1 1.2 1.1 2V16h5v-.2c0-.8.5-1.54 1.1-2A6 6 0 0 0 12 3Z" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
+    </>
+  ),
+  alert: (
+    <>
+      <path d="M12 9v4.5M12 17h.01" />
+      <path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
     </>
   ),
 };

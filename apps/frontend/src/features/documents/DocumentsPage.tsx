@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { ACCESS_ADMIN_ROLES, getModuleAccess, updateModuleAccess } from "@/api/access";
+import { ACCESS_ADMIN_ROLES, getModuleAccess, getModuleAccessDefault, updateModuleAccess } from "@/api/access";
 import {
   DOCUMENT_ARCHIVE_ACCESS_KEY,
   DOCUMENT_UPLOAD_ACCESS_KEY,
@@ -16,6 +16,7 @@ import { AccessControlModal } from "@/components/ui/AccessControlModal";
 import { Button } from "@/components/ui/Button";
 import { FeatureCard } from "@/components/ui/FeatureCard";
 import { Icon } from "@/components/ui/Icon";
+import { DocumentShortcutsPanel } from "@/features/documents/components/DocumentShortcutsPanel";
 import { DocumentsLoginRequired } from "@/features/documents/components/DocumentsLoginRequired";
 import { GroupAccessModal } from "@/features/documents/components/GroupAccessModal";
 import { GroupFormModal } from "@/features/documents/components/GroupFormModal";
@@ -111,6 +112,8 @@ export function DocumentsPage() {
           )}
         </div>
 
+        <DocumentShortcutsPanel />
+
         {isError && (
           <p className="py-10 text-center text-sm text-red-600">
             Không tải được danh sách nhóm nghiệp vụ. Kiểm tra kết nối tới API backend.
@@ -196,6 +199,7 @@ export function DocumentsPage() {
           accessQueryKey={["module-access", DOCUMENT_UPLOAD_ACCESS_KEY]}
           loadAccess={() => getModuleAccess(DOCUMENT_UPLOAD_ACCESS_KEY)}
           saveAccess={(rule) => updateModuleAccess(DOCUMENT_UPLOAD_ACCESS_KEY, rule)}
+          loadDefault={() => getModuleAccessDefault(DOCUMENT_UPLOAD_ACCESS_KEY)}
           invalidateKeys={[["document-upload-config"]]}
           onClose={() => setUploadAccessOpen(false)}
         />
@@ -207,6 +211,7 @@ export function DocumentsPage() {
           accessQueryKey={["module-access", DOCUMENT_ARCHIVE_ACCESS_KEY]}
           loadAccess={() => getModuleAccess(DOCUMENT_ARCHIVE_ACCESS_KEY)}
           saveAccess={(rule) => updateModuleAccess(DOCUMENT_ARCHIVE_ACCESS_KEY, rule)}
+          loadDefault={() => getModuleAccessDefault(DOCUMENT_ARCHIVE_ACCESS_KEY)}
           invalidateKeys={[["document-archive"]]}
           onClose={() => setArchiveAccessOpen(false)}
         />

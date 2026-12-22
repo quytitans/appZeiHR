@@ -1,0 +1,51 @@
+"""Yêu cầu / đề xuất phát triển gửi tới quản trị viên phát triển (chức năng chính "dev-requests")."""
+
+import enum
+
+from sqlalchemy import Enum, ForeignKey, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base_class import Base, TimestampMixin
+
+
+class DevRequestPriority(str, enum.Enum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class DevRequestStatus(str, enum.Enum):
+    NEW = "new"
+    IN_PROGRESS = "in_progress"
+    DONE = "done"
+    REJECTED = "rejected"
+
+
+class DevRequest(TimestampMixin, Base):
+    __tablename__ = "dev_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    priority: Mapped[DevRequestPriority] = mapped_column(
+        Enum(DevRequestPriority),
+        default=DevRequestPriority.MEDIUM,
+        server_default=DevRequestPriority.MEDIUM.name,
+        nullable=False,
+    )
+    # Chỉ System Admin đổi trạng thái; người gửi chỉ sửa / xóa được khi còn "Mới"
+    status: Mapped[DevRequestStatus] = mapped_column(
+        Enum(DevRequestStatus),
+        default=DevRequestStatus.NEW,
+        server_default=DevRequestStatus.NEW.name,
+        nullable=False,
+        index=True,
+    )
+    # Bắt buộc khi trạng thái là "Từ chối"; đổi sang trạng thái khác thì xóa
+    reject_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Tài khoản bị xóa thì giữ lại yêu cầu, chỉ mất thông tin người gửi
+    created_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+
+    created_by: Mapped["User | None"] = relationship("User", foreign_keys=[created_by_id])  # noqa: F821

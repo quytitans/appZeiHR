@@ -42,6 +42,10 @@ class DriveError(Exception):
     """Lỗi Drive, message viết sẵn cho người dùng đọc."""
 
 
+class DriveFileNotFound(DriveError):
+    """File (hoặc thư mục) không còn trên Drive - vd bị xóa tay."""
+
+
 class DriveNotConfigured(DriveError):
     def __init__(self) -> None:
         super().__init__("Chưa cấu hình Google Drive. Liên hệ quản trị hệ thống.")
@@ -133,7 +137,7 @@ def _to_error(response: httpx.Response) -> DriveError:
     if reason == "storageQuotaExceeded":
         return DriveError("Google Drive đã hết dung lượng (hoặc service account không dùng Shared Drive).")
     if response.status_code == 404:
-        return DriveError("Không tìm thấy thư mục hoặc file trên Google Drive.")
+        return DriveFileNotFound("Không tìm thấy thư mục hoặc file trên Google Drive.")
     if response.status_code == 403:
         return DriveError("Tài khoản Google đang dùng không đủ quyền trên thư mục Drive.")
     return DriveError("Google Drive báo lỗi. Vui lòng thử lại.")
@@ -241,3 +245,54 @@ def iter_download(response: httpx.Response) -> Iterator[bytes]:
         yield from response.iter_bytes(CHUNK_SIZE)
     finally:
         response.close()
+
+
+def get_size(file_id: str) -> int | None:
+    """Dung lượng file (byte) - dùng cho tài liệu cũ chưa lưu dung lượng."""
+    response = _request("GET", f"{FILES_URL}/{file_id}", params={"fields": "size", "supportsAllDrives": "true"})
+    if response.status_code != 200:
+        raise _to_error(response)
+    size = response.json().get("size")
+    return int(size) if size is not None else None
+
+
+# Loại file Google tương ứng để Drive chuyển đổi được sang PDF
+GOOGLE_NATIVE_TYPES = {
+    "doc": "application/vnd.google-apps.document",
+    "docx": "application/vnd.google-apps.document",
+    "xls": "application/vnd.google-apps.spreadsheet",
+    "xlsx": "application/vnd.google-apps.spreadsheet",
+    "ppt": "application/vnd.google-apps.presentation",
+    "pptx": "application/vnd.google-apps.presentation",
+}
+
+
+def convert_to_pdf(file_id: str, extension: str, title: str) -> bytes:
+    """Chuyển file Word/Excel/PowerPoint sang PDF để xem trước: Drive tạo 1 bản sao dạng Google Docs/
+    Sheets/Slides, xuất ra PDF, rồi xóa bản sao. File gốc không bị đụng tới."""
+    copy = _request(
+        "POST",
+        f"{FILES_URL}/{file_id}/copy",
+        params={"supportsAllDrives": "true", "fields": "id"},
+        json={
+            # Tên bản sao thành tiêu đề của file PDF (hiện trên thanh trình xem PDF)
+            "name": title,
+            "mimeType": GOOGLE_NATIVE_TYPES[extension],
+            "parents": [settings.GOOGLE_DRIVE_FOLDER_ID],
+        },
+    )
+    if copy.status_code != 200:
+        raise _to_error(copy)
+    copy_id = copy.json()["id"]
+    try:
+        exported = _request("GET", f"{FILES_URL}/{copy_id}/export", params={"mimeType": "application/pdf"})
+        if exported.status_code != 200:
+            if _error_reason(exported) == "exportSizeLimitExceeded":
+                raise DriveError("File quá lớn để xem trước. Vui lòng tải về để xem.")
+            raise _to_error(exported)
+        return exported.content
+    finally:
+        try:
+            delete_file(copy_id)
+        except DriveError:
+            logger.exception("Không xóa được bản sao xem trước trên Drive, cần xóa tay: %s", copy_id)

@@ -1,6 +1,6 @@
 import axios from "axios";
 
-import type { AccessRule } from "@/api/access";
+import type { AccessOptions, AccessRule } from "@/api/access";
 import { apiClient } from "@/api/client";
 import type {
   ArchiveInfo,
@@ -10,8 +10,11 @@ import type {
   DocumentGroup,
   DocumentGroupInput,
   DocumentSortBy,
+  DocumentState,
   GroupNameConflict,
+  DocumentShortcuts,
   IssuedDocument,
+  IssuedDocumentDetail,
   IssuedDocumentPage,
   SortDir,
 } from "@/types/documents";
@@ -24,6 +27,8 @@ export interface ListDocumentsParams {
   page_size: number;
   sort_by: DocumentSortBy;
   sort_dir: SortDir;
+  /** restricted: đang giới hạn người xem; locked: đang khóa */
+  state?: DocumentState;
 }
 
 export async function listDocuments(params: ListDocumentsParams): Promise<IssuedDocumentPage> {
@@ -140,6 +145,11 @@ export async function uploadDocument({ file, ...fields }: UploadDocumentInput): 
 
 export async function downloadDocument(documentId: number, fileName: string): Promise<void> {
   const { data } = await apiClient.get<Blob>(`/documents/${documentId}/download`, { responseType: "blob" });
+  saveBlob(data, fileName);
+}
+
+/** Lưu blob về máy với tên file cho trước */
+export function saveBlob(data: Blob, fileName: string): void {
   const url = URL.createObjectURL(data);
   const link = document.createElement("a");
   link.href = url;
@@ -149,9 +159,60 @@ export async function downloadDocument(documentId: number, fileName: string): Pr
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/** Lỗi của request tải file (responseType blob): đọc chữ trong blob ra để lấy câu báo lỗi của backend */
+export async function blobErrorDetail(error: unknown): Promise<string | null> {
+  if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
+    try {
+      const detail = JSON.parse(await error.response.data.text()).detail;
+      return typeof detail === "string" ? detail : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/** Lỗi xem trước, message đã viết sẵn cho người dùng */
+export class PreviewError extends Error {}
+
+/**
+ * Bản xem trước: PDF/ảnh là file gốc; Word/Excel/PowerPoint là PDF do backend chuyển đổi (lần đầu
+ * mất vài giây). Trả blob để hiển thị qua object URL - không có link công khai tới file.
+ */
+export async function fetchDocumentPreview(documentId: number): Promise<Blob> {
+  try {
+    const { data } = await apiClient.get<Blob>(`/documents/${documentId}/preview`, { responseType: "blob" });
+    return data;
+  } catch (error) {
+    throw new PreviewError((await blobErrorDetail(error)) ?? "Không tải được bản xem trước. Vui lòng thử lại.");
+  }
+}
+
+/** 1 tài liệu đang hiển thị (link chia sẻ nội bộ); 404 khi không có hoặc không có quyền xem */
+export async function getDocument(documentId: number): Promise<IssuedDocumentDetail> {
+  const { data } = await apiClient.get<IssuedDocumentDetail>(`/documents/${documentId}`);
+  return data;
+}
+
+export async function setDocumentFavorite(documentId: number, favorite: boolean): Promise<void> {
+  if (favorite) await apiClient.put(`/documents/${documentId}/favorite`);
+  else await apiClient.delete(`/documents/${documentId}/favorite`);
+}
+
+/** Đã ghim + Xem gần đây của người đang đăng nhập */
+export async function getDocumentShortcuts(): Promise<DocumentShortcuts> {
+  const { data } = await apiClient.get<DocumentShortcuts>("/documents/shortcuts");
+  return data;
+}
+
 /** Chuyển 1 tài liệu vào Lưu trữ */
 export async function deleteDocument(documentId: number): Promise<void> {
   await apiClient.delete(`/documents/${documentId}`);
+}
+
+/** Chuyển nhiều tài liệu vào Lưu trữ; backend làm trong 1 giao dịch (lỗi 1 cái thì không xóa cái nào) */
+export async function deleteDocuments(documentIds: number[]): Promise<void> {
+  await apiClient.post("/documents/bulk-delete", { document_ids: documentIds });
 }
 
 /** Khớp ADMIN_DEFAULT_KEYS ở backend (app/common/access.py) */
@@ -209,5 +270,64 @@ export async function getDocumentGroupAccess(groupId: number): Promise<AccessRul
 /** Ghi đè phân quyền; gửi 2 danh sách rỗng = reset về "tất cả được xem" */
 export async function updateDocumentGroupAccess(groupId: number, payload: AccessRule): Promise<AccessRule> {
   const { data } = await apiClient.put<AccessRule>(`/documents/groups/${groupId}/access`, payload);
+  return data;
+}
+
+// ---------- Phân quyền xem & khóa từng tài liệu (System Admin + người upload) ----------
+
+export interface BulkResult {
+  updated: number;
+  skipped: number;
+}
+
+/** Chức danh + tài khoản cho popup phân quyền tài liệu (mở cho cả người được upload) */
+export async function getDocumentAccessOptions(): Promise<AccessOptions> {
+  const { data } = await apiClient.get<AccessOptions>("/documents/access-options");
+  return data;
+}
+
+export async function getDocumentAccess(documentId: number): Promise<AccessRule> {
+  const { data } = await apiClient.get<AccessRule>(`/documents/${documentId}/access`);
+  return data;
+}
+
+export async function updateDocumentAccess(documentId: number, payload: AccessRule): Promise<AccessRule> {
+  const { data } = await apiClient.put<AccessRule>(`/documents/${documentId}/access`, { ...payload, is_blocked: false });
+  return data;
+}
+
+export async function lockDocument(documentId: number, reason: string): Promise<IssuedDocument> {
+  const { data } = await apiClient.put<IssuedDocument>(`/documents/${documentId}/lock`, { reason });
+  return data;
+}
+
+export async function unlockDocument(documentId: number): Promise<IssuedDocument> {
+  const { data } = await apiClient.delete<IssuedDocument>(`/documents/${documentId}/lock`);
+  return data;
+}
+
+export async function bulkUpdateDocumentAccess(payload: {
+  document_ids: number[];
+  position_ids: number[];
+  user_ids: number[];
+  mode: "replace" | "add";
+}): Promise<BulkResult> {
+  const { data } = await apiClient.post<BulkResult>("/documents/bulk-access", payload);
+  return data;
+}
+
+export async function bulkLockDocuments(documentIds: number[], reason: string): Promise<BulkResult> {
+  const { data } = await apiClient.post<BulkResult>("/documents/bulk-lock", { document_ids: documentIds, reason });
+  return data;
+}
+
+export async function bulkUnlockDocuments(documentIds: number[]): Promise<BulkResult> {
+  const { data } = await apiClient.post<BulkResult>("/documents/bulk-unlock", { document_ids: documentIds });
+  return data;
+}
+
+/** Phân quyền mặc định của nhóm nghiệp vụ (khi tạo nhóm và khi bấm "Reset về mặc định") */
+export async function getDocumentGroupAccessDefault(): Promise<AccessRule> {
+  const { data } = await apiClient.get<AccessRule>("/documents/group-access-default");
   return data;
 }

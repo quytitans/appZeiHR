@@ -1,6 +1,6 @@
 import enum
 
-from sqlalchemy import Boolean, Enum, String
+from sqlalchemy import Boolean, Enum, String, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base_class import Base, TimestampMixin
@@ -23,6 +23,11 @@ class User(TimestampMixin, Base):
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[Role] = mapped_column(Enum(Role), default=Role.EMPLOYEE, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Tài khoản mới tạo dùng mật khẩu mặc định -> bắt buộc đổi ở lần đăng nhập đầu tiên.
+    # Khi cờ bật, mọi API trừ /auth/me và /auth/change-password trả 403 (xem common/deps.py).
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
 
     employee: Mapped["Employee"] = relationship(
         "Employee", back_populates="user", uselist=False

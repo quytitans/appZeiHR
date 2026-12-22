@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import { getAccessOptions, type AccessRule } from "@/api/access";
+import { getAccessOptions, type AccessOptions, type AccessRule } from "@/api/access";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/Icon";
@@ -22,8 +22,28 @@ interface AccessControlModalProps {
   action?: string;
   /** Quyền nhạy cảm (vd Lưu trữ, upload): không chọn ai = chỉ Quản trị hệ thống, thay vì tất cả */
   adminOnlyByDefault?: boolean;
+  /** Nguồn danh sách chức danh/tài khoản khác /access/options (chỉ admin) - vd người upload tài liệu */
+  loadOptions?: () => Promise<AccessOptions>;
+  optionsQueryKey?: QueryKey;
+  /** false = ẩn nút "Chặn tất cả" (đối tượng không hỗ trợ chặn, vd từng tài liệu) */
+  allowBlock?: boolean;
+  /** Mệnh đề mô tả khi chưa chọn ai (chữ thường, không dấu chấm), thay câu mặc định "tất cả / chỉ admin" */
+  defaultText?: string;
+  /** Câu mô tả khi đã chọn, thay câu mặc định */
+  restrictedText?: string;
+  /** Giá trị "Reset về mặc định" lưu vào, do backend quyết định (vd nhóm tài liệu: chức danh CEO).
+   *  Không truyền = mặc định là 2 danh sách trống. */
+  loadDefault?: () => Promise<AccessRule>;
   onClose: () => void;
 }
+
+const EMPTY_RULE: AccessRule = { position_ids: [], user_ids: [], is_blocked: false };
+
+const sameIds = (a: Iterable<number>, b: Iterable<number>) => {
+  const x = [...a].sort((m, n) => m - n);
+  const y = [...b].sort((m, n) => m - n);
+  return x.length === y.length && x.every((v, i) => v === y[i]);
+};
 
 /**
  * Popup "Phân quyền" dùng chung - mẫu ở CLAUDE.md mục "Phân quyền xem theo chức danh / tài
@@ -38,6 +58,12 @@ export function AccessControlModal({
   invalidateKeys,
   action = "xem",
   adminOnlyByDefault = false,
+  loadOptions = getAccessOptions,
+  optionsQueryKey = ["access-options"],
+  allowBlock = true,
+  defaultText,
+  restrictedText,
+  loadDefault,
   onClose,
 }: AccessControlModalProps) {
   const queryClient = useQueryClient();
@@ -47,8 +73,14 @@ export function AccessControlModal({
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
 
-  const optionsQuery = useQuery({ queryKey: ["access-options"], queryFn: getAccessOptions });
+  const optionsQuery = useQuery({ queryKey: optionsQueryKey, queryFn: loadOptions });
   const accessQuery = useQuery({ queryKey: accessQueryKey, queryFn: loadAccess });
+  const defaultQuery = useQuery({
+    queryKey: [...(accessQueryKey as unknown[]), "default"],
+    queryFn: loadDefault ?? (async () => EMPTY_RULE),
+  });
+  const defaultRule = defaultQuery.data ?? EMPTY_RULE;
+  const defaultHasItems = defaultRule.position_ids.length > 0 || defaultRule.user_ids.length > 0;
   const isBlocked = !!accessQuery.data?.is_blocked;
 
   useEffect(() => {
@@ -82,7 +114,25 @@ export function AccessControlModal({
     hint: [a.full_name ? a.email : null, a.position_title].filter(Boolean).join(" · ") || undefined,
   }));
 
-  const loading = optionsQuery.isLoading || accessQuery.isLoading;
+  const loading = optionsQuery.isLoading || accessQuery.isLoading || defaultQuery.isLoading;
+  // Tên chức danh / tài khoản của giá trị mặc định, để nói rõ Reset sẽ về đâu
+  const defaultNames = [
+    ...defaultRule.position_ids.map((id) => optionsQuery.data?.positions.find((p) => p.id === id)?.title ?? `chức danh #${id}`),
+    ...defaultRule.user_ids.map((id) => {
+      const a = optionsQuery.data?.accounts.find((acc) => acc.id === id);
+      return a ? (a.full_name ?? a.email) : `tài khoản #${id}`;
+    }),
+  ];
+  const defaultSummary = defaultHasItems
+    ? `chỉ Quản trị hệ thống và ${defaultNames.join(", ")} ${action} được`
+    : (defaultText ?? (adminOnlyByDefault ? `chỉ Quản trị hệ thống ${action} được` : `tất cả mọi người đều ${action} được`));
+  const savedIsDefault =
+    !!accessQuery.data &&
+    !accessQuery.data.is_blocked &&
+    sameIds(accessQuery.data.position_ids, defaultRule.position_ids) &&
+    sameIds(accessQuery.data.user_ids, defaultRule.user_ids);
+  const selectionIsDefault =
+    sameIds(positionIds, defaultRule.position_ids) && sameIds(userIds, defaultRule.user_ids);
   const nothingSelected = positionIds.size === 0 && userIds.size === 0;
   const savedRestricted =
     !!accessQuery.data && (accessQuery.data.position_ids.length > 0 || accessQuery.data.user_ids.length > 0);
@@ -99,20 +149,23 @@ export function AccessControlModal({
               <Button
                 variant="ghost"
                 onClick={() => setConfirmReset(true)}
-                disabled={saveMutation.isPending || loading}
+                disabled={saveMutation.isPending || loading || savedIsDefault}
+                title={savedIsDefault ? "Đang là phân quyền mặc định" : `Mặc định: ${defaultSummary}`}
               >
                 <Icon name="refresh" className="h-4 w-4" />
                 Reset về mặc định
               </Button>
-              <Button
-                variant="ghost"
-                onClick={() => setConfirmBlock(true)}
-                disabled={saveMutation.isPending || loading}
-                className={isBlocked ? "!bg-red-50 !text-red-700 hover:!bg-red-100" : ""}
-              >
-                <Icon name="lock" className="h-4 w-4" />
-                {isBlocked ? "Đang chặn tất cả" : "Chặn tất cả"}
-              </Button>
+              {allowBlock && (
+                <Button
+                  variant="ghost"
+                  onClick={() => setConfirmBlock(true)}
+                  disabled={saveMutation.isPending || loading}
+                  className={isBlocked ? "!bg-red-50 !text-red-700 hover:!bg-red-100" : ""}
+                >
+                  <Icon name="lock" className="h-4 w-4" />
+                  {isBlocked ? "Đang chặn tất cả" : "Chặn tất cả"}
+                </Button>
+              )}
             </div>
             <div className="flex gap-2">
               <Button variant="secondary" onClick={onClose} disabled={saveMutation.isPending}>
@@ -144,10 +197,12 @@ export function AccessControlModal({
             <Icon name="shield" className="mt-0.5 h-4 w-4 shrink-0" />
             <p>
               {nothingSelected
-                ? adminOnlyByDefault
+                ? (defaultText && `Chưa giới hạn riêng: ${defaultText}.`) ?? (adminOnlyByDefault
                   ? `Chưa chọn ai: chỉ Quản trị hệ thống ${action} được.`
-                  : `Chưa giới hạn: tất cả mọi người đều ${action} được.`
-                : `Chỉ những người có chức danh HOẶC tài khoản được chọn dưới đây mới ${action} được. Quản trị hệ thống luôn ${action} được.`}
+                  : `Chưa giới hạn: tất cả mọi người đều ${action} được.`)
+                : selectionIsDefault && defaultHasItems
+                  ? `Mặc định: ${defaultSummary}.`
+                  : restrictedText ?? `Chỉ những người có chức danh HOẶC tài khoản được chọn dưới đây mới ${action} được. Quản trị hệ thống luôn ${action} được.`}
             </p>
           </div>
         )}
@@ -184,12 +239,9 @@ export function AccessControlModal({
           title="Reset phân quyền?"
           message={
             <>
-              {savedRestricted ? "Toàn bộ chức danh và tài khoản đã chọn cho " : "Phân quyền của "}
-              <strong className="text-slate-700">{subjectName}</strong>{" "}
-              {savedRestricted ? "sẽ bị xóa." : "sẽ trở về mặc định."} Sau đó{" "}
-              <span className="font-medium text-brand-700">
-                {adminOnlyByDefault ? `chỉ Quản trị hệ thống ${action} được` : `tất cả mọi người đều ${action} được`}
-              </span>.
+              Phân quyền của <strong className="text-slate-700">{subjectName}</strong> sẽ trở về mặc định
+              {savedRestricted && !defaultHasItems ? " (bỏ hết chức danh và tài khoản đã chọn)" : ""}:{" "}
+              <span className="font-medium text-brand-700">{defaultSummary}</span>.
             </>
           }
           confirmLabel="Reset"
@@ -197,7 +249,7 @@ export function AccessControlModal({
           onCancel={() => setConfirmReset(false)}
           onConfirm={() => {
             setError(null);
-            saveMutation.mutate({ position_ids: [], user_ids: [], is_blocked: false });
+            saveMutation.mutate({ position_ids: defaultRule.position_ids, user_ids: defaultRule.user_ids, is_blocked: false });
           }}
         />
       )}

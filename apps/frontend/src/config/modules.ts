@@ -6,9 +6,23 @@ export interface ModuleConfig {
   title: string;
   description: string;
   path: string;
-  icon: "personnel" | "contracts" | "benefits" | "attendance" | "users" | "database" | "assets" | "documents" | "training";
+  icon:
+    | "personnel"
+    | "contracts"
+    | "benefits"
+    | "attendance"
+    | "users"
+    | "database"
+    | "assets"
+    | "documents"
+    | "training"
+    | "lightbulb";
   /** Vai trò được phép truy cập, khớp bảng phân quyền SRS mục 2.1 */
   roles: Role[];
+  /** Thẻ nổi bật (nền navy) ở trang chủ */
+  highlight?: boolean;
+  /** Chưa phân quyền ai = chỉ System Admin xem được (khớp ADMIN_DEFAULT_MODULE_KEYS ở backend) */
+  adminOnlyByDefault?: boolean;
 }
 
 export const MODULES: ModuleConfig[] = [
@@ -19,6 +33,7 @@ export const MODULES: ModuleConfig[] = [
     path: "/personnel",
     icon: "personnel",
     roles: ["employee", "line_manager", "hr_admin", "system_admin"],
+    adminOnlyByDefault: true,
   },
   {
     key: "benefits",
@@ -70,5 +85,15 @@ export const MODULES: ModuleConfig[] = [
     path: "/admin/users",
     icon: "users",
     roles: ["system_admin"],
+  },
+  {
+    // Luôn để CUỐI danh sách, thẻ nổi bật. Khớp "dev-requests" trong MODULE_KEYS (backend)
+    key: "dev-requests",
+    title: "Gửi yêu cầu phát triển",
+    description: "Đề xuất tính năng mới, báo lỗi hoặc góp ý cải tiến gửi tới quản trị viên phát triển.",
+    path: "/dev-requests",
+    icon: "lightbulb",
+    roles: ["employee", "line_manager", "hr_admin", "system_admin"],
+    highlight: true,
   },
 ];

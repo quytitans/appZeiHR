@@ -10,6 +10,7 @@ Quy tắc DUY NHẤT, mọi nơi đều gọi `user_can_view`:
   nhất được cấu hình.
 """
 
+import re
 from collections.abc import Iterable
 
 from fastapi import Depends, HTTPException, Request, status
@@ -19,9 +20,32 @@ from sqlalchemy.orm import Session
 from app.common.deps import get_current_user
 from app.db.session import get_db
 from app.models.access import module_access_positions, module_access_users, module_blocks
+from app.models.personnel import Position
 from app.models.user import Role, User
 
 ACCESS_ADMIN_ROLES = (Role.SYSTEM_ADMIN,)
+
+# Cấu hình phân quyền ban đầu của Tài liệu văn bản ban hành: nhóm nghiệp vụ mới tạo và quyền upload chỉ
+# dành cho System Admin + chức danh này. Seed vào DB có sẵn bằng migration 3bf8d380c260 (xem DEPLOYMENT.md
+# mục "Cấu hình phân quyền mặc định"); nhóm tạo sau qua giao diện được gán ở create_group.
+DEFAULT_DOCUMENT_POSITION_TITLE = "CEO"
+# Khóa của "nhóm nghiệp vụ" trong bảng mặc định dưới (không phải 1 module, dùng chung cho mọi nhóm)
+DOCUMENT_GROUP_DEFAULT_KEY = "document-group"
+# Giá trị MẶC ĐỊNH của từng đối tượng phân quyền: dùng khi tạo mới và khi bấm "Reset về mặc định".
+# Không có trong bảng = mặc định là 2 danh sách trống (tất cả, hoặc chỉ admin với ADMIN_DEFAULT_KEYS).
+# Nhớ cập nhật bảng ở DEPLOYMENT.md mục 9 khi đổi.
+DEFAULT_POSITION_TITLES: dict[str, tuple[str, ...]] = {
+    DOCUMENT_GROUP_DEFAULT_KEY: (DEFAULT_DOCUMENT_POSITION_TITLE,),
+    "documents-upload": (DEFAULT_DOCUMENT_POSITION_TITLE,),
+}
+
+
+def default_positions(db: Session, key: str) -> list[Position]:
+    """Chức danh mặc định của 1 đối tượng phân quyền (chức danh đã bị xóa / đổi tên thì bỏ qua)."""
+    titles = DEFAULT_POSITION_TITLES.get(key)
+    if not titles:
+        return []
+    return db.query(Position).filter(Position.title.in_(titles)).order_by(Position.id).all()
 
 # Mã các chức năng chính ở trang chủ - PHẢI khớp `key` trong apps/frontend/src/config/modules.ts
 MODULE_KEYS = (
@@ -32,6 +56,7 @@ MODULE_KEYS = (
     "documents",
     "training",
     "users",
+    "dev-requests",
 )
 
 
@@ -39,7 +64,32 @@ MODULE_KEYS = (
 # chính ở trang chủ, và mặc định khác: chưa chọn ai = CHỈ admin (xem has_admin_default_access).
 DOCUMENT_ARCHIVE_KEY = "documents-archive"  # xem Lưu trữ (thùng rác)
 DOCUMENT_UPLOAD_KEY = "documents-upload"  # upload tài liệu
-ADMIN_DEFAULT_KEYS = (DOCUMENT_ARCHIVE_KEY, DOCUMENT_UPLOAD_KEY)
+# Quyền phụ trong Hồ sơ nhân sự (cấu hình bằng nút Phân quyền trên trang). Người không xem được
+# trang (chức năng chính "personnel") thì cũng không có các quyền này.
+PERSONNEL_DETAIL_KEY = "personnel-detail"  # xem chi tiết hồ sơ + thông tin cá nhân nhạy cảm (CCCD, ngân hàng...)
+PERSONNEL_FILES_KEY = "personnel-files"  # xem / tải file đính kèm (hợp đồng, phụ lục...)
+PERSONNEL_EXPORT_KEY = "personnel-export"  # xuất Excel danh sách
+# Cả 3 quyền phụ của Hồ sơ nhân sự đều nhạy cảm (CCCD, ngân hàng, hợp đồng) -> chưa chọn ai = chỉ admin
+ADMIN_DEFAULT_KEYS = (
+    DOCUMENT_ARCHIVE_KEY,
+    DOCUMENT_UPLOAD_KEY,
+    PERSONNEL_DETAIL_KEY,
+    PERSONNEL_FILES_KEY,
+    PERSONNEL_EXPORT_KEY,
+)
+SUB_PERMISSION_KEYS = ADMIN_DEFAULT_KEYS
+# Chức năng chính có mặc định "chỉ admin" (chưa chọn ai = chỉ System Admin), thay vì "tất cả".
+# Hồ sơ nhân sự chứa thông tin cá nhân của toàn công ty -> admin phải chủ động cấp quyền.
+# Phải khớp `adminOnlyByDefault` trong apps/frontend/src/config/modules.ts.
+ADMIN_DEFAULT_MODULE_KEYS = ("personnel",)
+
+
+def module_visible(user: User, module_key: str, position_ids: Iterable[int], user_ids: Iterable[int], is_blocked: bool) -> bool:
+    """Quy tắc xem 1 chức năng chính, gồm cả mặc định "chỉ admin" của ADMIN_DEFAULT_MODULE_KEYS."""
+    position_ids, user_ids = set(position_ids), set(user_ids)
+    if module_key in ADMIN_DEFAULT_MODULE_KEYS and not position_ids and not user_ids:
+        is_blocked = True
+    return user_can_view(user, position_ids, user_ids, is_blocked)
 
 
 def is_access_admin(user: User) -> bool:
@@ -100,7 +150,7 @@ def can_view_module(db: Session, user: User, module_key: str) -> bool:
     if is_access_admin(user):
         return True
     position_ids, user_ids = get_module_access(db, module_key)
-    return user_can_view(user, position_ids, user_ids, is_module_blocked(db, module_key))
+    return module_visible(user, module_key, position_ids, user_ids, is_module_blocked(db, module_key))
 
 
 def has_admin_default_access(db: Session, user: User, key: str) -> bool:
@@ -116,6 +166,18 @@ def can_view_document_archive(db: Session, user: User) -> bool:
 
 def can_upload_document(db: Session, user: User) -> bool:
     return has_admin_default_access(db, user, DOCUMENT_UPLOAD_KEY)
+
+
+def can_view_personnel_detail(db: Session, user: User) -> bool:
+    return has_admin_default_access(db, user, PERSONNEL_DETAIL_KEY)
+
+
+def can_view_personnel_files(db: Session, user: User) -> bool:
+    return has_admin_default_access(db, user, PERSONNEL_FILES_KEY)
+
+
+def can_export_personnel(db: Session, user: User) -> bool:
+    return has_admin_default_access(db, user, PERSONNEL_EXPORT_KEY)
 
 
 MODULE_FORBIDDEN = HTTPException(
@@ -139,5 +201,19 @@ def personnel_router_guard(
 ) -> None:
     """/employees* thuộc chức năng chính "Hồ sơ nhân sự". Phòng ban/chức vụ: GET là tra cứu dùng chung
     (form nhân viên, popup phân quyền...) nên không chặn; ghi thì chỉ admin (require_roles ở từng route)."""
-    if "/employees" in request.url.path and not can_view_module(db, current_user, "personnel"):
-        raise MODULE_FORBIDDEN
+    if "/employees" not in request.url.path or can_view_module(db, current_user, "personnel"):
+        return
+    # Ngoại lệ: mọi người luôn xem/tải được file đính kèm và ảnh của CHÍNH MÌNH (Trang cá nhân),
+    # kể cả khi không được xem trang Hồ sơ nhân sự. Chỉ GET; route vẫn tự kiểm tra quyền lần nữa.
+    own = _OWN_RECORD_PATH.search(request.url.path)
+    if (
+        request.method == "GET"
+        and own
+        and current_user.employee is not None
+        and int(own.group(1)) == current_user.employee.id
+    ):
+        return
+    raise MODULE_FORBIDDEN
+
+
+_OWN_RECORD_PATH = re.compile(r"/employees/(\d+)/(?:documents/\d+/(?:preview|download)|avatar)$")

@@ -3,7 +3,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, DateTime, Enum, ForeignKey, Integer, String, Table, Text
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, Enum, ForeignKey, Integer, String, Table, Text, func
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
 from app.db.base_class import Base, TimestampMixin
@@ -21,6 +21,24 @@ document_group_users = Table(
     "document_group_users",
     Base.metadata,
     Column("group_id", ForeignKey("document_groups.id", ondelete="CASCADE"), primary_key=True),
+    Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+)
+
+
+# Phân quyền xem TỪNG tài liệu bên trong nhóm. Cả 2 bảng trống = theo nhóm (ai xem được nhóm thì xem
+# được tài liệu). Có chọn = phải xem được nhóm VÀ thuộc danh sách này - chỉ thu hẹp, không mở rộng ra
+# ngoài nhóm (xem can_view_document_rule ở app/modules/documents/router.py).
+issued_document_positions = Table(
+    "issued_document_positions",
+    Base.metadata,
+    Column("document_id", ForeignKey("issued_documents.id", ondelete="CASCADE"), primary_key=True),
+    Column("position_id", ForeignKey("positions.id", ondelete="CASCADE"), primary_key=True),
+)
+
+issued_document_users = Table(
+    "issued_document_users",
+    Base.metadata,
+    Column("document_id", ForeignKey("issued_documents.id", ondelete="CASCADE"), primary_key=True),
     Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
 )
 
@@ -123,11 +141,60 @@ class IssuedDocument(ArchivableMixin, TimestampMixin, Base):
     # Link xem trên Google Drive; tài liệu mẫu cũ (drive_file_id trống) là đường dẫn /files/... trên đĩa
     file_url: Mapped[str] = mapped_column(String(500), nullable=False)
     drive_file_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Dung lượng file (byte); tài liệu cũ chưa có thì chạy scripts/backfill_document_sizes.py
+    file_size: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # Bản PDF xem trước của file Word/Excel/PowerPoint, nằm cùng thư mục Drive với file gốc. Tạo ở lần
+    # xem đầu tiên; bị xóa cùng file gốc khi thay file hoặc xóa vĩnh viễn (xem files.delete_stored).
+    preview_drive_file_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     # Mã do trình duyệt sinh cho mỗi file, để gửi lại khi rớt mạng không tạo tài liệu trùng
     upload_key: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
     status: Mapped[DocumentStatus] = mapped_column(
         Enum(DocumentStatus), default=DocumentStatus.NEW, server_default=DocumentStatus.NEW.name, nullable=False
     )
 
+    # Người upload: cùng System Admin là người được đổi phân quyền xem / khóa tài liệu này.
+    # Tài liệu upload trước khi có cột này để trống -> chỉ admin quản lý.
+    uploaded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # Khóa tạm thời: vẫn hiện tên trong danh sách nhưng không xem trước / tải / chia sẻ được
+    # (trừ admin và người upload). Mở khóa = xóa 3 cột này.
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    locked_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    lock_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     category: Mapped["DocumentCategory"] = relationship("DocumentCategory", back_populates="documents")
     group: Mapped["DocumentGroup | None"] = relationship("DocumentGroup", back_populates="documents")
+    uploaded_by: Mapped["User | None"] = relationship("User", foreign_keys=[uploaded_by_id])  # noqa: F821
+    locked_by: Mapped["User | None"] = relationship("User", foreign_keys=[locked_by_id])  # noqa: F821
+    allowed_positions: Mapped[list["Position"]] = relationship(  # noqa: F821
+        "Position", secondary=issued_document_positions, lazy="selectin"
+    )
+    allowed_users: Mapped[list["User"]] = relationship(  # noqa: F821
+        "User", secondary=issued_document_users, lazy="selectin"
+    )
+
+    @property
+    def is_restricted(self) -> bool:
+        return bool(self.allowed_positions or self.allowed_users)
+
+    @property
+    def is_locked(self) -> bool:
+        return self.locked_at is not None
+
+
+# Tài liệu người dùng ghim (yêu thích) và lần xem gần nhất của từng người - mỗi cặp (người, tài liệu)
+# chỉ 1 dòng. Xóa vĩnh viễn tài liệu / tài khoản thì DB tự xóa theo (ON DELETE CASCADE).
+document_favorites = Table(
+    "document_favorites",
+    Base.metadata,
+    Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    Column("document_id", ForeignKey("issued_documents.id", ondelete="CASCADE"), primary_key=True),
+    Column("created_at", DateTime, server_default=func.now(), nullable=False),
+)
+
+document_views = Table(
+    "document_views",
+    Base.metadata,
+    Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    Column("document_id", ForeignKey("issued_documents.id", ondelete="CASCADE"), primary_key=True),
+    Column("viewed_at", DateTime, server_default=func.now(), nullable=False, index=True),
+)

@@ -1,4 +1,4 @@
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -17,8 +17,16 @@ CREDENTIALS_ERROR = HTTPException(
 )
 
 
+# Khi tài khoản đang bắt buộc đổi mật khẩu, chỉ 2 API này còn dùng được
+PASSWORD_CHANGE_ALLOWED_PATHS = (
+    f"{settings.API_V1_PREFIX}/auth/me",
+    f"{settings.API_V1_PREFIX}/auth/change-password",
+)
+PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED"
+
+
 def get_current_user(
-    token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
+    request: Request, token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
 ) -> User:
     payload = decode_access_token(token)
     if payload is None or payload.get("sub") is None:
@@ -27,6 +35,9 @@ def get_current_user(
     user = db.get(User, int(payload["sub"]))
     if user is None or not user.is_active:
         raise CREDENTIALS_ERROR
+    if user.must_change_password and request.url.path.rstrip("/") not in PASSWORD_CHANGE_ALLOWED_PATHS:
+        # Chặn ở backend, không chỉ ẩn giao diện: chưa đổi mật khẩu mặc định thì chưa dùng được gì
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=PASSWORD_CHANGE_REQUIRED)
     return user
 
 

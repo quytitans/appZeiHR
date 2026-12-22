@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { isAxiosError } from "axios";
 
 import { ACCESS_ADMIN_ROLES } from "@/api/access";
-import { getEmployee, listDepartments, listPositions, updateEmployee } from "@/api/personnel";
+import { getEmployee, getPersonnelPermissions, listDepartments, listPositions, updateEmployee } from "@/api/personnel";
 import { PageShell } from "@/components/layout/PageShell";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -11,41 +12,22 @@ import { EmployeeAccountSection } from "@/features/personnel/components/Employee
 import { EmployeeAvatar } from "@/features/personnel/components/EmployeeAvatar";
 import { EmployeeDocumentsModal } from "@/features/personnel/components/EmployeeDocumentsModal";
 import { EmployeeDocumentsSection } from "@/features/personnel/components/EmployeeDocumentsSection";
-import { EmployeeFormFields } from "@/features/personnel/components/EmployeeFormFields";
+import {
+  EMPTY_EMPLOYEE_FORM,
+  EmployeeFormFields,
+  employeeToFormValues,
+  formToEmployeeUpdatePayload,
+  validateEmployeeForm,
+} from "@/features/personnel/components/EmployeeFormFields";
 import { StatusBadge } from "@/features/personnel/components/StatusBadge";
 import { getErrorDetail } from "@/lib/errors";
 import { useAuthStore } from "@/store/authStore";
-import type { Employee, EmployeeDocument, EmployeeFormValues } from "@/types/personnel";
+import type { EmployeeDocument, EmployeeFormValues } from "@/types/personnel";
 
 const MANAGE_ROLES = ["hr_admin", "system_admin"];
 
-const EMPTY_FORM: EmployeeFormValues = {
-  full_name: "",
-  company_email: "",
-  national_id: "",
-  gender: "",
-  date_of_birth: "",
-  phone: "",
-  department_id: "",
-  position_id: "",
-  start_date: "",
-  role: "employee", // không dùng ở form sửa (showAccountRole=false) - giữ để khớp type
-};
-
-function toFormValues(employee: Employee): EmployeeFormValues {
-  return {
-    full_name: employee.full_name,
-    company_email: employee.company_email ?? "",
-    national_id: employee.national_id ?? "",
-    gender: employee.gender ?? "",
-    date_of_birth: employee.date_of_birth ?? "",
-    phone: employee.phone ?? "",
-    department_id: employee.department_id ? String(employee.department_id) : "",
-    position_id: employee.position_id ? String(employee.position_id) : "",
-    start_date: employee.start_date ?? "",
-    role: "employee",
-  };
-}
+const EMPTY_FORM = EMPTY_EMPLOYEE_FORM;
+const toFormValues = employeeToFormValues;
 
 export function EmployeeDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -66,11 +48,17 @@ export function EmployeeDetailPage() {
     data: employee,
     isLoading,
     isError,
+    error: loadError,
   } = useQuery({
     queryKey: ["employee", employeeId],
     queryFn: () => getEmployee(employeeId),
     enabled: !!user && Number.isFinite(employeeId),
+    retry: (count, err) => !isAxiosError(err) || (err.response?.status ?? 500) >= 500 ? count < 2 : false,
   });
+  const forbidden = isAxiosError(loadError) && loadError.response?.status === 403;
+  const { data: perms } = useQuery({ queryKey: ["personnel-permissions"], queryFn: getPersonnelPermissions, enabled: !!user });
+  const isOwnRecord = !!employee && employee.user_id === user?.id;
+  const canSeeFiles = !!perms?.can_view_files || isOwnRecord;
 
   const { data: departments = [] } = useQuery({ queryKey: ["departments"], queryFn: listDepartments });
   const { data: positions = [] } = useQuery({ queryKey: ["positions"], queryFn: listPositions });
@@ -86,21 +74,13 @@ export function EmployeeDetailPage() {
 
   const mutation = useMutation({
     mutationFn: () =>
-      updateEmployee(employeeId, {
-        full_name: form.full_name.trim(),
-        company_email: form.company_email.trim() || null,
-        national_id: form.national_id.trim() || null,
-        gender: form.gender || null,
-        date_of_birth: form.date_of_birth || null,
-        phone: form.phone.trim() || null,
-        department_id: form.department_id ? Number(form.department_id) : null,
-        position_id: form.position_id ? Number(form.position_id) : null,
-        start_date: form.start_date || null,
-      }),
+      updateEmployee(employeeId, formToEmployeeUpdatePayload(form, !!employee?.user_id)),
     onSuccess: (updated) => {
       queryClient.setQueryData(["employee", employeeId], updated);
       queryClient.invalidateQueries({ queryKey: ["employees"] });
+      queryClient.invalidateQueries({ queryKey: ["employee-stats"] });
       queryClient.invalidateQueries({ queryKey: ["my-profile"] });
+      queryClient.invalidateQueries({ queryKey: ["employee-options"] });
       setSavedAt(Date.now());
       setError(null);
     },
@@ -113,6 +93,11 @@ export function EmployeeDetailPage() {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSavedAt(null);
+    const invalid = validateEmployeeForm(form);
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
     mutation.mutate();
   }
 
@@ -160,16 +145,30 @@ export function EmployeeDetailPage() {
         </button>
 
         {isLoading && <p className="py-10 text-center text-sm text-slate-400">Đang tải hồ sơ...</p>}
-        {isError && (
-          <p className="py-10 text-center text-sm text-red-600">
-            Không tải được hồ sơ nhân viên. Nhân viên có thể không tồn tại.
-          </p>
-        )}
+        {isError &&
+          (forbidden ? (
+            <div className="mx-auto flex max-w-md flex-col items-center py-16 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+                <Icon name="lock" className="h-6 w-6" />
+              </span>
+              <p className="mt-4 font-semibold text-slate-900">Bạn chưa được phân quyền xem chi tiết hồ sơ</p>
+              <p className="mt-1 text-sm text-slate-500">Liên hệ Quản trị hệ thống nếu bạn cần quyền này.</p>
+            </div>
+          ) : (
+            <p className="py-10 text-center text-sm text-red-600">
+              Không tải được hồ sơ nhân viên. Nhân viên có thể không tồn tại.
+            </p>
+          ))}
 
         {employee && (
           <>
             <div className="mb-6 flex items-center gap-4">
-              <EmployeeAvatar fullName={employee.full_name} sizeRem={3.5} />
+              <EmployeeAvatar
+                fullName={employee.full_name}
+                sizeRem={3.5}
+                employeeId={employee.id}
+                avatarVersion={employee.avatar_version}
+              />
               <div className="min-w-0 flex-1">
                 <h1 className="truncate text-xl font-bold text-slate-900">{employee.full_name}</h1>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
@@ -201,6 +200,8 @@ export function EmployeeDetailPage() {
                 departments={departments}
                 positions={positions}
                 disabled={!canEdit}
+                employeeId={employeeId}
+                lockCompanyEmail={!!employee?.user_id}
               />
 
               {canEdit && (
@@ -216,13 +217,15 @@ export function EmployeeDetailPage() {
               <EmployeeAccountSection employee={employee} canManage={canManage} />
             </div>
 
-            <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <EmployeeDocumentsSection
-                employee={employee}
-                canManage={canManage}
-                onViewDocument={setViewingDocument}
-              />
-            </div>
+            {canSeeFiles && (
+              <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                <EmployeeDocumentsSection
+                  employee={employee}
+                  canManage={canManage && !!perms?.can_view_files}
+                  onViewDocument={setViewingDocument}
+                />
+              </div>
+            )}
           </>
         )}
       </div>

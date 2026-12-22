@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     # Khi deploy lên hosting có nhiều instance / ổ đĩa không bền vững, thay bằng object
     # storage (S3-compatible) - xem DEPLOYMENT.md.
     UPLOAD_DIR: str = "uploads"
+    # Ảnh đại diện đã nén (vài KB/ảnh). Không mount công khai như UPLOAD_DIR - chỉ trả qua API có đăng nhập
+    AVATAR_DIR: str = "avatars"
     MAX_UPLOAD_SIZE_MB: int = 10
 
     # Tài liệu văn bản ban hành: file thật nằm trên Google Drive - xem app/common/google_drive.py

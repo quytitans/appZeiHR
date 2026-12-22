@@ -3,7 +3,8 @@ import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, exists, func, or_, select, true, update
+from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -11,8 +12,10 @@ from app.common import google_drive
 from app.common.access import (
     ACCESS_ADMIN_ROLES,
     DOCUMENT_ARCHIVE_KEY,
+    DOCUMENT_GROUP_DEFAULT_KEY,
     DOCUMENT_UPLOAD_KEY,
     can_upload_document,
+    default_positions,
     can_view_document_archive,
     get_module_access,
     is_access_admin,
@@ -23,10 +26,19 @@ from app.common.access import (
 from app.common.deps import get_current_user, require_roles
 from app.core.config import settings
 from app.db.session import get_db
-from app.models.document import DEFAULT_CATEGORY_NAME, DocumentCategory, DocumentGroup, IssuedDocument
+from app.models.document import (
+    DEFAULT_CATEGORY_NAME,
+    DocumentCategory,
+    DocumentGroup,
+    IssuedDocument,
+    document_favorites,
+    document_views,
+    issued_document_positions,
+    issued_document_users,
+)
 from app.models.user import User
-from app.modules.access.router import validate_access_rule
-from app.modules.access.schemas import AccessRule
+from app.modules.access.router import build_access_options, validate_access_rule
+from app.modules.access.schemas import AccessOptions, AccessRule
 from app.modules.documents import files
 from app.modules.documents.schemas import (
     ArchiveInfoOut,
@@ -34,10 +46,18 @@ from app.modules.documents.schemas import (
     CategoryDeleteOut,
     DocumentCategoryIn,
     DocumentCategoryOut,
+    DocumentBulkAccessIn,
+    DocumentBulkDeleteIn,
+    DocumentBulkLockIn,
+    DocumentBulkResultOut,
+    DocumentLockIn,
     DocumentCategoryWithCountOut,
     DocumentGroupIn,
     DocumentGroupOut,
+    DocumentShortcutOut,
+    DocumentShortcutsOut,
     DocumentUpdateOut,
+    IssuedDocumentDetailOut,
     IssuedDocumentOut,
     IssuedDocumentPageOut,
     RestoreIn,
@@ -81,10 +101,72 @@ def _can_view_origin(group: DocumentGroup | None, user: User) -> bool:
     return can_view_group(group, user)
 
 
+# ---------- Phân quyền từng tài liệu (bên trong nhóm) ----------
+# Thứ tự: admin -> quyền nhóm -> danh sách riêng của tài liệu (trống = theo nhóm; có chọn = thu hẹp, quy
+# tắc chức danh HOẶC tài khoản như mọi chỗ khác). Người upload luôn xem được tài liệu của mình (nếu còn
+# xem được nhóm). Khóa tạm thời không ẩn tài liệu, chỉ chặn mở (can_open_document).
+
+
+def _is_uploader(document: IssuedDocument, user: User) -> bool:
+    return document.uploaded_by_id is not None and document.uploaded_by_id == user.id
+
+
+def can_view_document_rule(document: IssuedDocument, user: User) -> bool:
+    """Lớp quyền của riêng tài liệu - người gọi phải kiểm tra quyền nhóm trước."""
+    if _is_uploader(document, user):
+        return True
+    return user_can_view(user, (p.id for p in document.allowed_positions), (u.id for u in document.allowed_users))
+
+
+def document_visible_clause(user: User):
+    """Điều kiện SQL tương đương can_view_document_rule, để lọc / đếm ngay trong DB. Phải sửa cùng lúc
+    với hàm trên."""
+    if is_access_admin(user):
+        return true()
+    has_positions = exists().where(issued_document_positions.c.document_id == IssuedDocument.id)
+    has_users = exists().where(issued_document_users.c.document_id == IssuedDocument.id)
+    conditions = [
+        and_(~has_positions, ~has_users),
+        IssuedDocument.uploaded_by_id == user.id,
+        exists().where(
+            issued_document_users.c.document_id == IssuedDocument.id, issued_document_users.c.user_id == user.id
+        ),
+    ]
+    position_id = user.employee.position_id if user.employee else None
+    if position_id is not None:
+        conditions.append(
+            exists().where(
+                issued_document_positions.c.document_id == IssuedDocument.id,
+                issued_document_positions.c.position_id == position_id,
+            )
+        )
+    return or_(*conditions)
+
+
+def can_manage_document(document: IssuedDocument, user: User) -> bool:
+    """Đổi phân quyền xem / khóa tài liệu: System Admin hoặc người đã upload tài liệu đó."""
+    return is_access_admin(user) or _is_uploader(document, user)
+
+
+def can_open_document(document: IssuedDocument, user: User) -> bool:
+    """Tài liệu đang khóa: chỉ người quản lý được nó mới xem trước / tải / chia sẻ."""
+    return document.locked_at is None or can_manage_document(document, user)
+
+
+def _ensure_can_open(document: IssuedDocument, user: User) -> None:
+    if not can_open_document(document, user):
+        reason = f": {document.lock_reason}" if document.lock_reason else ""
+        raise HTTPException(status_code=status.HTTP_423_LOCKED, detail=f"Tài liệu đang tạm khóa{reason}")
+
+
 def _can_view_document(db: Session, document: IssuedDocument, user: User) -> bool:
     group = document.group
     in_archive = document.deleted_at is not None or (group is not None and group.deleted_at is not None)
-    return _can_view_origin(group, user) and (not in_archive or can_view_document_archive(db, user))
+    return (
+        _can_view_origin(group, user)
+        and can_view_document_rule(document, user)
+        and (not in_archive or can_view_document_archive(db, user))
+    )
 
 
 def _get_visible_group(db: Session, group_id: int, user: User) -> DocumentGroup:
@@ -114,21 +196,28 @@ def _new_group_code() -> str:
     return f"NHOM_{uuid.uuid4().hex[:12].upper()}"
 
 
-def _count_documents(db: Session, group_id: int) -> int:
+def _count_documents(db: Session, group_id: int, user: User) -> int:
     return (
         db.query(func.count(IssuedDocument.id))
-        .filter(IssuedDocument.group_id == group_id, IssuedDocument.deleted_at.is_(None))
+        .filter(
+            IssuedDocument.group_id == group_id, IssuedDocument.deleted_at.is_(None), document_visible_clause(user)
+        )
         .scalar()
         or 0
     )
 
 
-def _groups_with_count(db: Session):
-    """Query (nhóm, số tài liệu chưa bị xóa riêng lẻ)."""
+def _groups_with_count(db: Session, user: User):
+    """Query (nhóm, số tài liệu chưa bị xóa riêng lẻ mà người dùng xem được)."""
     return (
         db.query(DocumentGroup, func.count(IssuedDocument.id))
         .outerjoin(
-            IssuedDocument, and_(IssuedDocument.group_id == DocumentGroup.id, IssuedDocument.deleted_at.is_(None))
+            IssuedDocument,
+            and_(
+                IssuedDocument.group_id == DocumentGroup.id,
+                IssuedDocument.deleted_at.is_(None),
+                document_visible_clause(user),
+            ),
         )
         .group_by(DocumentGroup.id)
     )
@@ -229,7 +318,11 @@ def list_group_categories(
         db.commit()
     counts = dict(
         db.query(IssuedDocument.category_id, func.count(IssuedDocument.id))
-        .filter(IssuedDocument.group_id == group_id, IssuedDocument.deleted_at.is_(None))
+        .filter(
+            IssuedDocument.group_id == group_id,
+            IssuedDocument.deleted_at.is_(None),
+            document_visible_clause(current_user),
+        )
         .group_by(IssuedDocument.category_id)
         .all()
     )
@@ -310,7 +403,7 @@ def delete_category(group_id: int, category_id: int, db: Session = Depends(get_d
 def list_groups(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """Danh sách nhóm nghiệp vụ người dùng được xem, kèm số tài liệu của từng nhóm."""
     rows = (
-        _groups_with_count(db)
+        _groups_with_count(db, current_user)
         .filter(DocumentGroup.deleted_at.is_(None))
         .order_by(DocumentGroup.sort_order, DocumentGroup.id)
         .all()
@@ -321,7 +414,7 @@ def list_groups(db: Session = Depends(get_db), current_user: User = Depends(get_
 @router.get("/groups/{group_id}", response_model=DocumentGroupOut)
 def get_group(group_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     group = _get_visible_group(db, group_id, current_user)
-    return _group_out(group, _count_documents(db, group_id))
+    return _group_out(group, _count_documents(db, group_id, current_user))
 
 
 @router.post(
@@ -339,6 +432,8 @@ def create_group(payload: DocumentGroupIn, db: Session = Depends(get_db)):
         code=_new_group_code(),
         sort_order=last_order + 1,
         categories=[DocumentCategory(name=DEFAULT_CATEGORY_NAME, is_default=True)],
+        # Mặc định ban đầu: chỉ System Admin + CEO xem được; admin mở rộng bằng nút Phân quyền
+        allowed_positions=default_positions(db, DOCUMENT_GROUP_DEFAULT_KEY),
     )
     db.add(group)
     db.commit()
@@ -350,13 +445,18 @@ def create_group(payload: DocumentGroupIn, db: Session = Depends(get_db)):
     response_model=DocumentGroupOut,
     dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
 )
-def update_group(group_id: int, payload: DocumentGroupIn, db: Session = Depends(get_db)):
+def update_group(
+    group_id: int,
+    payload: DocumentGroupIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     group = _get_editable_group(db, group_id)
     _ensure_unique_name(db, payload.name, exclude_id=group_id)
     group.name = payload.name
     group.description = payload.description
     db.commit()
-    return _group_out(group, _count_documents(db, group_id))
+    return _group_out(group, _count_documents(db, group_id, current_user))
 
 
 @router.delete(
@@ -370,6 +470,16 @@ def delete_group(group_id: int, db: Session = Depends(get_db), current_user: Use
     group.deleted_at = func.now()
     group.deleted_by_id = current_user.id
     db.commit()
+
+
+@router.get(
+    "/group-access-default",
+    response_model=AccessRule,
+    dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
+)
+def get_group_access_default(db: Session = Depends(get_db)):
+    """Phân quyền mặc định của nhóm nghiệp vụ: dùng khi tạo nhóm và khi bấm "Reset về mặc định"."""
+    return AccessRule(position_ids=[p.id for p in default_positions(db, DOCUMENT_GROUP_DEFAULT_KEY)], user_ids=[])
 
 
 @router.get(
@@ -417,14 +527,30 @@ def list_documents(
     page_size: int = Query(20, ge=1, le=100),
     sort_by: Literal["title", "description", "file_name", "status", "updated_at", "category"] = Query("updated_at"),
     sort_dir: Literal["asc", "desc"] = Query("desc"),
+    state: Literal["restricted", "locked"] | None = Query(
+        None, description="restricted: đang giới hạn người xem; locked: đang khóa tạm thời"
+    ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     query = (
         db.query(IssuedDocument)
-        .options(joinedload(IssuedDocument.category))
-        .filter(IssuedDocument.deleted_at.is_(None))
+        .options(
+            joinedload(IssuedDocument.category),
+            joinedload(IssuedDocument.uploaded_by),
+            joinedload(IssuedDocument.locked_by),
+        )
+        .filter(IssuedDocument.deleted_at.is_(None), document_visible_clause(current_user))
     )
+    if state == "locked":
+        query = query.filter(IssuedDocument.locked_at.is_not(None))
+    elif state == "restricted":
+        query = query.filter(
+            or_(
+                exists().where(issued_document_positions.c.document_id == IssuedDocument.id),
+                exists().where(issued_document_users.c.document_id == IssuedDocument.id),
+            )
+        )
 
     if group_id is not None:
         _get_visible_group(db, group_id, current_user)
@@ -466,7 +592,13 @@ def list_documents(
         .limit(page_size)
         .all()
     )
-    return IssuedDocumentPageOut(items=items, total=total, page=page, page_size=page_size)
+    favorite_ids = _favorite_ids(db, current_user, [d.id for d in items])
+    return IssuedDocumentPageOut(
+        items=[_document_out(d, d.id in favorite_ids, current_user) for d in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
 
 
 def require_upload_access(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> User:
@@ -537,7 +669,9 @@ def upload_document(
             file_name=file_name,
             file_url=stored.link,
             drive_file_id=stored.id,
+            file_size=file.size,
             upload_key=upload_key,
+            uploaded_by_id=current_user.id,
         )
         db.add(document)
         db.commit()
@@ -575,6 +709,7 @@ def update_document(
     category_id: int = Form(...),
     file: UploadFile | None = File(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Sửa tài liệu ngay trên dòng. Có gửi file = thay file: file mới lên Drive trước, lưu DB xong mới
     xóa VĨNH VIỄN file cũ (không qua Lưu trữ / thùng rác Drive)."""
@@ -591,7 +726,7 @@ def update_document(
     if file is None or not file.filename:
         document.title, document.description, document.category_id = title, description, category_id
         db.commit()
-        return DocumentUpdateOut(document=IssuedDocumentOut.model_validate(document))
+        return DocumentUpdateOut(document=_document_out(document, False, current_user))
 
     file_name, mime_type = files.validate_upload(file)
     # Trả kết nối DB về pool trong lúc đẩy file lên Drive (có thể lâu)
@@ -606,8 +741,11 @@ def update_document(
                 status_code=status.HTTP_400_BAD_REQUEST, detail="Danh mục không tồn tại hoặc vừa bị xóa, hãy chọn lại"
             )
         old_drive_id, old_url, old_name = document.drive_file_id, document.file_url, document.file_name
+        old_preview_id = document.preview_drive_file_id
+        document.preview_drive_file_id = None  # bản xem trước là của file cũ
         document.title, document.description, document.category_id = title, description, category_id
         document.file_name, document.file_url, document.drive_file_id = file_name, stored.link, stored.id
+        document.file_size = file.size
         db.commit()
     except Exception:
         db.rollback()
@@ -617,11 +755,11 @@ def update_document(
 
     warning = None
     try:
-        files.delete_stored(old_drive_id, old_url)
+        files.delete_stored(old_drive_id, old_url, old_preview_id)
     except google_drive.DriveError:
         files.logger.exception("Không xóa được file cũ sau khi thay file: %s (%s)", old_drive_id, old_url)
         warning = f'Đã thay file, nhưng chưa xóa được file cũ "{old_name}" trên Google Drive. Cần xóa tay.'
-    return DocumentUpdateOut(document=IssuedDocumentOut.model_validate(document), warning=warning)
+    return DocumentUpdateOut(document=_document_out(document, False, current_user), warning=warning)
 
 
 @router.get("/{document_id}/download")
@@ -632,9 +770,24 @@ def download_document(
     document = db.get(IssuedDocument, document_id)
     if document is None or not _can_view_document(db, document, current_user):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài liệu")
+    _ensure_can_open(document, current_user)
     drive_file_id, file_url, file_name = document.drive_file_id, document.file_url, document.file_name
-    db.rollback()  # trả kết nối DB trước khi truyền file
+    _record_view(db, document, current_user)  # commit luôn -> trả kết nối DB trước khi truyền file
     return files.download_response(drive_file_id, file_url, file_name)
+
+
+@router.get("/{document_id}/preview")
+def preview_document(
+    document_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    """Xem trước trong trình duyệt: PDF/ảnh trả file gốc, Word/Excel/PowerPoint trả bản PDF do Drive
+    chuyển đổi (lần đầu mất vài giây, sau đó lấy bản đã lưu). Cùng quy tắc quyền với tải về."""
+    document = db.get(IssuedDocument, document_id)
+    if document is None or not _can_view_document(db, document, current_user):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài liệu")
+    _ensure_can_open(document, current_user)
+    _record_view(db, document, current_user)  # commit -> không giữ kết nối DB trong lúc chuyển đổi / truyền file
+    return files.serve_preview(db, IssuedDocument, document_id)
 
 
 @router.delete(
@@ -646,11 +799,28 @@ def delete_document(
     document_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
     """Chuyển 1 tài liệu vào Lưu trữ."""
-    document = _get_active_document(db, document_id)
+    _archive_document(_get_active_document(db, document_id), current_user)
+    db.commit()
+
+
+def _archive_document(document: IssuedDocument, user: User) -> None:
     document.deleted_at = func.now()
-    document.deleted_by_id = current_user.id
+    document.deleted_by_id = user.id
     # Giữ nguyên ngày sửa đổi (cột có onupdate): xóa không phải là sửa nội dung tài liệu
     document.updated_at = IssuedDocument.updated_at
+
+
+@router.post(
+    "/bulk-delete",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
+)
+def bulk_delete_documents(
+    payload: DocumentBulkDeleteIn, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    """Chuyển nhiều tài liệu vào Lưu trữ trong 1 giao dịch: 1 tài liệu không còn -> không xóa tài liệu nào."""
+    for document_id in dict.fromkeys(payload.document_ids):
+        _archive_document(_get_active_document(db, document_id), current_user)
     db.commit()
 
 
@@ -711,7 +881,7 @@ def _archive_items(db: Session, user: User) -> list[ArchiveItemOut]:
             deleted_at=group.deleted_at,
             deleted_by=_user_label(group.deleted_by),
         )
-        for group, count in _groups_with_count(db).filter(
+        for group, count in _groups_with_count(db, user).filter(
             DocumentGroup.deleted_at.is_not(None), DocumentGroup.purged_at.is_(None)
         )
         if can_view_group(group, user)
@@ -728,13 +898,14 @@ def _archive_items(db: Session, user: User) -> list[ArchiveItemOut]:
             name=doc.title,
             description=doc.description,
             file_name=doc.file_name,
+            file_size=doc.file_size,
             origin_group_name=doc.group.name if doc.group else None,
             origin_group_deleted=doc.group is not None and doc.group.deleted_at is not None,
             deleted_at=doc.deleted_at,
             deleted_by=_user_label(doc.deleted_by),
         )
         for doc in documents
-        if _can_view_origin(doc.group, user)
+        if _can_view_origin(doc.group, user) and can_view_document_rule(doc, user)
     ]
     return sorted(items, key=lambda item: item.deleted_at, reverse=True)
 
@@ -762,13 +933,18 @@ def list_archived_group_documents(
 ):
     """Tài liệu nằm trong 1 thư mục đã xóa (không gồm tài liệu bị xóa riêng lẻ trước đó)."""
     _get_archived_group(db, group_id, current_user)
-    return (
+    documents = (
         db.query(IssuedDocument)
         .options(joinedload(IssuedDocument.category))
-        .filter(IssuedDocument.group_id == group_id, IssuedDocument.deleted_at.is_(None))
+        .filter(
+            IssuedDocument.group_id == group_id,
+            IssuedDocument.deleted_at.is_(None),
+            document_visible_clause(current_user),
+        )
         .order_by(IssuedDocument.title)
         .all()
     )
+    return [_document_out(d, False, current_user) for d in documents]
 
 
 def _name_for_restore(db: Session, name: str, new_name: str | None) -> str:
@@ -863,7 +1039,7 @@ def purge_document(document_id: int, db: Session = Depends(get_db)):
     """Xóa vĩnh viễn 1 tài liệu: xóa file thật trước, xong mới xóa thông tin trong DB (lỗi thì bấm lại được)."""
     document = _get_archived_document(db, document_id)
     try:
-        files.delete_stored(document.drive_file_id, document.file_url)
+        files.delete_stored(document.drive_file_id, document.file_url, document.preview_drive_file_id)
     except google_drive.DriveError as exc:
         raise files.http_error(exc) from exc
     group = document.group
@@ -882,7 +1058,12 @@ def purge_group(group_id: int, db: Session = Depends(get_db), current_user: User
     trong Lưu trữ nên không bị ảnh hưởng."""
     group = _get_archived_group(db, group_id, current_user)
     rows = (
-        db.query(IssuedDocument.id, IssuedDocument.drive_file_id, IssuedDocument.file_url)
+        db.query(
+            IssuedDocument.id,
+            IssuedDocument.drive_file_id,
+            IssuedDocument.file_url,
+            IssuedDocument.preview_drive_file_id,
+        )
         .filter(IssuedDocument.group_id == group_id, IssuedDocument.deleted_at.is_(None))
         .all()
     )
@@ -902,3 +1083,270 @@ def purge_group(group_id: int, db: Session = Depends(get_db), current_user: User
     db.refresh(group)
     _drop_group_if_unused(db, group)
     db.commit()
+
+
+# ---------- Ghim, xem gần đây, link chia sẻ nội bộ ----------
+# Đặt cuối file: GET /{document_id} phải đăng ký sau mọi đường dẫn cố định (/groups, /archive...).
+
+# Số tài liệu tối đa ở mục "Xem gần đây" (mới xem nhất đứng trước)
+RECENT_LIMIT = 5
+FAVORITE_LIMIT = 50
+
+
+def _document_out(document: IssuedDocument, is_favorite: bool, user: User) -> IssuedDocumentOut:
+    return IssuedDocumentOut.model_validate(document).model_copy(
+        update={
+            "is_favorite": is_favorite,
+            "locked_by_name": _user_label(document.locked_by),
+            "uploaded_by_name": _user_label(document.uploaded_by),
+            "can_manage": can_manage_document(document, user),
+            "can_open": can_open_document(document, user),
+        }
+    )
+
+
+def _favorite_ids(db: Session, user: User, document_ids: list[int]) -> set[int]:
+    if not document_ids:
+        return set()
+    rows = db.execute(
+        select(document_favorites.c.document_id).where(
+            document_favorites.c.user_id == user.id, document_favorites.c.document_id.in_(document_ids)
+        )
+    )
+    return {row.document_id for row in rows}
+
+
+def _is_visible_active(document: IssuedDocument, user: User) -> bool:
+    """Tài liệu đang hiển thị (không ở Lưu trữ) và người dùng xem được nhóm chứa nó."""
+    group = document.group
+    if document.deleted_at is not None or (group is not None and group.deleted_at is not None):
+        return False
+    return _can_view_origin(group, user) and can_view_document_rule(document, user)
+
+
+def _get_visible_active_document(db: Session, document_id: int, user: User) -> IssuedDocument:
+    document = db.get(IssuedDocument, document_id)
+    # 404 cả khi không có quyền: không lộ sự tồn tại của tài liệu
+    if document is None or not _is_visible_active(document, user):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài liệu")
+    return document
+
+
+def _record_view(db: Session, document: IssuedDocument, user: User) -> None:
+    """Ghi lần xem gần nhất (cho mục Xem gần đây) rồi commit. Bỏ qua tài liệu trong Lưu trữ."""
+    if _is_visible_active(document, user):
+        stmt = mysql_insert(document_views).values(user_id=user.id, document_id=document.id, viewed_at=func.now())
+        db.execute(stmt.on_duplicate_key_update(viewed_at=func.now()))
+    db.commit()
+
+
+def _shortcuts(db: Session, user: User, table, time_column, limit: int) -> list[DocumentShortcutOut]:
+    rows = (
+        db.query(IssuedDocument, time_column)
+        .join(table, table.c.document_id == IssuedDocument.id)
+        .options(joinedload(IssuedDocument.group))
+        .filter(table.c.user_id == user.id, IssuedDocument.deleted_at.is_(None))
+        .order_by(time_column.desc())
+        .all()
+    )
+    visible = [(doc, at) for doc, at in rows if _is_visible_active(doc, user)][:limit]
+    favorite_ids = _favorite_ids(db, user, [doc.id for doc, _ in visible])
+    return [
+        DocumentShortcutOut(
+            id=doc.id,
+            title=doc.title,
+            file_name=doc.file_name,
+            file_size=doc.file_size,
+            group_id=doc.group_id,
+            group_name=doc.group.name if doc.group else None,
+            is_favorite=doc.id in favorite_ids,
+            is_locked=doc.locked_at is not None,
+            lock_reason=doc.lock_reason,
+            can_open=can_open_document(doc, user),
+            at=at,
+        )
+        for doc, at in visible
+    ]
+
+
+@router.get("/shortcuts", response_model=DocumentShortcutsOut)
+def get_shortcuts(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Tài liệu đã ghim (mới ghim trước) và xem gần đây của người đang đăng nhập."""
+    return DocumentShortcutsOut(
+        favorites=_shortcuts(db, current_user, document_favorites, document_favorites.c.created_at, FAVORITE_LIMIT),
+        recent=_shortcuts(db, current_user, document_views, document_views.c.viewed_at, RECENT_LIMIT),
+    )
+
+
+@router.put("/{document_id}/favorite", status_code=status.HTTP_204_NO_CONTENT)
+def add_favorite(document_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    _get_visible_active_document(db, document_id, current_user)
+    stmt = mysql_insert(document_favorites).values(user_id=current_user.id, document_id=document_id)
+    db.execute(stmt.prefix_with("IGNORE"))  # đã ghim rồi thì thôi
+    db.commit()
+
+
+@router.delete("/{document_id}/favorite", status_code=status.HTTP_204_NO_CONTENT)
+def remove_favorite(document_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    db.execute(
+        document_favorites.delete().where(
+            document_favorites.c.user_id == current_user.id, document_favorites.c.document_id == document_id
+        )
+    )
+    db.commit()
+
+
+# ---------- Phân quyền xem & khóa từng tài liệu ----------
+# Chỉ System Admin và người upload tài liệu đó. Thao tác hàng loạt kiểm tra quyền TỪNG tài liệu: tài liệu
+# không có quyền / không tồn tại thì bỏ qua và đếm vào "skipped" (không báo lỗi để không lộ sự tồn tại).
+
+NOT_MANAGER = HTTPException(
+    status_code=status.HTTP_403_FORBIDDEN,
+    detail="Chỉ người upload tài liệu hoặc Quản trị hệ thống được đổi phân quyền / khóa tài liệu",
+)
+
+
+def _get_manageable_document(db: Session, document_id: int, user: User) -> IssuedDocument:
+    document = _get_visible_active_document(db, document_id, user)
+    if not can_manage_document(document, user):
+        raise NOT_MANAGER
+    return document
+
+
+def _manageable_documents(db: Session, document_ids: list[int], user: User) -> tuple[list[IssuedDocument], int]:
+    documents: list[IssuedDocument] = []
+    skipped = 0
+    for document_id in dict.fromkeys(document_ids):
+        document = db.get(IssuedDocument, document_id)
+        if document is None or not _is_visible_active(document, user) or not can_manage_document(document, user):
+            skipped += 1
+        else:
+            documents.append(document)
+    return documents, skipped
+
+
+def _lock(document: IssuedDocument, reason: str, user: User) -> None:
+    document.locked_at = func.now()
+    document.locked_by_id = user.id
+    document.lock_reason = reason
+    # Khóa / mở khóa không phải sửa nội dung: giữ nguyên ngày sửa đổi (cột có onupdate)
+    document.updated_at = IssuedDocument.updated_at
+
+
+def _unlock(document: IssuedDocument) -> None:
+    document.locked_at = None
+    document.locked_by_id = None
+    document.lock_reason = None
+    document.updated_at = IssuedDocument.updated_at
+
+
+@router.get("/access-options", response_model=AccessOptions)
+def get_document_access_options(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Chức danh + tài khoản cho popup phân quyền tài liệu: mở cho admin và người được upload (người upload
+    tự phân quyền tài liệu của mình)."""
+    if not is_access_admin(current_user) and not can_upload_document(db, current_user):
+        raise NOT_MANAGER
+    return build_access_options(db)
+
+
+@router.post("/bulk-access", response_model=DocumentBulkResultOut)
+def bulk_update_document_access(
+    payload: DocumentBulkAccessIn, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    positions, users = validate_access_rule(
+        db, AccessRule(position_ids=payload.position_ids, user_ids=payload.user_ids)
+    )
+    documents, skipped = _manageable_documents(db, payload.document_ids, current_user)
+    for document in documents:
+        if payload.mode == "add":
+            document.allowed_positions = list({p.id: p for p in [*document.allowed_positions, *positions]}.values())
+            document.allowed_users = list({u.id: u for u in [*document.allowed_users, *users]}.values())
+        else:
+            document.allowed_positions = list(positions)
+            document.allowed_users = list(users)
+    db.commit()
+    return DocumentBulkResultOut(updated=len(documents), skipped=skipped)
+
+
+@router.post("/bulk-lock", response_model=DocumentBulkResultOut)
+def bulk_lock_documents(
+    payload: DocumentBulkLockIn, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    documents, skipped = _manageable_documents(db, payload.document_ids, current_user)
+    for document in documents:
+        _lock(document, payload.reason, current_user)
+    db.commit()
+    return DocumentBulkResultOut(updated=len(documents), skipped=skipped)
+
+
+@router.post("/bulk-unlock", response_model=DocumentBulkResultOut)
+def bulk_unlock_documents(
+    payload: DocumentBulkDeleteIn, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    documents, skipped = _manageable_documents(db, payload.document_ids, current_user)
+    for document in documents:
+        _unlock(document)
+    db.commit()
+    return DocumentBulkResultOut(updated=len(documents), skipped=skipped)
+
+
+@router.get("/{document_id}/access", response_model=AccessRule)
+def get_document_access(
+    document_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    document = _get_manageable_document(db, document_id, current_user)
+    return AccessRule(
+        position_ids=[p.id for p in document.allowed_positions], user_ids=[u.id for u in document.allowed_users]
+    )
+
+
+@router.put("/{document_id}/access", response_model=AccessRule)
+def update_document_access(
+    document_id: int,
+    payload: AccessRule,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Ghi đè danh sách xem riêng của tài liệu. 2 danh sách rỗng = theo nhóm. Không có "Chặn tất cả" ở cấp
+    tài liệu - muốn tạm ngưng thì dùng Khóa."""
+    if payload.is_blocked:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tài liệu không hỗ trợ chặn tất cả, hãy dùng Khóa")
+    document = _get_manageable_document(db, document_id, current_user)
+    positions, users = validate_access_rule(db, payload)
+    document.allowed_positions = positions
+    document.allowed_users = users
+    db.commit()
+    return AccessRule(position_ids=[p.id for p in positions], user_ids=[u.id for u in users])
+
+
+@router.put("/{document_id}/lock", response_model=IssuedDocumentOut)
+def lock_document(
+    document_id: int,
+    payload: DocumentLockIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    document = _get_manageable_document(db, document_id, current_user)
+    _lock(document, payload.reason, current_user)
+    db.commit()
+    db.refresh(document)
+    return _document_out(document, False, current_user)
+
+
+@router.delete("/{document_id}/lock", response_model=IssuedDocumentOut)
+def unlock_document(document_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    document = _get_manageable_document(db, document_id, current_user)
+    _unlock(document)
+    db.commit()
+    db.refresh(document)
+    return _document_out(document, False, current_user)
+
+
+@router.get("/{document_id}", response_model=IssuedDocumentDetailOut)
+def get_document(document_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """1 tài liệu, cho trang mở từ link chia sẻ nội bộ - vẫn kiểm tra quyền xem như mọi chỗ khác."""
+    document = _get_visible_active_document(db, document_id, current_user)
+    return IssuedDocumentDetailOut(
+        **_document_out(document, bool(_favorite_ids(db, current_user, [document.id])), current_user).model_dump(),
+        group_name=document.group.name if document.group else None,
+    )

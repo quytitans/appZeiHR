@@ -1,7 +1,7 @@
 import enum
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, Enum, ForeignKey, String, Text, func
+from sqlalchemy import BigInteger, Date, DateTime, Enum, ForeignKey, SmallInteger, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base_class import Base, TimestampMixin
@@ -75,10 +75,31 @@ class Employee(TimestampMixin, Base):
     phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     personal_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     company_email: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
+    # Chỗ ở hiện tại
     address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    permanent_address: Mapped[str | None] = mapped_column(Text, nullable=True)
     national_id: Mapped[str | None] = mapped_column(String(50), unique=True, nullable=True)
+    id_issue_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    id_issue_place: Mapped[str | None] = mapped_column(String(255), nullable=True)
     emergency_contact_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     emergency_contact_phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
+
+    # Thuế, bảo hiểm, ngân hàng (trả lương)
+    tax_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    social_insurance_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    bank_account_number: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    bank_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    # Học vấn, gia đình. marital_status: single | married | divorced | widowed (MaritalStatus ở schemas)
+    education_level: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    major: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    marital_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Số người phụ thuộc đăng ký giảm trừ gia cảnh
+    dependents_count: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+
+    # Ảnh đại diện: tên file ảnh đã nén rất nhỏ, lưu trên server ở settings.AVATAR_DIR (ngoại lệ duy nhất
+    # được user duyệt lưu file trên server; thư mục này KHÔNG public, xem qua API có đăng nhập)
+    avatar_file: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     # Thông tin công việc
     department_id: Mapped[int | None] = mapped_column(
@@ -90,6 +111,9 @@ class Employee(TimestampMixin, Base):
     status: Mapped[EmployeeStatus] = mapped_column(
         Enum(EmployeeStatus), default=EmployeeStatus.ACTIVE, nullable=False
     )
+    # Bắt buộc khi status = TERMINATED (xem router.update_employee), xóa khi quay lại làm việc
+    termination_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    termination_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     user: Mapped["User"] = relationship("User", back_populates="employee")
     department: Mapped["Department | None"] = relationship(
@@ -113,6 +137,29 @@ class Employee(TimestampMixin, Base):
     )
 
     @property
+    def document_count(self) -> int:
+        return len(self.documents)
+
+    @property
+    def account_active(self) -> bool | None:
+        """Tài khoản đăng nhập còn mở không; None = chưa có tài khoản."""
+        return self.user.is_active if self.user is not None else None
+
+    @property
+    def position_title(self) -> str | None:
+        return self.position.title if self.position is not None else None
+
+    @property
+    def account_email(self) -> str | None:
+        """Email đăng nhập của tài khoản gắn với hồ sơ (None = chưa có tài khoản)."""
+        return self.user.email if self.user is not None else None
+
+    @property
+    def avatar_version(self) -> str | None:
+        """Đổi mỗi khi đổi ảnh - frontend gắn vào URL để trình duyệt không dùng ảnh cũ trong cache."""
+        return self.avatar_file.removesuffix(".jpg")[-10:] if self.avatar_file else None
+
+    @property
     def contract_document(self) -> "EmployeeDocument | None":
         """Bản hợp đồng lao động mới nhất đính kèm hồ sơ (SRS 3.1.2.D).
 
@@ -134,7 +181,12 @@ class EmployeeDocument(Base):
     employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), nullable=False)
     doc_type: Mapped[str] = mapped_column(String(100), nullable=False)
     file_name: Mapped[str] = mapped_column(String(255), nullable=False)
-    file_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    # File mới lưu riêng tư trên Google Drive (drive_file_id, file_url = ""). File cũ trên đĩa: file_url /files/...
+    file_url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    drive_file_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Bản PDF xem trước của Word/Excel/PowerPoint, lưu trên Drive - xóa cùng file gốc
+    preview_drive_file_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    file_size: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     employee: Mapped["Employee"] = relationship("Employee", back_populates="documents")

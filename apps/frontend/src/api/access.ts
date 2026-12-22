@@ -43,3 +43,9 @@ export async function updateModuleAccess(moduleKey: string, payload: AccessRule)
   const { data } = await apiClient.put<AccessRule>(`/access/modules/${moduleKey}`, payload);
   return data;
 }
+
+/** Giá trị "Reset về mặc định" của 1 chức năng / quyền phụ (backend quyết định, vd upload: CEO) */
+export async function getModuleAccessDefault(moduleKey: string): Promise<AccessRule> {
+  const { data } = await apiClient.get<AccessRule>(`/access/modules/${moduleKey}/default`);
+  return data;
+}

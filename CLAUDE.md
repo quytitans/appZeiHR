@@ -90,6 +90,8 @@ User chốt hướng thiết kế: **System Admin (`ACCESS_ADMIN_ROLES`) có quy
 
 - Backend: 1 phân hệ = 1 thư mục `app/modules/<domain>/` gồm `router.py` + `schemas.py` (+ `service.py` nếu có logic đáng tách riêng — xem `app/modules/personnel/` làm mẫu đầy đủ nhất). RBAC qua `require_roles(...)` trong `app/common/deps.py`, khớp 4 vai trò ở SRS mục 2.1.
 - Frontend: 1 phân hệ = 1 thư mục `src/features/<domain>/`, tái dùng component chung ở `src/components/ui/` (Button, Modal, Pagination, Icon...) thay vì viết lại. Xem `src/features/personnel/` làm mẫu tham chiếu (responsive table/card, debounced search, form modal, PDF viewer).
+- **Thông báo kết quả thao tác = toast dùng chung** (user chốt, áp dụng mặc định mỗi khi được yêu cầu "hiện thông báo"): `import { toast } from "@/lib/toast"` rồi `toast.success("Đã lưu ...")` / `toast.error(getErrorDetail(err) ?? "Không ... được")` / `toast.warning(...)`. Hiện nổi ở cuối màn hình, trên cả Modal, tự ẩn (thành công 2,5s, lỗi 5s), rê chuột để giữ. `<Toaster />` đã gắn 1 lần ở `main.tsx` - không render thêm, không tự viết dải thông báo / state `notice` riêng trong trang. Ngoại lệ: lỗi kiểm tra dữ liệu của form (sai định dạng, thiếu trường) vẫn hiện ngay cạnh ô nhập. Đang dùng ở: Gửi yêu cầu phát triển (copy link, gửi / xóa / từ chối), đổi mật khẩu.
+- Chọn ngày: dùng `DateInput` (`components/ui/DateInput.tsx`, tiếng Việt dd/mm/yyyy, lịch T2..CN), không dùng `<input type="date">` (hiện theo ngôn ngữ trình duyệt).
 - Màu sắc: chỉ dùng thang màu `brand-*` định nghĩa ở `apps/frontend/tailwind.config.js` — xem mục "Màu thương hiệu HKMedi" bên dưới. Không tự thêm màu khác cho các phân hệ mới.
 
 ## Màu thương hiệu HKMedi (bộ nhận diện chính thức — follow chặt)
@@ -114,22 +116,22 @@ User sẽ áp dụng kiểu phân quyền này ở nhiều chỗ khác. Khi đư
 
 **Quy tắc (giữ nguyên giữa các chỗ):**
 - Mỗi đối tượng có 2 danh sách: **chức danh được xem** (`Position`, cấu hình ở Hồ sơ nhân sự › Phòng ban & chức vụ) và **tài khoản được xem** (`User`).
-- Cả 2 danh sách trống = **mặc định, tất cả được xem**. Nút **Reset** = xóa sạch 2 danh sách, đưa về mặc định.
+- Cả 2 danh sách trống = **mặc định, tất cả được xem**. Nút **Reset** = đưa về **giá trị mặc định của chính đối tượng đó** do backend quy định (`DEFAULT_POSITION_TITLES` trong `app/common/access.py`; không có trong bảng = 2 danh sách trống). Vd nhóm nghiệp vụ và upload tài liệu mặc định là chức danh CEO. Đối tượng mới có mặc định khác trống thì thêm vào bảng đó + endpoint `.../default` + prop `loadDefault` của `AccessControlModal`.
 - Có chọn ⇒ người dùng xem được khi **chức danh của hồ sơ nhân viên gắn với tài khoản** nằm trong danh sách chức danh **HOẶC** tài khoản nằm trong danh sách tài khoản (OR, không phải AND).
 - **System Admin luôn xem được tất cả** và là vai trò duy nhất được cấu hình phân quyền (trừ khi user chỉ định thêm vai trò khác).
 - Người không có quyền: đối tượng **biến mất khỏi danh sách** (không hiện mờ/khóa), truy cập trực tiếp trả **404** (không phải 403, để không lộ sự tồn tại), và mọi API con (danh sách tài liệu, tìm kiếm...) cũng phải lọc theo cùng quy tắc.
 
-**Đang áp dụng ở:** (1) nhóm nghiệp vụ Tài liệu văn bản ban hành, (2) mọi chức năng chính ở trang chủ (`MODULE_KEYS`), (3) hai quyền phụ của Tài liệu văn bản ban hành: xem Lưu trữ và upload tài liệu (`ADMIN_DEFAULT_KEYS`) — ngoại lệ về mặc định: không chọn ai = **chỉ System Admin** (`has_admin_default_access`, prop `adminOnlyByDefault`). Người xem được Lưu trữ không khôi phục/xóa được; người upload được vẫn phải có quyền xem nhóm đích.
+**Đang áp dụng ở:** (1) nhóm nghiệp vụ Tài liệu văn bản ban hành, (2) mọi chức năng chính ở trang chủ (`MODULE_KEYS`), (3) hai quyền phụ của Tài liệu văn bản ban hành: xem Lưu trữ và upload tài liệu (`ADMIN_DEFAULT_KEYS`) — ngoại lệ về mặc định: không chọn ai = **chỉ System Admin** (`has_admin_default_access`, prop `adminOnlyByDefault`). Người xem được Lưu trữ không khôi phục/xóa được; người upload được vẫn phải có quyền xem nhóm đích. (4) Hồ sơ nhân sự: chức năng chính "personnel" mặc định **chỉ System Admin** (`ADMIN_DEFAULT_MODULE_KEYS`, `adminOnlyByDefault` trong `config/modules.ts`) + 3 quyền phụ `personnel-detail` / `personnel-files` / `personnel-export` (nút Phân quyền trên trang); ai cũng luôn xem được hồ sơ, file, ảnh của chính mình. (5) **Từng tài liệu** trong nhóm (`issued_document_positions` / `issued_document_users`): danh sách trống = theo nhóm, có chọn = phải xem được nhóm **VÀ** thuộc danh sách (chỉ thu hẹp, không mở ra ngoài nhóm); kèm **Khóa tạm thời** (vẫn hiện tên, không xem trước/tải/chia sẻ được, trả 423). Người được đổi phân quyền/khóa tài liệu = System Admin + người upload tài liệu đó (`uploaded_by_id`). Quy tắc ở `can_view_document_rule` + bản SQL `document_visible_clause` trong `documents/router.py` — sửa thì sửa cả 2.
 
 **Backend — phần dùng chung, KHÔNG viết lại:**
-- `app/common/access.py`: `user_can_view(user, position_ids, user_ids)` là nơi DUY NHẤT chứa quy tắc; `ACCESS_ADMIN_ROLES`; `MODULE_KEYS` (phải khớp `key` trong `apps/frontend/src/config/modules.ts`); dependency `require_module_access("<key>")` gắn ở cấp router của phân hệ (đã gắn: documents, benefits, attendance; `/personnel` dùng `personnel_router_guard`: chặn `/employees*` theo "personnel", GET phòng ban/chức vụ để mở cho dropdown, ghi phòng ban/chức vụ chỉ admin).
+- `app/common/access.py`: `user_can_view(user, position_ids, user_ids)` là nơi DUY NHẤT chứa quy tắc; `ACCESS_ADMIN_ROLES`; `MODULE_KEYS` (phải khớp `key` trong `apps/frontend/src/config/modules.ts`); dependency `require_module_access("<key>")` gắn ở cấp router của phân hệ (đã gắn: documents, benefits, attendance, dev-requests; `/personnel` dùng `personnel_router_guard`: chặn `/employees*` theo "personnel", GET phòng ban/chức vụ để mở cho dropdown, ghi phòng ban/chức vụ chỉ admin).
 - `app/modules/access/`: `GET /access/options` (chức danh + tài khoản active cho popup), `GET /access/modules` (chức năng chính user được xem + cờ `is_restricted`), `GET|PUT /access/modules/{key}`; `validate_access_rule()` và schema `AccessRule {position_ids, user_ids}` dùng lại cho đối tượng khác.
 - Đối tượng có bảng riêng (vd `DocumentGroup`): 2 bảng nối `<object>_positions` / `<object>_users` (PK kép, FK `ondelete="CASCADE"`), relationship `allowed_positions` / `allowed_users` (`lazy="selectin"`) + property `is_restricted`; `GET|PUT .../{id}/access` dùng `AccessRule` + `validate_access_rule`. Đối tượng tĩnh (chức năng chính) thì 2 bảng nối theo mã (`module_access_*`).
 - Thêm chức năng chính mới: thêm key vào `MODULE_KEYS` + `config/modules.ts`, bọc route bằng `guarded("<key>", ...)` trong `App.tsx`, và gắn `require_module_access("<key>")` vào router backend của nó.
 
 **Frontend — phần dùng chung trong `src/components/ui/`:**
 - `AccessButton` (nút "Phân quyền", tô nền + chấm khi đang giới hạn) — chỉ render khi `ACCESS_ADMIN_ROLES` (`src/api/access.ts`) chứa role user.
-- `AccessControlModal` (nhận `subjectName`, `loadAccess`, `saveAccess`, `accessQueryKey`, `invalidateKeys`) — đã gồm `MultiSelectList` 2 cột, dòng trạng thái, Reset/Hủy/Lưu.
+- `AccessControlModal` (nhận `subjectName`, `loadAccess`, `saveAccess`, `accessQueryKey`, `invalidateKeys`, `loadDefault` = giá trị Reset) — đã gồm `MultiSelectList` 2 cột, dòng trạng thái, Reset/Hủy/Lưu.
 - `ConfirmDialog` — hộp xác nhận chuẩn của app; **không dùng `window.confirm()`** ở bất kỳ đâu (tone `brand` | `danger`; thao tác mất dữ liệu vĩnh viễn phải thêm `confirmPhrase` để bắt gõ chữ xác nhận).
 - `ModuleGuard` (`components/layout/`) + hook `useVisibleModules` — ẩn/chặn chức năng chính theo quyền.
 
@@ -138,5 +140,5 @@ User sẽ áp dụng kiểu phân quyền này ở nhiều chỗ khác. Khi đư
 ## Khi cần chi tiết hơn
 
 - [README.md](README.md) — chạy dự án, kiến trúc backend/frontend tóm tắt.
-- [DEPLOYMENT.md](DEPLOYMENT.md) — deploy lên hosting thật (biến môi trường production, object storage cho file upload, tách release/start command).
+- [DEPLOYMENT.md](DEPLOYMENT.md) — deploy lên hosting thật (biến môi trường production, object storage cho file upload, tách release/start command). **Mục 9 = bảng mọi cấu hình phân quyền mặc định** và chỗ seed của từng cái: đổi/thêm mặc định nào thì cập nhật bảng đó.
 - [srs_quan_ly_nhan_su.md](srs_quan_ly_nhan_su.md) mục 6 — snapshot chi tiết nhất về hiện trạng code, cập nhật mỗi khi có thay đổi lớn.

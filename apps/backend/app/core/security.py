@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timedelta, timezone
 
 from jose import JWTError, jwt
@@ -6,6 +7,30 @@ from passlib.context import CryptContext
 from app.core.config import settings
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+
+# Mật khẩu mặc định của mọi tài khoản mới tạo; người dùng bắt buộc đổi ở lần đăng nhập đầu.
+DEFAULT_ACCOUNT_PASSWORD = "Hkmedi@123"
+
+PASSWORD_MIN_LENGTH = 8
+
+
+def password_policy_errors(password: str) -> list[str]:
+    """Chính sách mật khẩu: >= 8 ký tự, có chữ hoa, chữ thường, chữ số và ký tự đặc biệt.
+    Trả về danh sách điều kiện chưa đạt (rỗng = hợp lệ). Frontend kiểm tra y hệt ở
+    src/lib/passwordPolicy.ts - sửa thì sửa cả 2 nơi."""
+    errors = []
+    if len(password) < PASSWORD_MIN_LENGTH:
+        errors.append(f"tối thiểu {PASSWORD_MIN_LENGTH} ký tự")
+    if not re.search(r"[A-Z]", password):
+        errors.append("có chữ hoa")
+    if not re.search(r"[a-z]", password):
+        errors.append("có chữ thường")
+    if not re.search(r"[0-9]", password):
+        errors.append("có chữ số")
+    if not re.search(r"[^A-Za-z0-9]", password):
+        errors.append("có ký tự đặc biệt")
+    return errors
 
 
 def hash_password(password: str) -> str:

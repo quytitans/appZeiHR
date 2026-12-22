@@ -83,9 +83,54 @@ class IssuedDocumentOut(BaseModel):
     category: DocumentCategoryOut
     group_id: int | None
     file_name: str
+    # Dung lượng file (byte), None với tài liệu cũ chưa cập nhật
+    file_size: int | None = None
     status: DocumentStatus
     created_at: datetime
     updated_at: datetime
+    # Người đang xem đã ghim tài liệu này (chỉ danh sách tài liệu điền giá trị thật)
+    is_favorite: bool = False
+    # Đang giới hạn người xem ở cấp tài liệu (có danh sách chức danh/tài khoản riêng)
+    is_restricted: bool = False
+    # Khóa tạm thời: hiện tên nhưng không mở được (trừ admin và người upload)
+    is_locked: bool = False
+    locked_at: datetime | None = None
+    lock_reason: str | None = None
+    # Tên người khóa / người upload (đặt tên khác relationship locked_by/uploaded_by của model)
+    locked_by_name: str | None = None
+    uploaded_by_name: str | None = None
+    # Người đang xem được đổi phân quyền xem / khóa tài liệu này (System Admin hoặc người upload)
+    can_manage: bool = False
+    # Người đang xem mở (xem trước / tải / chia sẻ) được không - False khi đang khóa với họ
+    can_open: bool = True
+
+
+class IssuedDocumentDetailOut(IssuedDocumentOut):
+    """1 tài liệu mở từ link chia sẻ nội bộ."""
+
+    group_name: str | None
+
+
+class DocumentShortcutOut(BaseModel):
+    """1 dòng ở mục Đã ghim / Xem gần đây."""
+
+    id: int
+    title: str
+    file_name: str
+    file_size: int | None
+    group_id: int | None
+    group_name: str | None
+    is_favorite: bool
+    is_locked: bool = False
+    lock_reason: str | None = None
+    can_open: bool = True
+    # Lúc ghim (Đã ghim) hoặc lần xem gần nhất (Xem gần đây)
+    at: datetime
+
+
+class DocumentShortcutsOut(BaseModel):
+    favorites: list[DocumentShortcutOut]
+    recent: list[DocumentShortcutOut]
 
 
 class DocumentUpdateOut(BaseModel):
@@ -127,6 +172,7 @@ class ArchiveItemOut(BaseModel):
     document_count: int | None = None
     # File đính kèm và nhóm chứa ban đầu - chỉ có với kind="document"
     file_name: str | None = None
+    file_size: int | None = None
     origin_group_name: str | None = None
     # Nhóm chứa ban đầu cũng đang nằm trong Lưu trữ
     origin_group_deleted: bool = False
@@ -140,6 +186,45 @@ class ArchiveInfoOut(BaseModel):
     item_count: int
     is_restricted: bool
     is_blocked: bool
+
+
+class DocumentBulkDeleteIn(BaseModel):
+    """Danh sách tài liệu chuyển vào Lưu trữ cùng lúc (xóa nhiều trên bảng tài liệu)."""
+
+    document_ids: list[int] = Field(..., min_length=1, max_length=500)
+
+
+class DocumentLockIn(BaseModel):
+    reason: str = Field(max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason_required(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Cần nhập lý do khóa")
+        return value
+
+
+class DocumentBulkAccessIn(BaseModel):
+    """Đặt phân quyền xem cho nhiều tài liệu. replace: ghi đè danh sách cũ; add: thêm vào danh sách cũ.
+    replace với 2 danh sách rỗng = đưa về "theo nhóm"."""
+
+    document_ids: list[int] = Field(..., min_length=1, max_length=500)
+    position_ids: list[int] = Field(default_factory=list)
+    user_ids: list[int] = Field(default_factory=list)
+    mode: Literal["replace", "add"] = "replace"
+
+
+class DocumentBulkLockIn(DocumentLockIn):
+    document_ids: list[int] = Field(..., min_length=1, max_length=500)
+
+
+class DocumentBulkResultOut(BaseModel):
+    """Thao tác hàng loạt: kiểm tra quyền từng tài liệu, tài liệu không có quyền thì bỏ qua."""
+
+    updated: int
+    skipped: int
 
 
 class RestoreIn(BaseModel):

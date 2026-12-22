@@ -13,6 +13,9 @@ import {
   type EmployeeDocument,
 } from "@/types/personnel";
 
+// Cùng loại file với Tài liệu văn bản ban hành (MIME_TYPES ở backend app/modules/documents/files.py)
+const ACCEPTED_EXTENSIONS = ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png";
+
 interface EmployeeDocumentsSectionProps {
   employee: Employee;
   canManage: boolean;
@@ -68,6 +71,7 @@ export function EmployeeDocumentsSection({
         documents={employee.documents}
         onSelect={onViewDocument}
         onDelete={canManage ? (doc) => deleteMutation.mutate(doc) : undefined}
+        employeeId={employee.id}
         deletingId={deleteMutation.isPending ? deleteMutation.variables?.id : null}
       />
 
@@ -78,7 +82,7 @@ export function EmployeeDocumentsSection({
             className="flex cursor-pointer items-center justify-between rounded-lg border border-dashed border-slate-300 px-3 py-3 text-sm text-slate-500 hover:border-brand-400 hover:bg-brand-50/40"
           >
             <span className="truncate">
-              {pendingFile ? pendingFile.name : "Chọn file tài liệu (PDF, tối đa 10MB)"}
+              {pendingFile ? pendingFile.name : "Chọn file (PDF, Word, Excel, PowerPoint, ảnh - tối đa 25MB)"}
             </span>
             <span className="shrink-0 font-medium text-brand-700">Chọn file</span>
           </label>
@@ -86,7 +90,7 @@ export function EmployeeDocumentsSection({
             ref={fileInputRef}
             id="document_file"
             type="file"
-            accept="application/pdf"
+            accept={ACCEPTED_EXTENSIONS}
             className="hidden"
             onChange={(e) => {
               setError(null);

@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { ACCESS_ADMIN_ROLES, getModuleAccess, updateModuleAccess } from "@/api/access";
+import { ACCESS_ADMIN_ROLES, getModuleAccess, getModuleAccessDefault, updateModuleAccess } from "@/api/access";
 import { PageShell } from "@/components/layout/PageShell";
 import { AccessButton } from "@/components/ui/AccessButton";
 import { AccessControlModal } from "@/components/ui/AccessControlModal";
@@ -38,6 +38,8 @@ export function HomePage() {
       title={mod.title}
       description={mod.description}
       to={mod.path}
+      tone={mod.highlight ? "solid" : undefined}
+      actionLabel={mod.highlight ? "Gửi yêu cầu" : undefined}
       favorite={{
         active: favoriteKeys.includes(mod.key),
         onToggle: () => toggleFavorite(userKey, mod.key),
@@ -47,6 +49,7 @@ export function HomePage() {
           <AccessButton
             restricted={!!visible?.get(mod.key)?.is_restricted}
             blocked={!!visible?.get(mod.key)?.is_blocked}
+            defaultTitle={mod.adminOnlyByDefault ? "Chỉ Quản trị hệ thống" : undefined}
             onClick={() => setAccessModule(mod)}
           />
         ) : undefined
@@ -110,9 +113,11 @@ export function HomePage() {
       {accessModule && (
         <AccessControlModal
           subjectName={accessModule.title}
+          adminOnlyByDefault={accessModule.adminOnlyByDefault}
           accessQueryKey={["module-access", accessModule.key]}
           loadAccess={() => getModuleAccess(accessModule.key)}
           saveAccess={(rule) => updateModuleAccess(accessModule.key, rule)}
+          loadDefault={() => getModuleAccessDefault(accessModule.key)}
           invalidateKeys={[["visible-modules"]]}
           onClose={() => setAccessModule(null)}
         />

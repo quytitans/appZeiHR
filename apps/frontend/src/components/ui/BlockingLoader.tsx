@@ -8,13 +8,15 @@ interface BlockingLoaderProps {
   message: string;
   icon?: IconName;
   progress?: { done: number; total: number };
+  /** Đơn vị đếm hiển thị dưới thanh tiến trình */
+  unit?: string;
 }
 
 /**
  * Lớp phủ toàn màn hình cho thao tác không được bỏ dở (vd upload): chặn chuột + bàn phím, chặn nút
  * Back, và trình duyệt hỏi lại khi người dùng đóng/tải lại trang.
  */
-export function BlockingLoader({ title, message, icon = "upload", progress }: BlockingLoaderProps) {
+export function BlockingLoader({ title, message, icon = "upload", progress, unit = "tài liệu" }: BlockingLoaderProps) {
   useEffect(() => {
     const blockKeys = (e: KeyboardEvent) => {
       e.preventDefault();
@@ -73,7 +75,7 @@ export function BlockingLoader({ title, message, icon = "upload", progress }: Bl
               />
             </div>
             <p className="mt-2 text-sm font-medium text-brand-700">
-              {progress.done}/{progress.total} tài liệu
+              {progress.done}/{progress.total} {unit}
             </p>
           </div>
         )}

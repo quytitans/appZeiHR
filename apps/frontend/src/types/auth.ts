@@ -15,6 +15,7 @@ export interface MyEmployee {
   employee_code: string;
   full_name: string;
   approval_level: ApprovalLevel;
+  avatar_version: string | null;
 }
 
 export interface AuthUser {
@@ -22,6 +23,8 @@ export interface AuthUser {
   email: string;
   role: Role;
   is_active: boolean;
+  /** Còn dùng mật khẩu mặc định -> bắt buộc đổi trước khi dùng app */
+  must_change_password: boolean;
   /** Hồ sơ nhân viên gắn với tài khoản; null với tài khoản hệ thống (vd admin@hrm.local) */
   employee: MyEmployee | null;
 }

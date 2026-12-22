@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.personnel import ApprovalLevel, Employee
 from app.models.user import Role
@@ -23,6 +23,7 @@ class UserOut(BaseModel):
     email: str
     role: Role
     is_active: bool
+    must_change_password: bool = False
     employee: "MyEmployeeOut | None" = None
 
 
@@ -35,6 +36,7 @@ class MyEmployeeOut(BaseModel):
     employee_code: str
     full_name: str
     approval_level: ApprovalLevel
+    avatar_version: str | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -45,11 +47,18 @@ class MyEmployeeOut(BaseModel):
                 "employee_code": data.employee_code,
                 "full_name": data.full_name,
                 "approval_level": approval_level_of(data),
+                "avatar_version": data.avatar_version,
             }
         return data
 
 
 UserOut.model_rebuild()
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=1, max_length=72)  # bcrypt chỉ dùng 72 byte đầu
+    confirm_password: str = Field(min_length=1, max_length=72)
 
 
 class PersonBriefOut(BaseModel):

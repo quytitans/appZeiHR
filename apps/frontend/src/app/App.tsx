@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 
 import { ModuleGuard } from "@/components/layout/ModuleGuard";
 import { UsersPage } from "@/features/admin/UsersPage";
+import { DevRequestsPage } from "@/features/dev-requests/DevRequestsPage";
 import { AssetsPage } from "@/features/assets/AssetsPage";
 import { AttendancePage } from "@/features/attendance/AttendancePage";
 import { LoginPage } from "@/features/auth/LoginPage";
@@ -10,11 +11,13 @@ import { BenefitsPage } from "@/features/benefits/BenefitsPage";
 import { ContractsPage } from "@/features/contracts/ContractsPage";
 import { HomePage } from "@/features/dashboard/HomePage";
 import { DocumentArchivePage } from "@/features/documents/DocumentArchivePage";
+import { DocumentLinkPage } from "@/features/documents/DocumentLinkPage";
 import { DocumentListPage } from "@/features/documents/DocumentListPage";
 import { DocumentsPage } from "@/features/documents/DocumentsPage";
 import { DocumentUploadPage } from "@/features/documents/DocumentUploadPage";
 import { EmployeeDetailPage } from "@/features/personnel/EmployeeDetailPage";
 import { PersonnelPage } from "@/features/personnel/PersonnelPage";
+import { ForcePasswordChangeGate } from "@/features/profile/ForcePasswordChangeGate";
 import { ProfilePage } from "@/features/profile/ProfilePage";
 import { TrainingPage } from "@/features/training/TrainingPage";
 
@@ -23,25 +26,29 @@ const guarded = (moduleKey: string, element: ReactNode) => <ModuleGuard moduleKe
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/" element={<HomePage />} />
-      <Route path="/login" element={<LoginPage />} />
-      {/* Trang cá nhân - ai đăng nhập cũng xem được hồ sơ của mình, không phụ thuộc phân quyền chức năng */}
-      <Route path="/me" element={<ProfilePage />} />
-      <Route path="/personnel" element={guarded("personnel", <PersonnelPage />)} />
-      <Route path="/personnel/:id" element={guarded("personnel", <EmployeeDetailPage />)} />
-      <Route path="/contracts" element={<ContractsPage />} />
-      <Route path="/benefits" element={guarded("benefits", <BenefitsPage />)} />
-      <Route path="/attendance" element={guarded("attendance", <AttendancePage />)} />
-      <Route path="/assets" element={guarded("assets", <AssetsPage />)} />
-      <Route path="/documents" element={guarded("documents", <DocumentsPage />)} />
-      <Route path="/documents/archive" element={guarded("documents", <DocumentArchivePage />)} />
-      <Route path="/documents/:groupId" element={guarded("documents", <DocumentListPage />)} />
-      <Route path="/documents/:groupId/upload" element={guarded("documents", <DocumentUploadPage />)} />
-      <Route path="/training" element={guarded("training", <TrainingPage />)} />
-      <Route path="/admin/users" element={guarded("users", <UsersPage />)} />
-      {/* Master Data đã gộp vào Hồ sơ nhân sự (nút "Phòng ban & chức vụ", chỉ admin) - giữ link cũ */}
-      <Route path="/master-data" element={<Navigate to="/personnel" replace />} />
-    </Routes>
+    <ForcePasswordChangeGate>
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/login" element={<LoginPage />} />
+        {/* Trang cá nhân - ai đăng nhập cũng xem được hồ sơ của mình, không phụ thuộc phân quyền chức năng */}
+        <Route path="/me" element={<ProfilePage />} />
+        <Route path="/personnel" element={guarded("personnel", <PersonnelPage />)} />
+        <Route path="/personnel/:id" element={guarded("personnel", <EmployeeDetailPage />)} />
+        <Route path="/contracts" element={<ContractsPage />} />
+        <Route path="/benefits" element={guarded("benefits", <BenefitsPage />)} />
+        <Route path="/attendance" element={guarded("attendance", <AttendancePage />)} />
+        <Route path="/assets" element={guarded("assets", <AssetsPage />)} />
+        <Route path="/documents" element={guarded("documents", <DocumentsPage />)} />
+        <Route path="/documents/archive" element={guarded("documents", <DocumentArchivePage />)} />
+        <Route path="/documents/view/:documentId" element={guarded("documents", <DocumentLinkPage />)} />
+        <Route path="/documents/:groupId" element={guarded("documents", <DocumentListPage />)} />
+        <Route path="/documents/:groupId/upload" element={guarded("documents", <DocumentUploadPage />)} />
+        <Route path="/training" element={guarded("training", <TrainingPage />)} />
+        <Route path="/admin/users" element={guarded("users", <UsersPage />)} />
+        <Route path="/dev-requests" element={guarded("dev-requests", <DevRequestsPage />)} />
+        {/* Master Data đã gộp vào Hồ sơ nhân sự (nút "Phòng ban & chức vụ", chỉ admin) - giữ link cũ */}
+        <Route path="/master-data" element={<Navigate to="/personnel" replace />} />
+      </Routes>
+    </ForcePasswordChangeGate>
   );
 }

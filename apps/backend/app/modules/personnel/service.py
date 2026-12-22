@@ -1,18 +1,18 @@
 import re
-import secrets
 import unicodedata
+from datetime import date, timedelta
 
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from app.common.storage import delete_stored_file
-from app.core.security import hash_password
+from app.core.security import DEFAULT_ACCOUNT_PASSWORD, hash_password
 from app.models.personnel import (
     Department,
     Employee,
     EmployeeCodeRegistry,
     EmployeeDocument,
+    EmployeeStatus,
     Position,
 )
 from app.models.user import Role, User
@@ -32,8 +32,19 @@ _NON_EMPLOYEE_FIELDS = {"role"}
 # Dùng khi họ tên không còn chữ cái nào sau khi bỏ dấu/ký tự đặc biệt
 EMPLOYEE_CODE_FALLBACK = "nv"
 
+# Mỗi cột trên bảng Hồ sơ nhân sự sắp xếp được. "department" cần join phòng ban (xem list_employees),
+# "document_count" đếm tài liệu đính kèm bằng subquery.
 SORTABLE_FIELDS = {
     "full_name": Employee.full_name,
+    "employee_code": Employee.employee_code,
+    "company_email": Employee.company_email,
+    "phone": Employee.phone,
+    "department": Department.name,
+    "status": Employee.status,
+    "document_count": select(func.count(EmployeeDocument.id))
+    .where(EmployeeDocument.employee_id == Employee.id)
+    .correlate(Employee)
+    .scalar_subquery(),
     "start_date": Employee.start_date,
 }
 
@@ -113,27 +124,34 @@ def delete_position(db: Session, position: Position) -> None:
     db.commit()
 
 
-def _employee_query(db: Session):
+def employee_query(db: Session):
     return db.query(Employee).options(
         selectinload(Employee.department),
         selectinload(Employee.position),
         selectinload(Employee.documents),
+        selectinload(Employee.user),
+        selectinload(Employee.manager),
     )
 
 
-def list_employees(
-    db: Session,
-    search: str | None,
-    page: int,
-    page_size: int,
-    sort_by: str,
-    sort_dir: str,
-) -> tuple[list[Employee], int]:
-    """Tìm kiếm đa trường (mã NV, họ tên, email, CCCD), không phân biệt hoa/thường,
-    khớp một phần chuỗi - SRS 3.1.2.C."""
+def month_range(today: date | None = None) -> tuple[date, date]:
+    """(ngày đầu tháng này, ngày đầu tháng sau) - dùng cho thẻ thống kê "trong tháng"."""
+    today = today or date.today()
+    start = today.replace(day=1)
+    end = (start.replace(day=28) + timedelta(days=4)).replace(day=1)
+    return start, end
 
-    query = _employee_query(db)
 
+def filter_employees(
+    query,
+    search: str | None = None,
+    department_id: int | None = None,
+    without_department: bool = False,
+    status: EmployeeStatus | None = None,
+    period: str | None = None,
+):
+    """Bộ lọc dùng chung cho danh sách và xuất Excel - để file xuất đúng như đang xem.
+    period: "joined_month" (vào làm trong tháng này) | "left_month" (nghỉ việc trong tháng này)."""
     if search:
         pattern = f"%{search.strip().lower()}%"
         query = query.filter(
@@ -144,23 +162,75 @@ def list_employees(
                 func.lower(Employee.national_id).like(pattern),
             )
         )
+    if without_department:
+        query = query.filter(Employee.department_id.is_(None))
+    elif department_id is not None:
+        query = query.filter(Employee.department_id == department_id)
+    if status is not None:
+        query = query.filter(Employee.status == status)
+    if period in ("joined_month", "left_month"):
+        start, end = month_range()
+        column = Employee.start_date if period == "joined_month" else Employee.termination_date
+        query = query.filter(column >= start, column < end)
+        if period == "left_month":
+            query = query.filter(Employee.status == EmployeeStatus.TERMINATED)
+    return query
 
-    total = query.order_by(None).with_entities(func.count(Employee.id)).scalar() or 0
 
-    sort_column = SORTABLE_FIELDS.get(sort_by, Employee.full_name)
-    sort_column = sort_column.desc() if sort_dir == "desc" else sort_column.asc()
+def sort_employees(query, sort_by: str, sort_dir: str):
+    if sort_by == "department":
+        query = query.outerjoin(Department, Employee.department_id == Department.id)
+    column = SORTABLE_FIELDS.get(sort_by, Employee.full_name)
+    # id làm tiêu chí phụ để thứ tự ổn định khi phân trang (nhiều dòng trùng giá trị sắp xếp)
+    order = (column.desc(), Employee.id.desc()) if sort_dir == "desc" else (column.asc(), Employee.id.asc())
+    return query.order_by(*order)
 
-    items = (
-        query.order_by(sort_column)
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-        .all()
+
+def employee_stats(db: Session) -> dict:
+    start, end = month_range()
+    counts = dict(db.query(Employee.status, func.count(Employee.id)).group_by(Employee.status).all())
+    joined = db.query(func.count(Employee.id)).filter(Employee.start_date >= start, Employee.start_date < end).scalar()
+    left = (
+        db.query(func.count(Employee.id))
+        .filter(
+            Employee.status == EmployeeStatus.TERMINATED,
+            Employee.termination_date >= start,
+            Employee.termination_date < end,
+        )
+        .scalar()
     )
+    return {
+        "total": sum(counts.values()),
+        "active": counts.get(EmployeeStatus.ACTIVE, 0),
+        "on_leave": counts.get(EmployeeStatus.ON_LEAVE, 0),
+        "joined_this_month": joined or 0,
+        "left_this_month": left or 0,
+    }
+
+
+def list_employees(
+    db: Session,
+    search: str | None,
+    page: int,
+    page_size: int,
+    sort_by: str,
+    sort_dir: str,
+    department_id: int | None = None,
+    without_department: bool = False,
+    status: EmployeeStatus | None = None,
+    period: str | None = None,
+) -> tuple[list[Employee], int]:
+    """Tìm kiếm đa trường (mã NV, họ tên, email, CCCD), không phân biệt hoa/thường,
+    khớp một phần chuỗi - SRS 3.1.2.C."""
+
+    query = filter_employees(employee_query(db), search, department_id, without_department, status, period)
+    total = query.order_by(None).with_entities(func.count(Employee.id)).scalar() or 0
+    items = sort_employees(query, sort_by, sort_dir).offset((page - 1) * page_size).limit(page_size).all()
     return items, total
 
 
 def get_employee(db: Session, employee_id: int) -> Employee | None:
-    return _employee_query(db).filter(Employee.id == employee_id).first()
+    return employee_query(db).filter(Employee.id == employee_id).first()
 
 
 def employee_code_base(full_name: str) -> str:
@@ -221,7 +291,9 @@ def login_email_exists(db: Session, email: str) -> bool:
 
 
 def generate_temp_password() -> str:
-    return secrets.token_urlsafe(9)
+    """Mật khẩu ban đầu của tài khoản mới = mật khẩu mặc định chung; tài khoản tạo kèm cờ
+    must_change_password nên người dùng phải đổi ngay lần đăng nhập đầu."""
+    return DEFAULT_ACCOUNT_PASSWORD
 
 
 MAX_EMPLOYEE_CODE_RETRIES = 5
@@ -253,6 +325,7 @@ def create_employee(db: Session, payload: EmployeeCreate) -> tuple[Employee, str
                 hashed_password=hash_password(temp_password),
                 role=payload.role,
                 is_active=True,
+                must_change_password=True,
             )
             employee.user = user
 
@@ -288,6 +361,7 @@ def create_account_for_employee(db: Session, employee: Employee, role: Role) -> 
         hashed_password=hash_password(temp_password),
         role=role,
         is_active=True,
+        must_change_password=True,
     )
     employee.user = user
     db.add(user)
@@ -297,16 +371,18 @@ def create_account_for_employee(db: Session, employee: Employee, role: Role) -> 
 
 
 def add_document(
-    db: Session, employee_id: int, doc_type: str, file_name: str, file_url: str
+    db: Session, employee_id: int, doc_type: str, file_name: str, drive_file_id: str, file_size: int | None
 ) -> EmployeeDocument:
-    """Thêm tài liệu đính kèm hồ sơ (hợp đồng, phụ lục, tài liệu khác). Luôn thêm mới,
-    không ghi đè - gỡ file sai bằng delete_document()."""
+    """Thêm tài liệu đính kèm hồ sơ (hợp đồng, phụ lục, tài liệu khác) đã upload lên Google Drive.
+    Luôn thêm mới, không ghi đè - gỡ file sai bằng delete_document()."""
 
     document = EmployeeDocument(
         employee_id=employee_id,
         doc_type=doc_type,
         file_name=file_name,
-        file_url=file_url,
+        file_url="",
+        drive_file_id=drive_file_id,
+        file_size=file_size,
     )
     db.add(document)
     db.commit()
@@ -323,7 +399,10 @@ def get_document(db: Session, employee_id: int, document_id: int) -> EmployeeDoc
 
 
 def delete_document(db: Session, document: EmployeeDocument) -> None:
-    """Xóa hẳn tài liệu: bản ghi DB + file trên đĩa."""
-    delete_stored_file(document.file_url)
+    """Xóa hẳn tài liệu: file trên Drive (cả bản PDF xem trước) hoặc trên đĩa (file cũ), rồi bản ghi DB.
+    Raise DriveError nếu Drive không xóa được - khi đó giữ bản ghi để xóa lại sau."""
+    from app.modules.documents import files
+
+    files.delete_stored(document.drive_file_id, document.file_url, document.preview_drive_file_id)
     db.delete(document)
     db.commit()

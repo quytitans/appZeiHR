@@ -1,6 +1,10 @@
 import { useState } from "react";
 
 import { Icon } from "@/components/ui/Icon";
+import { fileIconButton } from "@/features/documents/components/FileActions";
+import { FileTypeIcon } from "@/features/documents/components/FileTypeIcon";
+import { formatFileSize } from "@/features/documents/fileTypes";
+import { EmployeeDocumentDownload } from "@/features/personnel/components/EmployeeDocumentFile";
 import { formatDate } from "@/lib/format";
 import { DOCUMENT_TYPE_LABELS, type EmployeeDocument } from "@/types/personnel";
 
@@ -10,9 +14,11 @@ interface DocumentListProps {
   /** Có truyền thì hiện nút xóa (kèm bước xác nhận ngay trên dòng) */
   onDelete?: (document: EmployeeDocument) => void;
   deletingId?: number | null;
+  /** Có truyền thì hiện nút xem trước + tải về trên mỗi dòng */
+  employeeId?: number;
 }
 
-export function DocumentList({ documents, onSelect, onDelete, deletingId }: DocumentListProps) {
+export function DocumentList({ documents, onSelect, onDelete, deletingId, employeeId }: DocumentListProps) {
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
 
   if (documents.length === 0) {
@@ -28,18 +34,32 @@ export function DocumentList({ documents, onSelect, onDelete, deletingId }: Docu
             onClick={() => onSelect(doc)}
             className="flex min-w-0 flex-1 items-center gap-3 text-left"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-              <Icon name="file-pdf" className="h-5 w-5" />
-            </span>
+            <FileTypeIcon fileName={doc.file_name} />
             <span className="min-w-0">
               <span className="block truncate text-sm font-medium text-slate-800 hover:text-brand-700 hover:underline">
                 {doc.file_name}
               </span>
               <span className="block text-xs text-slate-500">
                 {DOCUMENT_TYPE_LABELS[doc.doc_type] ?? doc.doc_type} · {formatDate(doc.uploaded_at)}
+                {doc.file_size ? ` · ${formatFileSize(doc.file_size)}` : ""}
               </span>
             </span>
           </button>
+
+          {employeeId !== undefined && (
+            <span className="flex shrink-0 items-center">
+              <button
+                type="button"
+                onClick={() => onSelect(doc)}
+                title="Xem trước"
+                aria-label={`Xem trước ${doc.file_name}`}
+                className={fileIconButton}
+              >
+                <Icon name="eye" className="h-4 w-4" />
+              </button>
+              <EmployeeDocumentDownload employeeId={employeeId} document={doc} />
+            </span>
+          )}
 
           {onDelete &&
             (confirmingId === doc.id ? (

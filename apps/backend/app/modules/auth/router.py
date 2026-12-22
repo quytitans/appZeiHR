@@ -1,14 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from app.common.deps import get_current_user
-from app.core.security import create_access_token, verify_password
+from app.core.security import (
+    DEFAULT_ACCOUNT_PASSWORD,
+    create_access_token,
+    hash_password,
+    password_policy_errors,
+    verify_password,
+)
 from app.db.session import get_db
 from app.models.user import User
 from app.modules.attendance.service import approval_level_of
-from app.modules.auth.schemas import MyProfileOut, PersonBriefOut, Token, UserOut
+from app.modules.auth.schemas import ChangePasswordIn, MyProfileOut, PersonBriefOut, Token, UserOut
 from app.modules.personnel import service as personnel_service
+from app.modules.personnel.router import avatar_response, replace_avatar
 from app.modules.personnel.schemas import EmployeeOut
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -44,3 +51,60 @@ def read_my_profile(db: Session = Depends(get_db), current_user: User = Depends(
         manager=PersonBriefOut.model_validate(employee.manager) if employee and employee.manager else None,
         approval_level=approval_level_of(employee) if employee else None,
     )
+
+
+@router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
+def change_password(
+    payload: ChangePasswordIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Tự đổi mật khẩu: nhập mật khẩu cũ + mật khẩu mới 2 lần. Dùng cả cho lần đăng nhập đầu
+    (bắt buộc đổi mật khẩu mặc định) - đổi xong thì tắt cờ must_change_password."""
+    if not verify_password(payload.current_password, current_user.hashed_password):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Mật khẩu hiện tại không đúng")
+    if payload.new_password != payload.confirm_password:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Mật khẩu nhập lại không khớp")
+    errors = password_policy_errors(payload.new_password)
+    if errors:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu mới chưa đạt yêu cầu: " + ", ".join(errors) + ".",
+        )
+    if payload.new_password == payload.current_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Mật khẩu mới phải khác mật khẩu hiện tại"
+        )
+    if payload.new_password == DEFAULT_ACCOUNT_PASSWORD:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Không được dùng lại mật khẩu mặc định"
+        )
+    current_user.hashed_password = hash_password(payload.new_password)
+    current_user.must_change_password = False
+    db.commit()
+
+
+# ---------- Ảnh đại diện của chính mình (trang cá nhân) ----------
+
+
+def _my_employee(current_user: User):
+    if current_user.employee is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tài khoản chưa liên kết hồ sơ nhân viên")
+    return current_user.employee
+
+
+@router.get("/me/avatar")
+def read_my_avatar(current_user: User = Depends(get_current_user)):
+    return avatar_response(_my_employee(current_user).avatar_file)
+
+
+@router.put("/me/avatar", status_code=status.HTTP_204_NO_CONTENT)
+def upload_my_avatar(
+    file: UploadFile = File(...), db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    replace_avatar(db, _my_employee(current_user), file)
+
+
+@router.delete("/me/avatar", status_code=status.HTTP_204_NO_CONTENT)
+def delete_my_avatar(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    replace_avatar(db, _my_employee(current_user), None)

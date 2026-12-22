@@ -4,13 +4,14 @@ from sqlalchemy.orm import Session
 
 from app.common.access import (
     ACCESS_ADMIN_ROLES,
-    ADMIN_DEFAULT_KEYS,
+    SUB_PERMISSION_KEYS,
     MODULE_KEYS,
+    default_positions,
     get_all_module_access,
     get_blocked_modules,
     get_module_access,
     is_module_blocked,
-    user_can_view,
+    module_visible,
 )
 from app.common.deps import get_current_user, require_roles
 from app.db.session import get_db
@@ -44,6 +45,11 @@ def validate_access_rule(db: Session, payload: AccessRule) -> tuple[list[Positio
 @router.get("/options", response_model=AccessOptions, dependencies=admin_only)
 def get_access_options(db: Session = Depends(get_db)):
     """Danh sách chức danh và tài khoản đang hoạt động để chọn trong popup phân quyền."""
+    return build_access_options(db)
+
+
+def build_access_options(db: Session) -> AccessOptions:
+    """Dùng lại ở chỗ khác cho phép người không phải admin phân quyền (vd người upload tài liệu)."""
     positions = db.query(Position).order_by(Position.title).all()
     rows = (
         db.query(User, Employee.full_name, Position.title)
@@ -73,12 +79,12 @@ def list_visible_modules(db: Session = Depends(get_db), current_user: User = Dep
     return [
         VisibleModuleOut(key=key, is_restricted=bool(pos or usr), is_blocked=key in blocked)
         for key, (pos, usr) in access.items()
-        if key in MODULE_KEYS and user_can_view(current_user, pos, usr, key in blocked)
+        if key in MODULE_KEYS and module_visible(current_user, key, pos, usr, key in blocked)
     ]
 
 
 def _check_module_key(module_key: str) -> None:
-    if module_key not in MODULE_KEYS and module_key not in ADMIN_DEFAULT_KEYS:
+    if module_key not in MODULE_KEYS and module_key not in SUB_PERMISSION_KEYS:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy chức năng")
 
 
@@ -89,9 +95,16 @@ def get_module_access_rule(module_key: str, db: Session = Depends(get_db)):
     return AccessRule(position_ids=position_ids, user_ids=user_ids, is_blocked=is_module_blocked(db, module_key))
 
 
+@router.get("/modules/{module_key}/default", response_model=AccessRule, dependencies=admin_only)
+def get_module_access_default(module_key: str, db: Session = Depends(get_db)):
+    """Giá trị nút "Reset về mặc định" lưu vào (vd upload tài liệu: chức danh CEO)."""
+    _check_module_key(module_key)
+    return AccessRule(position_ids=[p.id for p in default_positions(db, module_key)], user_ids=[])
+
+
 @router.put("/modules/{module_key}", response_model=AccessRule, dependencies=admin_only)
 def update_module_access_rule(module_key: str, payload: AccessRule, db: Session = Depends(get_db)):
-    """Ghi đè phân quyền. Gửi 2 danh sách rỗng = reset về mặc định (tất cả được xem)."""
+    """Ghi đè phân quyền. Reset về mặc định = gửi đúng giá trị của GET /modules/{key}/default."""
     _check_module_key(module_key)
     positions, users = validate_access_rule(db, payload)
 

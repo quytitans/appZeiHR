@@ -31,6 +31,15 @@ export async function getMyProfile(): Promise<MyProfile> {
   return data;
 }
 
+/** Tự đổi mật khẩu (cả lần bắt buộc đổi đầu tiên) */
+export async function changePassword(currentPassword: string, newPassword: string, confirmPassword: string): Promise<void> {
+  await apiClient.post("/auth/change-password", {
+    current_password: currentPassword,
+    new_password: newPassword,
+    confirm_password: confirmPassword,
+  });
+}
+
 export async function getMe(): Promise<AuthUser> {
   const { data } = await apiClient.get<AuthUser>("/auth/me");
   return data;

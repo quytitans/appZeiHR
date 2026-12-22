@@ -11,7 +11,11 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { AccountCredentialsCard } from "@/features/personnel/components/AccountCredentialsCard";
-import { EmployeeFormFields } from "@/features/personnel/components/EmployeeFormFields";
+import {
+  EMPTY_EMPLOYEE_FORM,
+  EmployeeFormFields,
+  formToEmployeePayload,
+} from "@/features/personnel/components/EmployeeFormFields";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { getErrorDetail } from "@/lib/errors";
 import type { EmployeeCreateResult, EmployeeFormValues } from "@/types/personnel";
@@ -21,18 +25,7 @@ interface EmployeeFormModalProps {
   onCreated: () => void;
 }
 
-const EMPTY_FORM: EmployeeFormValues = {
-  full_name: "",
-  company_email: "",
-  national_id: "",
-  gender: "",
-  date_of_birth: "",
-  phone: "",
-  department_id: "",
-  position_id: "",
-  start_date: "",
-  role: "employee",
-};
+const EMPTY_FORM = EMPTY_EMPLOYEE_FORM;
 
 export function EmployeeFormModal({ onClose, onCreated }: EmployeeFormModalProps) {
   const queryClient = useQueryClient();
@@ -64,18 +57,7 @@ export function EmployeeFormModal({ onClose, onCreated }: EmployeeFormModalProps
     mutationFn: async () => {
       // Mã trên form chỉ là xem trước - backend chốt mã thật ngay trong POST này nên
       // có thể khác (tăng số đuôi) nếu có người khác vừa tạo nhân viên trùng mã.
-      const employee = await createEmployee({
-        full_name: form.full_name.trim(),
-        company_email: form.company_email.trim() || null,
-        national_id: form.national_id.trim() || null,
-        gender: form.gender || null,
-        date_of_birth: form.date_of_birth || null,
-        phone: form.phone.trim() || null,
-        department_id: form.department_id ? Number(form.department_id) : null,
-        position_id: form.position_id ? Number(form.position_id) : null,
-        start_date: form.start_date || null,
-        role: form.role,
-      });
+      const employee = await createEmployee({ ...formToEmployeePayload(form), role: form.role });
 
       if (contractFile) {
         await uploadEmployeeDocument(employee.id, contractFile, "employment_contract");
@@ -84,6 +66,8 @@ export function EmployeeFormModal({ onClose, onCreated }: EmployeeFormModalProps
     },
     onSuccess: (employee) => {
       queryClient.invalidateQueries({ queryKey: ["employees"] });
+      queryClient.invalidateQueries({ queryKey: ["employee-stats"] });
+      queryClient.invalidateQueries({ queryKey: ["employee-options"] });
       if (employee.temp_password) {
         // Có tài khoản mới tạo - dừng lại hiển thị mật khẩu tạm, HR phải copy trước khi đóng
         setCreated(employee);

@@ -19,8 +19,9 @@ interface FeatureCardProps {
   footerAction?: ReactNode;
   /** Nút phụ ở góc phải trên thẻ (vd Sửa/Xóa) - không dùng cùng `favorite` */
   headerAction?: ReactNode;
-  /** amber: thẻ đặc biệt cần phân biệt với các thẻ thường (vd nhóm Lưu trữ) */
-  tone?: "brand" | "amber";
+  /** amber: thẻ đặc biệt cần phân biệt với các thẻ thường (vd nhóm Lưu trữ);
+   *  solid: nền navy thương hiệu, chữ trắng - thẻ cần nổi bật (vd Gửi yêu cầu phát triển) */
+  tone?: "brand" | "amber" | "solid";
 }
 
 const TONE = {
@@ -33,6 +34,11 @@ const TONE = {
     card: "border-amber-300 bg-amber-50 hover:border-amber-400 focus-visible:ring-amber-500",
     icon: "bg-amber-100 text-amber-700 group-hover:bg-amber-200",
     action: "text-amber-800",
+  },
+  solid: {
+    card: "border-brand-700 bg-gradient-to-br from-brand-700 to-brand-900 hover:border-brand-500 focus-visible:ring-brand-300",
+    icon: "bg-white/15 text-white ring-1 ring-inset ring-white/25 group-hover:bg-white/25",
+    action: "text-white",
   },
 };
 
@@ -58,8 +64,8 @@ export function FeatureCard({
           <Icon name={icon} className="h-6 w-6" />
         </span>
         <div className="space-y-1.5">
-          <h3 className="text-base font-semibold text-slate-900">{title}</h3>
-          <p className="text-sm leading-relaxed text-slate-500">{description}</p>
+          <h3 className={`text-base font-semibold ${tone === "solid" ? "text-white" : "text-slate-900"}`}>{title}</h3>
+          <p className={`text-sm leading-relaxed ${tone === "solid" ? "text-brand-100" : "text-slate-500"}`}>{description}</p>
         </div>
         <span className={`mt-auto inline-flex items-center gap-1.5 text-sm font-medium ${styles.action}`}>
           {actionLabel}
@@ -76,7 +82,13 @@ export function FeatureCard({
             aria-pressed={favorite.active}
             aria-label={favorite.active ? "Bỏ yêu thích" : "Yêu thích"}
             className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
-              favorite.active ? "text-brand-500" : "text-slate-300 hover:text-brand-500"
+              tone === "solid"
+                ? favorite.active
+                  ? "text-white hover:bg-white/10"
+                  : "text-white/50 hover:bg-white/10 hover:text-white"
+                : favorite.active
+                  ? "text-brand-500"
+                  : "text-slate-300 hover:text-brand-500"
             }`}
           >
             <Icon name="star" className={`h-5 w-5 ${favorite.active ? "fill-current" : ""}`} />

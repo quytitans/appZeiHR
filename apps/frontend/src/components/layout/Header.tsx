@@ -36,7 +36,12 @@ export function Header() {
                 }`
               }
             >
-              <EmployeeAvatar fullName={displayName} sizeRem={2.25} />
+              <EmployeeAvatar
+                fullName={displayName}
+                sizeRem={2.25}
+                employeeId={me?.employee ? "me" : undefined}
+                avatarVersion={me?.employee?.avatar_version}
+              />
               <span className="hidden text-left leading-tight sm:block">
                 <span className="block max-w-[12rem] truncate text-sm font-medium text-slate-900 group-hover:text-brand-700">
                   {displayName}

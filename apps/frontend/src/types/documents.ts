@@ -41,6 +41,7 @@ export interface ArchiveItem {
   document_count: number | null;
   /** 2 trường dưới chỉ có với kind="document" */
   file_name: string | null;
+  file_size: number | null;
   origin_group_name: string | null;
   /** Nhóm chứa ban đầu cũng đang nằm trong Lưu trữ */
   origin_group_deleted: boolean;
@@ -60,9 +61,51 @@ export interface IssuedDocument {
   category: DocumentCategory;
   group_id: number | null;
   file_name: string;
+  /** Dung lượng (byte); null với tài liệu cũ chưa cập nhật */
+  file_size: number | null;
   status: DocumentStatus;
   created_at: string;
   updated_at: string;
+  /** Người đang xem đã ghim tài liệu này */
+  is_favorite: boolean;
+  /** Có danh sách người xem riêng (hẹp hơn nhóm) */
+  is_restricted: boolean;
+  /** Khóa tạm thời: hiện tên nhưng không mở được (trừ admin và người upload) */
+  is_locked: boolean;
+  locked_at: string | null;
+  lock_reason: string | null;
+  locked_by_name: string | null;
+  uploaded_by_name: string | null;
+  /** Người đang xem đổi được phân quyền xem / khóa (System Admin hoặc người upload) */
+  can_manage: boolean;
+  /** Người đang xem mở (xem trước / tải / chia sẻ) được */
+  can_open: boolean;
+}
+
+/** 1 tài liệu mở từ link chia sẻ nội bộ */
+export interface IssuedDocumentDetail extends IssuedDocument {
+  group_name: string | null;
+}
+
+/** 1 dòng ở mục Đã ghim / Xem gần đây */
+export interface DocumentShortcut {
+  id: number;
+  title: string;
+  file_name: string;
+  file_size: number | null;
+  group_id: number | null;
+  group_name: string | null;
+  is_favorite: boolean;
+  is_locked: boolean;
+  lock_reason: string | null;
+  can_open: boolean;
+  /** Lúc ghim hoặc lần xem gần nhất */
+  at: string;
+}
+
+export interface DocumentShortcuts {
+  favorites: DocumentShortcut[];
+  recent: DocumentShortcut[];
 }
 
 export interface ArchiveInfo {
@@ -80,6 +123,7 @@ export interface GroupNameConflict {
 
 export type DocumentSortBy = "title" | "description" | "category" | "file_name" | "status" | "updated_at";
 export type SortDir = "asc" | "desc";
+export type DocumentState = "restricted" | "locked";
 
 export interface IssuedDocumentPage {
   items: IssuedDocument[];

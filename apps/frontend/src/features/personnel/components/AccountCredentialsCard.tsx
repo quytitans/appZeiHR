@@ -48,13 +48,13 @@ export function AccountCredentialsCard({ email, tempPassword, onDone }: AccountC
       <div className="flex items-start gap-3 rounded-lg bg-brand-50 px-4 py-3">
         <Icon name="check" className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" />
         <p className="text-sm text-brand-800">
-          Đã tạo tài khoản đăng nhập. Mật khẩu tạm dưới đây chỉ hiển thị <strong>một lần duy nhất</strong> -
-          copy và gửi cho nhân viên ngay (khuyến nghị yêu cầu đổi mật khẩu sau lần đăng nhập đầu).
+          Đã tạo tài khoản đăng nhập với <strong>mật khẩu mặc định</strong> dưới đây. Gửi cho nhân viên -
+          hệ thống <strong>bắt buộc đổi mật khẩu</strong> ở lần đăng nhập đầu tiên.
         </p>
       </div>
 
       <CopyField label="Email đăng nhập" value={email} />
-      <CopyField label="Mật khẩu tạm" value={tempPassword} />
+      <CopyField label="Mật khẩu mặc định" value={tempPassword} />
 
       <div className="flex justify-end border-t border-slate-200 pt-4">
         <Button type="button" onClick={onDone}>

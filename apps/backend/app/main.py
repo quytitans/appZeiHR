@@ -10,6 +10,7 @@ from app.modules.attendance.router import router as attendance_router
 from app.modules.auth.router import router as auth_router
 from app.modules.benefits.router import router as benefits_router
 from app.modules.contracts.router import router as contracts_router
+from app.modules.dev_requests.router import router as dev_requests_router
 from app.modules.documents.router import router as documents_router
 from app.modules.personnel.router import router as personnel_router
 from app.modules.users.router import router as users_router
@@ -22,6 +23,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Cho frontend đọc tên file khi tải (vd file Excel xuất danh sách)
+    expose_headers=["Content-Disposition"],
 )
 
 Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
@@ -36,6 +39,7 @@ app.include_router(benefits_router, prefix=api_router_prefix)
 app.include_router(attendance_router, prefix=api_router_prefix)
 app.include_router(documents_router, prefix=api_router_prefix)
 app.include_router(access_router, prefix=api_router_prefix)
+app.include_router(dev_requests_router, prefix=api_router_prefix)
 
 
 @app.get("/health", tags=["health"])

@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from "reac
 import { ACCESS_ADMIN_ROLES } from "@/api/access";
 import {
   deleteDocument,
+  deleteDocuments,
   getDocumentGroup,
   getUploadConfig,
   listDocuments,
@@ -12,11 +13,21 @@ import {
   updateDocument,
 } from "@/api/documents";
 import { PageShell } from "@/components/layout/PageShell";
+import { BlockingLoader } from "@/components/ui/BlockingLoader";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { HighlightText } from "@/components/ui/HighlightText";
 import { Icon } from "@/components/ui/Icon";
 import { Pagination } from "@/components/ui/Pagination";
+import { checkboxClass, SelectAllCheckbox } from "@/components/ui/SelectAllCheckbox";
 import { CategoryManagerModal } from "@/features/documents/components/CategoryManagerModal";
+import {
+  BulkDocumentAccessModal,
+  DocumentAccessModal,
+  DocumentStateBadges,
+  LockDocumentsDialog,
+  UnlockDocumentsDialog,
+} from "@/features/documents/components/DocumentAccessControls";
 import { DocumentGroupNotFound } from "@/features/documents/components/DocumentGroupNotFound";
 import {
   draftFromDocument,
@@ -26,7 +37,8 @@ import {
   type DocumentDraft,
 } from "@/features/documents/components/DocumentRowEditor";
 import { DocumentsLoginRequired } from "@/features/documents/components/DocumentsLoginRequired";
-import { DownloadLink } from "@/features/documents/components/DownloadLink";
+import { DocumentPreviewModal, type PreviewTarget } from "@/features/documents/components/DocumentPreviewModal";
+import { CopyLinkButton, FavoriteButton, FileCell } from "@/features/documents/components/FileActions";
 import { MoveToArchiveDialog } from "@/features/documents/components/MoveToArchiveDialog";
 import { SortHeader } from "@/features/documents/components/SortHeader";
 import { formatDateTime } from "@/features/documents/format";
@@ -37,6 +49,7 @@ import {
   DOCUMENT_STATUS_LABELS,
   type DocumentCategory,
   type DocumentSortBy,
+  type DocumentState,
   type DocumentStatus,
   type IssuedDocument,
   type SortDir,
@@ -56,6 +69,13 @@ const SORT_LABELS: Record<DocumentSortBy, string> = {
 const STATUS_CLASSES: Record<DocumentStatus, string> = {
   new: "bg-slate-100 text-slate-700",
   approved: "bg-brand-50 text-brand-700",
+};
+
+/** Chọn từ 2 tài liệu trở lên thì hiện nút Xóa nhiều */
+const BULK_DELETE_MIN = 2;
+const STATE_LABELS: Record<DocumentState, string> = {
+  restricted: "Đang giới hạn người xem",
+  locked: "Đang tạm khóa",
 };
 
 const iconButton =
@@ -181,11 +201,21 @@ export function DocumentListPage() {
   const isAdmin = !!user && ACCESS_ADMIN_ROLES.includes(user.role);
   const queryClient = useQueryClient();
   const [deletingDoc, setDeletingDoc] = useState<IssuedDocument | null>(null);
+  // Các dòng đã tick (chỉ trong trang đang xem) + danh sách đang chờ xác nhận xóa nhiều
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState<IssuedDocument[] | null>(null);
+  const [previewing, setPreviewing] = useState<PreviewTarget | null>(null);
   const [showCategories, setShowCategories] = useState(false);
   const [draft, setDraft] = useState<DocumentDraft | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [confirmReplace, setConfirmReplace] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: "brand" | "amber" } | null>(null);
+  // Phân quyền xem / khóa (System Admin + người upload)
+  const [accessDoc, setAccessDoc] = useState<IssuedDocument | null>(null);
+  const [bulkAccessDocs, setBulkAccessDocs] = useState<IssuedDocument[] | null>(null);
+  const [lockDocs, setLockDocs] = useState<IssuedDocument[] | null>(null);
+  const [unlockDocs, setUnlockDocs] = useState<IssuedDocument[] | null>(null);
+  const showNotice = (text: string) => setNotice({ text, tone: "brand" });
   const navigate = useNavigate();
   // Số tài liệu vừa upload, do DocumentUploadPage gửi sang; xóa khỏi lịch sử để tải lại trang không hiện nữa
   const [uploadedCount] = useState<number>(useLocation().state?.uploadedCount ?? 0);
@@ -196,12 +226,16 @@ export function DocumentListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
-  const pageSize = Number(searchParams.get("page_size") ?? "20") || 20;
+  // Chỉ nhận các lựa chọn của Pagination (10/20/50); giá trị lạ trên URL -> 20
+  const pageSizeParam = Number(searchParams.get("page_size"));
+  const pageSize = [10, 20, 50].includes(pageSizeParam) ? pageSizeParam : 20;
   const categoryId = Number(searchParams.get("category_id")) || undefined;
   const searchFromUrl = searchParams.get("search") ?? "";
   const sortByParam = searchParams.get("sort_by") as DocumentSortBy | null;
   const sortBy: DocumentSortBy = sortByParam && SORT_FIELDS.includes(sortByParam) ? sortByParam : "updated_at";
   const sortDir: SortDir = searchParams.get("sort_dir") === "asc" ? "asc" : "desc";
+  const stateParam = searchParams.get("state");
+  const stateFilter = stateParam === "restricted" || stateParam === "locked" ? stateParam : undefined;
 
   const [searchInput, setSearchInput] = useState(searchFromUrl);
   const debouncedSearch = useDebouncedValue(searchInput, 300);
@@ -256,7 +290,7 @@ export function DocumentListPage() {
   });
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["documents", { groupId, search: searchFromUrl, categoryId, page, pageSize, sortBy, sortDir }],
+    queryKey: ["documents", { groupId, search: searchFromUrl, categoryId, page, pageSize, sortBy, sortDir, stateFilter }],
     queryFn: () =>
       listDocuments({
         group_id: groupId,
@@ -266,10 +300,16 @@ export function DocumentListPage() {
         page_size: pageSize,
         sort_by: sortBy,
         sort_dir: sortDir,
+        state: stateFilter,
       }),
     enabled: !!user && groupQuery.isSuccess,
     placeholderData: (previous) => previous,
   });
+
+  // Đổi trang / bộ lọc / sắp xếp -> bỏ chọn, tránh xóa nhầm dòng không còn nhìn thấy
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [groupId, searchFromUrl, categoryId, page, pageSize, sortBy, sortDir, stateFilter]);
 
   // Vừa xóa tài liệu cuối cùng của trang cuối -> lùi về trang trước
   useEffect(() => {
@@ -295,6 +335,8 @@ export function DocumentListPage() {
           : { text: d.newFile ? `Đã lưu "${result.document.title}" và thay file mới.` : `Đã lưu "${result.document.title}".`, tone: "brand" },
       );
       queryClient.invalidateQueries({ queryKey: ["documents"] });
+      // Đã thay file -> bản xem trước đang nhớ là của file cũ
+      if (d.newFile) queryClient.removeQueries({ queryKey: ["document-preview", d.id] });
       queryClient.invalidateQueries({ queryKey: ["document-categories", groupId] });
     },
     onError: (err) => {
@@ -358,12 +400,128 @@ export function DocumentListPage() {
   }
 
   const documents = data?.items ?? [];
-  const hasFilter = !!searchFromUrl || !!categoryId;
+  const hasFilter = !!searchFromUrl || !!categoryId || !!stateFilter;
+  // Cột chọn hiện khi người xem quản lý được ít nhất 1 tài liệu trong trang (admin: tất cả; người upload:
+  // tài liệu của mình). Thao tác hàng loạt chỉ tác động tài liệu họ quản lý được.
+  const manageableDocs = documents.filter((d) => d.can_manage);
+  const canSelect = isAdmin || manageableDocs.length > 0;
   const rowNumber = (index: number) => (page - 1) * pageSize + index + 1;
   const editingDoc = draft ? documents.find((d) => d.id === draft.id) : undefined;
   const groupName = groupQuery.data?.name ?? "";
+  // Chỉ tính các dòng đã tick còn nằm trong trang hiện tại (dòng vừa bị xóa/đổi tự rơi khỏi danh sách)
+  const selectedDocs = documents.filter((d) => selectedIds.has(d.id));
+  const allSelected = manageableDocs.length > 0 && selectedDocs.length === manageableDocs.length;
+  // Đang sửa 1 dòng thì khóa việc chọn để không xóa trúng dòng đang sửa dở
+  const selectionLocked = !!draft;
 
+  function toggleSelected(id: number) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    setSelectedIds(allSelected ? new Set() : new Set(manageableDocs.map((d) => d.id)));
+  }
+
+  function rowCheckbox(doc: IssuedDocument) {
+    return (
+      <input
+        type="checkbox"
+        checked={selectedIds.has(doc.id)}
+        onChange={() => toggleSelected(doc.id)}
+        disabled={selectionLocked || !doc.can_manage}
+        title={doc.can_manage ? undefined : "Chỉ người upload hoặc Quản trị hệ thống thao tác được tài liệu này"}
+        aria-label={`Chọn tài liệu ${doc.title}`}
+        className={checkboxClass}
+      />
+    );
+  }
+
+  function previewDoc(doc: IssuedDocument) {
+    setPreviewing({ id: doc.id, title: doc.title, fileName: doc.file_name, fileSize: doc.file_size, shareable: true });
+  }
+
+  function titleCell(doc: IssuedDocument) {
+    return (
+      <div className="flex items-start gap-1">
+        <FavoriteButton documentId={doc.id} active={doc.is_favorite} />
+        <span className="min-w-0 pt-0.5">
+          <HighlightText text={doc.title} query={searchFromUrl} />
+          {(doc.is_locked || (doc.can_manage && doc.is_restricted)) && (
+            <span className="ml-1.5 inline-flex flex-wrap gap-1 align-middle">
+              <DocumentStateBadges doc={doc} />
+            </span>
+          )}
+          {doc.is_locked && doc.lock_reason && (
+            <span className="mt-0.5 block text-[11px] font-normal text-amber-700">Lý do khóa: {doc.lock_reason}</span>
+          )}
+        </span>
+      </div>
+    );
+  }
+
+  function fileCell(doc: IssuedDocument) {
+    return (
+      <FileCell
+        documentId={doc.id}
+        fileName={doc.file_name}
+        fileSize={doc.file_size}
+        search={searchFromUrl}
+        onPreview={() => previewDoc(doc)}
+        lockedReason={doc.can_open ? undefined : (doc.lock_reason ?? "")}
+      />
+    );
+  }
+
+  /** Sao chép link: ai mở được tài liệu; Phân quyền xem / Khóa: admin + người upload; Sửa / Xóa: chỉ admin */
   function actionsFor(doc: IssuedDocument) {
+    const isEditing = draft?.id === doc.id;
+    return (
+      <div className="flex items-center gap-0.5">
+        {!isEditing && doc.can_open && <CopyLinkButton documentId={doc.id} />}
+        {!isEditing && doc.can_manage && manageActionsFor(doc)}
+        {isAdmin && adminActionsFor(doc)}
+      </div>
+    );
+  }
+
+  function manageActionsFor(doc: IssuedDocument) {
+    const busy = !!draft;
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => setAccessDoc(doc)}
+          disabled={busy}
+          title={doc.is_restricted ? "Phân quyền xem (đang giới hạn)" : "Phân quyền xem (đang theo nhóm)"}
+          aria-label={`Phân quyền xem tài liệu ${doc.title}`}
+          className={`${iconButton} focus-visible:ring-brand-500 ${
+            doc.is_restricted ? "bg-brand-50 text-brand-700 hover:bg-brand-100" : "hover:bg-brand-50 hover:text-brand-700"
+          }`}
+        >
+          <Icon name="shield" className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => (doc.is_locked ? setUnlockDocs([doc]) : setLockDocs([doc]))}
+          disabled={busy}
+          title={doc.is_locked ? "Mở khóa" : "Tạm khóa"}
+          aria-label={`${doc.is_locked ? "Mở khóa" : "Tạm khóa"} tài liệu ${doc.title}`}
+          className={`${iconButton} focus-visible:ring-amber-500 ${
+            doc.is_locked ? "bg-amber-50 text-amber-600 hover:bg-amber-100" : "hover:bg-amber-50 hover:text-amber-600"
+          }`}
+        >
+          <Icon name="lock" className="h-4 w-4" />
+        </button>
+      </>
+    );
+  }
+
+  function adminActionsFor(doc: IssuedDocument) {
     return (
       <RowActions
         doc={doc}
@@ -476,7 +634,65 @@ export function DocumentListPage() {
                 )),
               )}
             </select>
+            {(canSelect || stateFilter) && (
+              <select
+                value={stateFilter ?? ""}
+                onChange={(e) => updateParams({ state: e.target.value || undefined, page: undefined })}
+                aria-label="Lọc theo phân quyền / khóa"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 sm:w-56"
+              >
+                <option value="">Tất cả hiển thị</option>
+                {(Object.keys(STATE_LABELS) as DocumentState[]).map((s) => (
+                  <option key={s} value={s}>
+                    {STATE_LABELS[s]}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
+
+          {selectedDocs.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-brand-50/60 px-3 py-2 text-sm">
+              <span className="mr-1 font-medium text-brand-800">Đã chọn {selectedDocs.length} tài liệu</span>
+              <Button type="button" variant="secondary" className="!py-1" onClick={() => setBulkAccessDocs(selectedDocs)}>
+                <Icon name="shield" className="h-4 w-4" />
+                Phân quyền xem
+              </Button>
+              <Button type="button" variant="secondary" className="!py-1" onClick={() => setLockDocs(selectedDocs)}>
+                <Icon name="lock" className="h-4 w-4" />
+                Tạm khóa
+              </Button>
+              {selectedDocs.some((d) => d.is_locked) && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="!py-1"
+                  onClick={() => setUnlockDocs(selectedDocs.filter((d) => d.is_locked))}
+                >
+                  <Icon name="refresh" className="h-4 w-4" />
+                  Mở khóa
+                </Button>
+              )}
+              {isAdmin && selectedDocs.length >= BULK_DELETE_MIN && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setBulkDeleting(selectedDocs)}
+                  className="!border-red-200 !py-1 !text-red-600 hover:!bg-red-50 focus-visible:!ring-red-500"
+                >
+                  <Icon name="trash" className="h-4 w-4" />
+                  Xóa {selectedDocs.length} tài liệu
+                </Button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSelectedIds(new Set())}
+                className="ml-auto rounded px-2 py-1 text-xs font-medium text-slate-500 hover:bg-white hover:text-slate-700"
+              >
+                Bỏ chọn
+              </button>
+            </div>
+          )}
 
           {isError && (
             <p className="px-4 py-6 text-center text-sm text-red-600">
@@ -493,10 +709,22 @@ export function DocumentListPage() {
           {documents.length > 0 && (
             <>
               {/* Desktop/tablet: bảng */}
-              <div className="hidden overflow-x-auto md:block">
+              {/* Cuộn trong khung để tiêu đề bảng luôn nằm trên cùng khi danh sách dài */}
+              <div className="hidden max-h-[calc(100vh-15rem)] overflow-auto md:block">
                 <table className="w-full text-left text-[13px] leading-snug">
-                  <thead className="bg-brand-50/70 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <thead className="sticky top-0 z-10 bg-brand-50 text-xs font-semibold uppercase tracking-wide text-slate-500 shadow-[inset_0_-1px_0_theme(colors.slate.200)]">
                     <tr>
+                      {canSelect && (
+                        <th className="w-10 py-2 pl-3 pr-0 text-center">
+                          <SelectAllCheckbox
+                            checked={allSelected}
+                            indeterminate={selectedDocs.length > 0 && !allSelected}
+                            disabled={selectionLocked}
+                            onChange={toggleAll}
+                            label="Chọn tất cả tài liệu trong trang"
+                          />
+                        </th>
+                      )}
                       <th className="w-12 px-3 py-2 text-center">STT</th>
                       <th className="px-3 py-2">
                         <SortHeader label="Tên tài liệu" field="title" {...sortProps} />
@@ -507,7 +735,7 @@ export function DocumentListPage() {
                       <th className="w-36 px-3 py-2">
                         <SortHeader label="Danh mục" field="category" {...sortProps} />
                       </th>
-                      <th className="w-52 px-3 py-2">
+                      <th className="w-64 px-3 py-2">
                         <SortHeader label="File" field="file_name" {...sortProps} />
                       </th>
                       <th className="w-28 px-3 py-2">
@@ -516,7 +744,7 @@ export function DocumentListPage() {
                       <th className="w-36 px-3 py-2">
                         <SortHeader label="Sửa đổi lần cuối" field="updated_at" {...sortProps} />
                       </th>
-                      {isAdmin && <th className="w-20 px-3 py-2">Thao tác</th>}
+                      <th className={`${isAdmin ? "w-40" : canSelect ? "w-28" : "w-14"} px-3 py-2`}>Thao tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -525,6 +753,7 @@ export function DocumentListPage() {
                       if (editing) {
                         return (
                           <tr key={doc.id} className="bg-brand-50/40 align-top">
+                            <td className="py-2 pl-3 pr-0 pt-3 text-center">{rowCheckbox(doc)}</td>
                             <td className="px-3 py-2 pt-3 text-center text-slate-500">{rowNumber(index)}</td>
                             <td className="px-3 py-2">
                               <input
@@ -557,7 +786,7 @@ export function DocumentListPage() {
                                 label="Danh mục"
                               />
                             </td>
-                            <td className="max-w-[13rem] px-3 py-2">
+                            <td className="max-w-[16rem] px-3 py-2">
                               <FileEditCell
                                 fileName={doc.file_name}
                                 draft={editing}
@@ -576,21 +805,23 @@ export function DocumentListPage() {
                         );
                       }
                       return (
-                        <tr key={doc.id} className="align-top hover:bg-slate-50/60">
+                        <tr
+                          key={doc.id}
+                          className={`align-top ${selectedIds.has(doc.id) ? "bg-brand-50/60" : "hover:bg-slate-50/60"}`}
+                        >
+                          {canSelect && <td className="py-2 pl-3 pr-0 text-center">{rowCheckbox(doc)}</td>}
                           <td className="px-3 py-2 text-center text-slate-500">{rowNumber(index)}</td>
-                          <td className="px-3 py-2 font-medium text-slate-900">{doc.title}</td>
+                          <td className="px-3 py-2 font-medium text-slate-900">{titleCell(doc)}</td>
                           <td className="px-3 py-2 text-slate-600">{doc.description || "—"}</td>
                           <td className="px-3 py-2 text-slate-600">{doc.category.name}</td>
-                          <td className="max-w-[13rem] px-3 py-2">
-                            <DownloadLink documentId={doc.id} fileName={doc.file_name} textClass="text-[13px]" />
-                          </td>
+                          <td className="max-w-[16rem] px-3 py-2">{fileCell(doc)}</td>
                           <td className="px-3 py-2">
                             <StatusBadge status={doc.status} />
                           </td>
                           <td className="whitespace-nowrap px-3 py-2 text-slate-600">
                             {formatDateTime(doc.updated_at)}
                           </td>
-                          {isAdmin && <td className="px-3 py-1.5">{actionsFor(doc)}</td>}
+                          <td className="px-3 py-1.5">{actionsFor(doc)}</td>
                         </tr>
                       );
                     })}
@@ -662,21 +893,25 @@ export function DocumentListPage() {
                     );
                   }
                   return (
-                    <li key={doc.id} className="space-y-1.5 p-3 text-[13px]">
+                    <li
+                      key={doc.id}
+                      className={`space-y-1.5 p-3 text-[13px] ${selectedIds.has(doc.id) ? "bg-brand-50/60" : ""}`}
+                    >
                       <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
+                        {canSelect && <div className="pt-0.5">{rowCheckbox(doc)}</div>}
+                        <div className="min-w-0 flex-1">
                           <p className="text-xs text-slate-400">
                             #{rowNumber(index)} &middot; {doc.category.name}
                           </p>
-                          <p className="mt-0.5 font-medium text-slate-900">{doc.title}</p>
+                          <div className="mt-0.5 font-medium text-slate-900">{titleCell(doc)}</div>
                         </div>
                         <StatusBadge status={doc.status} />
                       </div>
                       {doc.description && <p className="text-slate-600">{doc.description}</p>}
-                      <DownloadLink documentId={doc.id} fileName={doc.file_name} textClass="text-[13px]" />
+                      {fileCell(doc)}
                       <div className="flex items-center justify-between gap-3">
                         <p className="text-xs text-slate-400">Sửa đổi lần cuối: {formatDateTime(doc.updated_at)}</p>
-                        {isAdmin && actionsFor(doc)}
+                        {actionsFor(doc)}
                       </div>
                     </li>
                   );
@@ -706,11 +941,66 @@ export function DocumentListPage() {
         />
       )}
 
+      {previewing && <DocumentPreviewModal target={previewing} onClose={() => setPreviewing(null)} />}
+
+      {bulkDeleting && (
+        <MoveToArchiveDialog
+          kind={`${bulkDeleting.length} tài liệu`}
+          name={`${bulkDeleting.length} tài liệu đã chọn`}
+          onDelete={async () => {
+            await deleteDocuments(bulkDeleting.map((d) => d.id));
+            setSelectedIds(new Set());
+            setNotice({ text: `Đã chuyển ${bulkDeleting.length} tài liệu vào Lưu trữ.`, tone: "brand" });
+          }}
+          onClose={() => setBulkDeleting(null)}
+        />
+      )}
+
+      {accessDoc && <DocumentAccessModal doc={accessDoc} onClose={() => setAccessDoc(null)} />}
+      {bulkAccessDocs && (
+        <BulkDocumentAccessModal
+          docs={bulkAccessDocs}
+          onDone={(text) => {
+            setSelectedIds(new Set());
+            showNotice(text);
+          }}
+          onClose={() => setBulkAccessDocs(null)}
+        />
+      )}
+      {lockDocs && (
+        <LockDocumentsDialog
+          docs={lockDocs}
+          onDone={(text) => {
+            setSelectedIds(new Set());
+            showNotice(text);
+          }}
+          onClose={() => setLockDocs(null)}
+        />
+      )}
+      {unlockDocs && (
+        <UnlockDocumentsDialog
+          docs={unlockDocs}
+          onDone={(text) => {
+            setSelectedIds(new Set());
+            showNotice(text);
+          }}
+          onClose={() => setUnlockDocs(null)}
+        />
+      )}
+
       {showCategories && (
         <CategoryManagerModal groupId={groupId} groupName={groupName} onClose={() => setShowCategories(false)} />
       )}
 
-      {confirmReplace && draft?.newFile && (
+      {/* Đang gửi file thay thế lên Google Drive: phủ màn hình như lúc upload, không cho rời trang */}
+      {saveMutation.isPending && saveMutation.variables?.newFile && (
+        <BlockingLoader
+          title="Đang tải file mới lên"
+          message="Vui lòng chờ và không thoát trang khi file chưa tải lên xong."
+        />
+      )}
+
+      {confirmReplace && draft?.newFile && !saveMutation.isPending && (
         <ConfirmDialog
           tone="danger"
           title="Thay file và xóa vĩnh viễn file cũ?"

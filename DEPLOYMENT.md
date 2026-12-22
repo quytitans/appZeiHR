@@ -53,7 +53,7 @@ Schema được quản lý bằng Alembic (`apps/backend/alembic/versions/`). Qu
 
 1. Trước khi start server mới, chạy `alembic upgrade head` (một lần, không chạy song song nhiều instance cùng lúc để tránh migration lock conflict).
 2. Nhiều hosting có khái niệm "release command"/"pre-deploy command" riêng biệt với "start command" — đặt `alembic upgrade head` vào đó, `uvicorn app.main:app` vào start command. Không nhét cả hai vào chung 1 lệnh như `docker-compose.yml` local đang làm (cách đó chỉ hợp lý khi chạy 1 instance duy nhất).
-3. `scripts/seed.py` chỉ tạo 1 tài khoản System Admin mặc định (`admin@hrm.local` / `Admin@123`) — **phải sửa `DEFAULT_ADMIN_EMAIL`/`DEFAULT_ADMIN_PASSWORD` trong script trước khi chạy seed trên production**, vì app **chưa có chức năng đổi mật khẩu**. Script in mật khẩu ra log và tạo lại tài khoản mặc định nếu không tìm thấy email đó, nên chỉ chạy seed một lần, không đặt vào start command. Không commit mật khẩu thật.
+3. `scripts/seed.py` chỉ tạo 1 tài khoản System Admin mặc định (`admin@hrm.local` / `Admin@123`) — **phải sửa `DEFAULT_ADMIN_EMAIL`/`DEFAULT_ADMIN_PASSWORD` trong script trước khi chạy seed trên production**, vì tài khoản seed này không bị bắt đổi mật khẩu ở lần đăng nhập đầu (đổi được sau ở Trang cá nhân). Script in mật khẩu ra log và tạo lại tài khoản mặc định nếu không tìm thấy email đó, nên chỉ chạy seed một lần, không đặt vào start command. Không commit mật khẩu thật.
 4. Khi thay đổi model (`apps/backend/app/models/`), luôn sinh migration mới bằng `alembic revision --autogenerate -m "..."` và review file sinh ra trước khi commit — không sửa schema production bằng tay.
 
 ## 5. Checklist trước khi deploy lần đầu
@@ -100,7 +100,7 @@ Cách lấy từng giá trị: README mục "Cấu hình Google Drive". Phần d
 
 - **Database trống thì chưa upload tài liệu được:** upload bắt buộc chọn danh mục (Quy chế, Quyết định...), mà danh mục hiện chỉ được tạo bởi `scripts/seed_documents.py`, script này tạo kèm 30 tài liệu mẫu. Cần tách phần tạo danh mục ra script riêng hoặc thêm màn hình quản lý danh mục trước khi deploy.
 - **`/files/...` không kiểm tra đăng nhập:** ai có link đều tải được hồ sơ/hợp đồng nhân viên. Tài liệu văn bản ban hành mới upload đã nằm trên Drive và có kiểm tra quyền, nhưng file cũ trên đĩa thì chưa.
-- **Chưa có chức năng đổi mật khẩu** cho người dùng.
+- **Ảnh đại diện nhân viên lưu trên đĩa server** (`AVATAR_DIR`, mặc định `apps/backend/avatars/`, vài KB/ảnh, không mở công khai): cần volume bền vững như file upload ở mục 3, không có trong git.
 - **Chưa có nhật ký xóa vĩnh viễn:** xóa xong không tra được ai xóa, lúc nào.
 - **Các trang upload, Lưu trữ và hộp cảnh báo xóa chưa được thử trên màn hình điện thoại.**
 
@@ -110,3 +110,25 @@ Cách lấy từng giá trị: README mục "Cấu hình Google Drive". Phần d
 - Dữ liệu ở máy dev là dữ liệu mẫu. Nếu bắt đầu sạch: chạy `alembic upgrade head`, seed admin, rồi tạo nhóm nghiệp vụ trong app. Nhóm mới có sẵn danh mục "Khác"; admin thêm danh mục khác bằng nút **Danh mục** trong trang của nhóm.
 - **Không chạy `seed_test_data.py` trên production:** script tạo các tài khoản test có mật khẩu chung đã công khai trong README. Nếu chuyển database từ dev lên thì phải xóa hoặc khóa các tài khoản `@zeigroup.test` và đổi mật khẩu `admin@hrm.local`.
 - Migration `bcc0e0297882`, `a64c26265eae` và `e6a6c0bbbb05` (tách danh mục theo từng nhóm: mỗi nhóm được chép đủ danh mục dùng chung cũ + "Khác") chạy tự động cùng `alembic upgrade head`. Backup database trước khi chạy trên database đã có dữ liệu.
+
+## 9. Cấu hình phân quyền mặc định (đã seed sẵn, không phải làm tay)
+
+Các mặc định dưới đây **tự áp dụng khi chạy `alembic upgrade head`** hoặc nằm trong code — production không cần cấu hình tay. Sau khi chạy thật, System Admin đổi được tất cả bằng các nút **Phân quyền** trong app. Đổi mặc định thì sửa đúng chỗ ghi ở cột cuối, và thêm migration mới nếu cần áp cho dữ liệu đã có.
+
+| Đối tượng | Mặc định | Seed / định nghĩa ở đâu |
+|---|---|---|
+| Mọi nhóm nghiệp vụ của Tài liệu văn bản ban hành | Chỉ **System Admin + chức danh CEO** xem được | Nhóm đã có: migration `3bf8d380c260`. Nhóm tạo mới + nút Reset: `DEFAULT_POSITION_TITLES["document-group"]` (`app/common/access.py`) |
+| Upload tài liệu (`documents-upload`) | Chỉ **System Admin + CEO** | Migration `3bf8d380c260`; nút Reset: `DEFAULT_POSITION_TITLES["documents-upload"]` |
+| Chức danh **CEO** | Được tạo nếu DB chưa có (cấp duyệt CEO) | Migration `3bf8d380c260` |
+| Xem Lưu trữ tài liệu (`documents-archive`) | Chỉ System Admin | `ADMIN_DEFAULT_KEYS` (`app/common/access.py`) |
+| Từng tài liệu trong nhóm | Theo nhóm (không giới hạn thêm), không khóa | Mặc định của bảng `issued_document_positions` / `issued_document_users` |
+| Trang Hồ sơ nhân sự (`personnel`) | Chỉ System Admin | `ADMIN_DEFAULT_MODULE_KEYS` (`app/common/access.py`) + `adminOnlyByDefault` (`apps/frontend/src/config/modules.ts`) |
+| Xem chi tiết hồ sơ / file đính kèm / xuất Excel nhân sự | Chỉ System Admin | `ADMIN_DEFAULT_KEYS` (`personnel-detail`, `personnel-files`, `personnel-export`) |
+| Gửi yêu cầu phát triển (`dev-requests`) | Tất cả tài khoản gửi được và chỉ thấy đề xuất của mình; System Admin thấy tất cả và đổi trạng thái | `MODULE_KEYS` (`app/common/access.py`); quy tắc xem/sửa trong `app/modules/dev_requests/router.py` |
+| Các chức năng chính khác ở trang chủ | Tất cả tài khoản | `MODULE_KEYS` (`app/common/access.py`) |
+| Mật khẩu tài khoản mới tạo | `Hkmedi@123`, bắt đổi ở lần đăng nhập đầu | `DEFAULT_ACCOUNT_PASSWORD` (`app/core/security.py`) |
+
+Lưu ý:
+- Migration `3bf8d380c260` **chỉ áp cho nhóm / quyền upload chưa được phân quyền gì**, không đè cấu hình admin đã đặt. Chạy 1 lần duy nhất (Alembic ghi nhớ); downgrade không gỡ dữ liệu.
+- Mặc định gắn theo **chức danh** CEO, không theo tài khoản: nhân sự nào được gán chức danh CEO trong Hồ sơ nhân sự (tài khoản đã liên kết hồ sơ) thì có quyền. Đổi tên chức danh CEO thì quyền vẫn giữ (gắn theo id), nhưng nhóm tạo mới sau đó sẽ không tự gán nữa vì code tìm theo tên.
+- Nút **Reset về mặc định** trong popup Phân quyền đưa về đúng giá trị ở bảng trên (nhóm nghiệp vụ, upload: về CEO; các mục khác: về danh sách trống). Giá trị lấy từ backend: `DEFAULT_POSITION_TITLES` (`app/common/access.py`), qua `GET /access/modules/{key}/default` và `GET /documents/group-access-default`.

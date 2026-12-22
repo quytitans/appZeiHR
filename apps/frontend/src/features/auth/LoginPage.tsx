@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { login } from "@/api/auth";
 import { apiClient } from "@/api/client";
@@ -22,6 +22,9 @@ function describeLoginError(err: unknown): string {
 
 export function LoginPage() {
   const navigate = useNavigate();
+  // Trang gửi người dùng tới đăng nhập (vd link chia sẻ tài liệu); chỉ nhận đường dẫn nội bộ
+  const from: unknown = useLocation().state?.from;
+  const returnTo = typeof from === "string" && from.startsWith("/") && !from.startsWith("//") ? from : "/";
   const queryClient = useQueryClient();
   const setAuth = useAuthStore((state) => state.setAuth);
   const [email, setEmail] = useState("admin@hrm.local");
@@ -37,7 +40,7 @@ export function LoginPage() {
       const { token, user } = await login(email, password);
       queryClient.clear(); // bỏ dữ liệu đã cache của tài khoản trước
       setAuth(token, user);
-      navigate("/");
+      navigate(returnTo, { replace: true });
     } catch (err) {
       setError(describeLoginError(err));
     } finally {

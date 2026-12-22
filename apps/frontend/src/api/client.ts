@@ -29,6 +29,11 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401) {
       useAuthStore.getState().logout();
     }
+    // Tài khoản phải đổi mật khẩu mặc định -> bật cờ để ForcePasswordChangeGate hiện màn đổi mật khẩu
+    if (error.response?.status === 403 && error.response?.data?.detail === "PASSWORD_CHANGE_REQUIRED") {
+      const { token, user, setAuth } = useAuthStore.getState();
+      if (token && user && !user.must_change_password) setAuth(token, { ...user, must_change_password: true });
+    }
     return Promise.reject(error);
   },
 );

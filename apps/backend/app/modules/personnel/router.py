@@ -1,16 +1,33 @@
+from dataclasses import dataclass
+from datetime import date
 from typing import Literal
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi.responses import FileResponse
+from sqlalchemy.orm import Session, selectinload
 
-from app.common.access import ACCESS_ADMIN_ROLES, personnel_router_guard
+from app.common import google_drive, images
+from app.common.access import (
+    ACCESS_ADMIN_ROLES,
+    can_export_personnel,
+    can_view_personnel_detail,
+    can_view_personnel_files,
+    is_access_admin,
+    personnel_router_guard,
+)
 from app.common.deps import get_current_user, require_roles
-from app.common.storage import save_pdf_upload
+from app.core.security import DEFAULT_ACCOUNT_PASSWORD, hash_password, password_policy_errors
 from app.db.session import get_db
-from app.models.user import Role
-from app.modules.personnel import service
+from app.models.personnel import Employee, EmployeeDocument, EmployeeStatus
+from app.models.user import Role, User
+from app.modules.documents import files
+from app.modules.personnel import export, service
 from app.modules.personnel.schemas import (
+    AccountActiveIn,
+    AdminSetPasswordIn,
     CreateAccountPayload,
+    DefaultPasswordOut,
     DepartmentCreate,
     DepartmentOut,
     DepartmentUpdate,
@@ -18,9 +35,12 @@ from app.modules.personnel.schemas import (
     EmployeeCreate,
     EmployeeCreateResult,
     EmployeeDocumentType,
+    EmployeeOptionOut,
     EmployeeOut,
     EmployeePageOut,
+    EmployeeStatsOut,
     EmployeeUpdate,
+    PersonnelPermissionsOut,
     PositionCreate,
     PositionOut,
     PositionUpdate,
@@ -130,17 +150,134 @@ def delete_position(position_id: int, db: Session = Depends(get_db)):
     service.delete_position(db, position)
 
 
+# ---------- Phân quyền trong Hồ sơ nhân sự ----------
+# Ai vào được /employees* đã qua personnel_router_guard (chức năng chính "personnel"). Bên trong còn 3
+# quyền phụ cấu hình bằng nút Phân quyền trên trang: xem chi tiết (+ thông tin nhạy cảm), xem file
+# đính kèm, xuất Excel - xem app/common/access.py. Ai cũng xem được hồ sơ / file của chính mình.
+
+# Trường chỉ hiện với người có quyền xem chi tiết; người khác nhận null (danh sách vẫn đủ cột cơ bản)
+SENSITIVE_FIELDS = (
+    "national_id", "id_issue_date", "id_issue_place", "date_of_birth", "gender", "personal_email",
+    "address", "permanent_address", "emergency_contact_name", "emergency_contact_phone", "tax_code",
+    "social_insurance_number", "bank_account_number", "bank_name", "education_level", "major",
+    "marital_status", "dependents_count", "termination_reason",
+)
+
+
+@dataclass
+class _Perms:
+    detail: bool
+    files: bool
+    export: bool
+    manage: bool
+    admin: bool
+
+
+def _perms(db: Session, user: User) -> _Perms:
+    return _Perms(
+        detail=can_view_personnel_detail(db, user),
+        files=can_view_personnel_files(db, user),
+        export=can_export_personnel(db, user),
+        manage=user.role in MANAGE_ROLES,
+        admin=is_access_admin(user),
+    )
+
+
+def _out(employee: Employee, perms: _Perms, user: User) -> EmployeeOut:
+    result = EmployeeOut.model_validate(employee)
+    own = employee.user_id == user.id
+    update: dict = {}
+    if not (perms.detail or own):
+        update.update({field: None for field in SENSITIVE_FIELDS})
+    if not (perms.files or own):
+        update.update(documents=[], contract_document=None)
+    return result.model_copy(update=update) if update else result
+
+
+def _get_or_404(db: Session, employee_id: int) -> Employee:
+    employee = service.get_employee(db, employee_id)
+    if not employee:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy nhân viên")
+    return employee
+
+
+def _require(allowed: bool, detail: str = "Bạn không được phân quyền thực hiện thao tác này") -> None:
+    if not allowed:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+
+
+@router.get("/permissions", response_model=PersonnelPermissionsOut)
+def my_personnel_permissions(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    p = _perms(db, current_user)
+    return PersonnelPermissionsOut(
+        can_view_detail=p.detail, can_view_files=p.files, can_export=p.export, can_manage=p.manage, is_admin=p.admin
+    )
+
+
+# ---------- Danh sách, thống kê, xuất Excel ----------
+
+SortField = Literal[
+    "full_name", "employee_code", "company_email", "phone", "department", "status", "document_count", "start_date"
+]
+Period = Literal["joined_month", "left_month"]
+
+
 @router.get("/employees", response_model=EmployeePageOut)
 def list_employees(
     search: str | None = Query(None, description="Từ khóa tìm theo mã NV/họ tên/email/CCCD"),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    sort_by: Literal["full_name", "start_date"] = Query("full_name"),
+    sort_by: SortField = Query("full_name"),
     sort_dir: Literal["asc", "desc"] = Query("asc"),
+    department_id: int | None = Query(None, description="Lọc theo phòng ban"),
+    without_department: bool = Query(False, description="Chỉ nhân viên chưa có phòng ban"),
+    status_filter: EmployeeStatus | None = Query(None, alias="status", description="Lọc theo trạng thái"),
+    period: Period | None = Query(None, description="Vào làm / nghỉ việc trong tháng này"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    items, total = service.list_employees(db, search, page, page_size, sort_by, sort_dir)
-    return EmployeePageOut(items=items, total=total, page=page, page_size=page_size)
+    items, total = service.list_employees(
+        db, search, page, page_size, sort_by, sort_dir, department_id, without_department, status_filter, period
+    )
+    perms = _perms(db, current_user)
+    return EmployeePageOut(
+        items=[_out(e, perms, current_user) for e in items], total=total, page=page, page_size=page_size
+    )
+
+
+@router.get("/employees/stats", response_model=EmployeeStatsOut)
+def employee_stats(db: Session = Depends(get_db)):
+    """Số liệu cho các thẻ thống kê nhanh đầu trang Hồ sơ nhân sự."""
+    return EmployeeStatsOut(**service.employee_stats(db))
+
+
+@router.get("/employees/export")
+def export_employees(
+    search: str | None = Query(None),
+    sort_by: SortField = Query("full_name"),
+    sort_dir: Literal["asc", "desc"] = Query("asc"),
+    department_id: int | None = Query(None),
+    without_department: bool = Query(False),
+    status_filter: EmployeeStatus | None = Query(None, alias="status"),
+    period: Period | None = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Xuất Excel đúng bộ lọc + thứ tự đang xem (không phân trang). Cột nhạy cảm chỉ có khi người
+    xuất có quyền xem chi tiết."""
+    perms = _perms(db, current_user)
+    _require(perms.export, "Bạn không được phân quyền xuất Excel danh sách nhân sự")
+    query = service.filter_employees(
+        service.employee_query(db), search, department_id, without_department, status_filter, period
+    )
+    employees = service.sort_employees(query, sort_by, sort_dir).all()
+    content = export.employees_to_xlsx(employees, include_sensitive=perms.detail)
+    file_name = f"nhan-su-{date.today():%Y%m%d}.xlsx"
+    return Response(
+        content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(file_name)}"},
+    )
 
 
 # Phải khai báo TRƯỚC /employees/{employee_id}, nếu không "code-preview" bị parse thành id
@@ -157,12 +294,25 @@ def preview_employee_code(
     return EmployeeCodePreviewOut(employee_code=service.generate_employee_code(db, full_name))
 
 
+@router.get("/employees/options", response_model=list[EmployeeOptionOut])
+def list_employee_options(db: Session = Depends(get_db)):
+    """Danh sách gọn (id, mã, tên) cho ô chọn Quản lý trực tiếp - bỏ người đã nghỉ việc.
+    Đặt trước /employees/{employee_id} để "options" không bị hiểu là id."""
+    return (
+        db.query(Employee)
+        .options(selectinload(Employee.user), selectinload(Employee.position))
+        .filter(Employee.status != EmployeeStatus.TERMINATED)
+        .order_by(Employee.full_name, Employee.id)
+        .all()
+    )
+
+
 @router.get("/employees/{employee_id}", response_model=EmployeeOut)
-def get_employee(employee_id: int, db: Session = Depends(get_db)):
-    employee = service.get_employee(db, employee_id)
-    if not employee:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy nhân viên")
-    return employee
+def get_employee(employee_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    employee = _get_or_404(db, employee_id)
+    perms = _perms(db, current_user)
+    _require(perms.detail or employee.user_id == current_user.id, "Bạn không được phân quyền xem chi tiết hồ sơ")
+    return _out(employee, perms, current_user)
 
 
 def _assert_national_id_not_duplicate(
@@ -172,6 +322,27 @@ def _assert_national_id_not_duplicate(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Số CCCD/CMND đã tồn tại"
         )
+
+
+def _assert_manager_valid(db: Session, manager_id: int | None, employee_id: int | None = None) -> None:
+    """Quản lý trực tiếp phải là nhân sự có thật, không phải chính mình, và không tạo vòng
+    (A quản lý B, B lại quản lý A) - luồng duyệt đơn đi ngược theo chuỗi quản lý này."""
+    if manager_id is None:
+        return
+    if employee_id is not None and manager_id == employee_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Không thể chọn chính nhân viên này làm quản lý trực tiếp")
+    current = db.get(Employee, manager_id)
+    if current is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Quản lý trực tiếp không tồn tại")
+    seen: set[int] = set()
+    while current is not None and current.id not in seen:
+        if employee_id is not None and current.id == employee_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Không thể chọn người này: nhân viên đang là cấp trên (trực tiếp hoặc gián tiếp) của họ",
+            )
+        seen.add(current.id)
+        current = db.get(Employee, current.manager_id) if current.manager_id else None
 
 
 def _assert_company_email_not_duplicate(
@@ -199,6 +370,7 @@ def create_employee(payload: EmployeeCreate, db: Session = Depends(get_db)):
     tự tạo kèm tài khoản đăng nhập - response.temp_password chỉ xuất hiện đúng lần này."""
     _assert_national_id_not_duplicate(db, payload.national_id)
     _assert_company_email_not_duplicate(db, payload.company_email)
+    _assert_manager_valid(db, payload.manager_id)
     employee, temp_password = service.create_employee(db, payload)
     result = EmployeeCreateResult.model_validate(employee)
     result.temp_password = temp_password
@@ -211,13 +383,121 @@ def create_employee(payload: EmployeeCreate, db: Session = Depends(get_db)):
     # Sửa thông tin nhân sự: chỉ admin (HR vẫn thêm nhân viên, quản lý tài liệu, tạo tài khoản)
     dependencies=[Depends(require_roles(*CONFIG_ROLES))],
 )
-def update_employee(employee_id: int, payload: EmployeeUpdate, db: Session = Depends(get_db)):
-    employee = service.get_employee(db, employee_id)
-    if not employee:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy nhân viên")
+def update_employee(
+    employee_id: int,
+    payload: EmployeeUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    employee = _get_or_404(db, employee_id)
     _assert_national_id_not_duplicate(db, payload.national_id, exclude_id=employee_id)
     _assert_company_email_not_duplicate(db, payload.company_email, exclude_id=employee_id)
+    # Email công ty đã là email đăng nhập -> khóa, đổi sẽ lệch với users.email (đăng nhập không được)
+    if (
+        "company_email" in payload.model_fields_set
+        and employee.user is not None
+        and (payload.company_email or None) != employee.company_email
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email công ty đang là email đăng nhập của nhân viên, không thể sửa",
+        )
+    if "manager_id" in payload.model_fields_set:
+        _assert_manager_valid(db, payload.manager_id, employee_id)
+
+    # Nghỉ việc: bắt buộc ngày nghỉ + lý do, tự khóa tài khoản. Quay lại làm việc: xóa 2 trường này
+    # (tài khoản KHÔNG tự mở lại - admin mở bằng nút Mở khóa sau khi xác nhận).
+    fields = payload.model_fields_set
+    new_status = payload.status if "status" in fields and payload.status else employee.status
+    if new_status == EmployeeStatus.TERMINATED:
+        end_date = payload.termination_date if "termination_date" in fields else employee.termination_date
+        reason = payload.termination_reason if "termination_reason" in fields else employee.termination_reason
+        if end_date is None or not (reason or "").strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Nhân viên nghỉ việc cần có ngày nghỉ và lý do nghỉ",
+            )
+        if employee.user is not None and employee.user.id == current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="Không thể chuyển chính mình sang nghỉ việc"
+            )
+        if employee.user is not None:
+            employee.user.is_active = False
+    else:
+        payload = payload.model_copy(update={"termination_date": None, "termination_reason": None})
+        payload.model_fields_set.update({"termination_date", "termination_reason"})
     return service.update_employee(db, employee, payload)
+
+
+# ---------- Tài khoản đăng nhập của nhân viên (chỉ System Admin) ----------
+
+
+def _employee_user(db: Session, employee_id: int) -> tuple[Employee, User]:
+    employee = _get_or_404(db, employee_id)
+    if employee.user is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nhân viên chưa có tài khoản đăng nhập")
+    return employee, employee.user
+
+
+@router.put(
+    "/employees/{employee_id}/password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(*CONFIG_ROLES))],
+)
+def set_employee_password(employee_id: int, payload: AdminSetPasswordIn, db: Session = Depends(get_db)):
+    """System Admin đặt mật khẩu mới cho tài khoản của nhân viên, không cần mật khẩu cũ
+    (quên mật khẩu, bàn giao...). Cùng chính sách mật khẩu với tự đổi ở /auth/change-password."""
+    _, user = _employee_user(db, employee_id)
+    if payload.new_password != payload.confirm_password:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Mật khẩu nhập lại không khớp")
+    errors = password_policy_errors(payload.new_password)
+    if errors:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu mới chưa đạt yêu cầu: " + ", ".join(errors) + ".",
+        )
+    user.hashed_password = hash_password(payload.new_password)
+    user.must_change_password = payload.require_change
+    db.commit()
+
+
+@router.post(
+    "/employees/{employee_id}/password/reset-default",
+    response_model=DefaultPasswordOut,
+    dependencies=[Depends(require_roles(*CONFIG_ROLES))],
+)
+def reset_employee_password(employee_id: int, db: Session = Depends(get_db)):
+    """Đặt về mật khẩu mặc định và bắt đổi ở lần đăng nhập tới."""
+    _, user = _employee_user(db, employee_id)
+    user.hashed_password = hash_password(DEFAULT_ACCOUNT_PASSWORD)
+    user.must_change_password = True
+    db.commit()
+    return DefaultPasswordOut(password=DEFAULT_ACCOUNT_PASSWORD)
+
+
+@router.put(
+    "/employees/{employee_id}/account/active",
+    response_model=EmployeeOut,
+    dependencies=[Depends(require_roles(*CONFIG_ROLES))],
+)
+def set_account_active(
+    employee_id: int,
+    payload: AccountActiveIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Khóa / mở khóa tài khoản đăng nhập. Khóa có hiệu lực ngay: mọi phiên đang đăng nhập bị đăng xuất."""
+    employee, user = _employee_user(db, employee_id)
+    if user.id == current_user.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Không thể khóa tài khoản của chính mình")
+    if payload.is_active and employee.status == EmployeeStatus.TERMINATED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Nhân viên đã nghỉ việc - đổi trạng thái làm việc trước khi mở khóa tài khoản",
+        )
+    user.is_active = payload.is_active
+    db.commit()
+    return _out(_get_or_404(db, employee_id), _perms(db, current_user), current_user)
 
 
 @router.post(
@@ -231,9 +511,7 @@ def create_employee_account(
 ):
     """Tạo tài khoản đăng nhập cho nhân viên đã có sẵn nhưng chưa được gắn account (vd nhân
     viên tạo trước khi tính năng tự-tạo-tài-khoản-lúc-thêm-mới có)."""
-    employee = service.get_employee(db, employee_id)
-    if not employee:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy nhân viên")
+    employee = _get_or_404(db, employee_id)
     if employee.user_id is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Nhân viên đã có tài khoản")
     if not employee.company_email:
@@ -252,6 +530,40 @@ def create_employee_account(
     return result
 
 
+# ---------- File đính kèm (lưu riêng tư trên Google Drive, cùng nơi với Tài liệu văn bản ban hành) ----------
+
+
+def _document_for(db: Session, employee_id: int, document_id: int, current_user: User) -> EmployeeDocument:
+    """File đính kèm mà người dùng được xem: có quyền xem file, hoặc là file của chính mình.
+    Không có quyền -> 404 như không tồn tại."""
+    document = service.get_document(db, employee_id, document_id)
+    if document is None or not (
+        can_view_personnel_files(db, current_user) or document.employee.user_id == current_user.id
+    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài liệu")
+    return document
+
+
+@router.get("/employees/{employee_id}/documents/{document_id}/download")
+def download_employee_document(
+    employee_id: int, document_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    document = _document_for(db, employee_id, document_id, current_user)
+    drive_file_id, file_url, file_name = document.drive_file_id, document.file_url, document.file_name
+    db.commit()  # không giữ kết nối DB trong lúc truyền file
+    return files.download_response(drive_file_id, file_url, file_name)
+
+
+@router.get("/employees/{employee_id}/documents/{document_id}/preview")
+def preview_employee_document(
+    employee_id: int, document_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    """Xem trước giống Tài liệu văn bản ban hành: PDF/ảnh trả file gốc, Word/Excel/PowerPoint trả bản
+    PDF do Drive chuyển đổi (lưu trên Drive, xóa cùng file gốc)."""
+    _document_for(db, employee_id, document_id, current_user)
+    return files.serve_preview(db, EmployeeDocument, document_id)
+
+
 @router.post(
     "/employees/{employee_id}/documents",
     response_model=EmployeeOut,
@@ -263,16 +575,23 @@ def upload_document(
     file: UploadFile = File(...),
     doc_type: EmployeeDocumentType = Query("employment_contract"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    """Tải lên tài liệu PDF (hợp đồng, phụ lục, tài liệu khác) cho nhân viên - SRS
-    3.1.2.A/D. Luôn thêm mới, giữ nguyên các tài liệu đã có."""
-    employee = service.get_employee(db, employee_id)
-    if not employee:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy nhân viên")
-
-    file_name, file_url = save_pdf_upload(file, subdir="employee_documents")
-    service.add_document(db, employee_id, doc_type, file_name, file_url)
-    return service.get_employee(db, employee_id)
+    """Tải lên tài liệu (hợp đồng, phụ lục, tài liệu khác) cho nhân viên - SRS 3.1.2.A/D. Cùng loại file
+    và giới hạn dung lượng với Tài liệu văn bản ban hành. Luôn thêm mới, giữ nguyên các tài liệu đã có."""
+    perms = _perms(db, current_user)
+    _require(perms.files, "Bạn không được phân quyền xem file đính kèm nên không upload được")
+    employee = _get_or_404(db, employee_id)
+    file_name, mime_type = files.validate_upload(file)
+    db.commit()  # không giữ kết nối DB trong lúc upload lên Drive
+    stored = files.upload_to_drive(file, file_name, mime_type)
+    try:
+        service.add_document(db, employee.id, doc_type, file_name, stored.id, file.size)
+    except Exception:
+        db.rollback()
+        files.discard_uploaded(stored.id)
+        raise
+    return _out(_get_or_404(db, employee_id), perms, current_user)
 
 
 @router.delete(
@@ -280,9 +599,76 @@ def upload_document(
     response_model=EmployeeOut,
     dependencies=[Depends(require_roles(*MANAGE_ROLES))],
 )
-def delete_document(employee_id: int, document_id: int, db: Session = Depends(get_db)):
-    document = service.get_document(db, employee_id, document_id)
-    if not document:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài liệu")
-    service.delete_document(db, document)
-    return service.get_employee(db, employee_id)
+def delete_document(
+    employee_id: int, document_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    """Xóa hẳn file đính kèm: file gốc + bản PDF xem trước trên Drive, rồi bản ghi."""
+    perms = _perms(db, current_user)
+    _require(perms.files)
+    document = _document_for(db, employee_id, document_id, current_user)
+    try:
+        service.delete_document(db, document)
+    except google_drive.DriveError as exc:
+        db.rollback()
+        raise files.http_error(exc, "Không xóa được file trên Google Drive. Vui lòng thử lại.") from exc
+    return _out(_get_or_404(db, employee_id), perms, current_user)
+
+
+# ---------- Ảnh đại diện (nén rất nhỏ, lưu trên server - ngoại lệ duy nhất được duyệt) ----------
+
+
+def avatar_response(avatar_file: str | None):
+    """Trả ảnh đại diện; trình duyệt cache 1 ngày (URL có ?v=avatar_version nên đổi ảnh là thấy ngay)."""
+    path = images.avatar_path(avatar_file) if avatar_file else None
+    if path is None or not path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chưa có ảnh đại diện")
+    headers = {"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"}
+    return FileResponse(path, media_type="image/jpeg", headers=headers)
+
+
+def replace_avatar(db: Session, employee: Employee, file: UploadFile | None) -> None:
+    """Đổi (file != None) hoặc xóa ảnh đại diện. Ảnh cũ bị xóa khỏi server sau khi DB đã ghi xong."""
+    new_file = images.save_avatar(employee.id, images.compress_avatar(file)) if file is not None else None
+    old_file = employee.avatar_file
+    employee.avatar_file = new_file
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        if new_file:
+            images.delete_avatar(new_file)
+        raise
+    if old_file:
+        images.delete_avatar(old_file)
+
+
+@router.get("/employees/{employee_id}/avatar")
+def get_employee_avatar(employee_id: int, db: Session = Depends(get_db)):
+    return avatar_response(_get_or_404(db, employee_id).avatar_file)
+
+
+@router.put(
+    "/employees/{employee_id}/avatar",
+    response_model=EmployeeOut,
+    dependencies=[Depends(require_roles(*CONFIG_ROLES))],
+)
+def upload_employee_avatar(
+    employee_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    replace_avatar(db, _get_or_404(db, employee_id), file)
+    return _out(_get_or_404(db, employee_id), _perms(db, current_user), current_user)
+
+
+@router.delete(
+    "/employees/{employee_id}/avatar",
+    response_model=EmployeeOut,
+    dependencies=[Depends(require_roles(*CONFIG_ROLES))],
+)
+def delete_employee_avatar(
+    employee_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    replace_avatar(db, _get_or_404(db, employee_id), None)
+    return _out(_get_or_404(db, employee_id), _perms(db, current_user), current_user)
