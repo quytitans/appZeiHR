@@ -11,7 +11,33 @@ class DocumentCategoryOut(BaseModel):
 
     id: int
     name: str
-    code: str
+    # Danh mục "Khác" của nhóm: không sửa/xóa được, nhận tài liệu của danh mục bị xóa
+    is_default: bool
+
+
+class DocumentCategoryWithCountOut(DocumentCategoryOut):
+    # Số tài liệu đang hiển thị (không tính tài liệu trong Lưu trữ)
+    document_count: int = 0
+
+
+class DocumentCategoryIn(BaseModel):
+    """Dùng cho cả thêm mới và đổi tên danh mục."""
+
+    name: str = Field(max_length=255)
+
+    @field_validator("name")
+    @classmethod
+    def _name_required(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Tên danh mục không được để trống")
+        return value
+
+
+class CategoryDeleteOut(BaseModel):
+    # Số tài liệu (gồm cả tài liệu trong Lưu trữ) đã chuyển sang danh mục mặc định
+    moved_count: int
+    default_category_name: str
 
 
 class DocumentGroupOut(BaseModel):
@@ -60,6 +86,12 @@ class IssuedDocumentOut(BaseModel):
     status: DocumentStatus
     created_at: datetime
     updated_at: datetime
+
+
+class DocumentUpdateOut(BaseModel):
+    document: IssuedDocumentOut
+    # Có khi đã thay file nhưng không xóa được file cũ trên Drive (cần xóa tay)
+    warning: str | None = None
 
 
 class IssuedDocumentPageOut(BaseModel):

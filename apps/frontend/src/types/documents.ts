@@ -5,10 +5,17 @@ export const DOCUMENT_STATUS_LABELS: Record<DocumentStatus, string> = {
   approved: "Đã duyệt",
 };
 
+/** Danh mục riêng của 1 nhóm nghiệp vụ */
 export interface DocumentCategory {
   id: number;
   name: string;
-  code: string;
+  /** Danh mục "Khác": không sửa/xóa được, nhận tài liệu của danh mục bị xóa */
+  is_default: boolean;
+}
+
+export interface DocumentCategoryWithCount extends DocumentCategory {
+  /** Số tài liệu đang hiển thị (không tính tài liệu trong Lưu trữ) */
+  document_count: number;
 }
 
 /** Nhóm nghiệp vụ (Chung, Đào tạo, Kế toán...) - màn đầu tiên khi vào Tài liệu văn bản ban hành */
@@ -71,7 +78,7 @@ export interface GroupNameConflict {
   group_name: string;
 }
 
-export type DocumentSortBy = "title" | "description" | "file_name" | "status" | "updated_at";
+export type DocumentSortBy = "title" | "description" | "category" | "file_name" | "status" | "updated_at";
 export type SortDir = "asc" | "desc";
 
 export interface IssuedDocumentPage {

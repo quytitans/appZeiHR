@@ -4,7 +4,16 @@ import { downloadDocument } from "@/api/documents";
 import { Icon } from "@/components/ui/Icon";
 
 /** Tải file qua API có kiểm tra quyền (không có link công khai tới file). */
-export function DownloadLink({ documentId, fileName }: { documentId: number; fileName: string }) {
+export function DownloadLink({
+  documentId,
+  fileName,
+  textClass = "text-sm",
+}: {
+  documentId: number;
+  fileName: string;
+  /** Cỡ chữ - bảng tài liệu dùng cỡ nhỏ hơn để hiển thị được nhiều dòng */
+  textClass?: string;
+}) {
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
 
   async function handleClick() {
@@ -24,7 +33,7 @@ export function DownloadLink({ documentId, fileName }: { documentId: number; fil
         onClick={handleClick}
         disabled={state === "loading"}
         title={fileName}
-        className="inline-flex max-w-full items-center gap-1.5 rounded text-sm font-medium text-brand-700 hover:text-brand-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-60"
+        className={`inline-flex max-w-full items-center gap-1.5 rounded ${textClass} font-medium text-brand-700 hover:text-brand-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-60`}
       >
         <Icon
           name={state === "loading" ? "spinner" : "download"}

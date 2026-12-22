@@ -71,6 +71,9 @@ class DocumentGroup(ArchivableMixin, TimestampMixin, Base):
     purged_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     documents: Mapped[list["IssuedDocument"]] = relationship("IssuedDocument", back_populates="group")
+    categories: Mapped[list["DocumentCategory"]] = relationship(
+        "DocumentCategory", back_populates="group", cascade="all, delete-orphan", passive_deletes=True
+    )
     allowed_positions: Mapped[list["Position"]] = relationship(  # noqa: F821
         "Position", secondary=document_group_positions, lazy="selectin"
     )
@@ -83,13 +86,27 @@ class DocumentGroup(ArchivableMixin, TimestampMixin, Base):
         return bool(self.allowed_positions or self.allowed_users)
 
 
+DEFAULT_CATEGORY_NAME = "Khác"
+
+
 class DocumentCategory(TimestampMixin, Base):
+    """Danh mục (Quy chế, Quyết định...) - riêng cho từng nhóm nghiệp vụ, admin tự thêm/sửa/xóa.
+
+    Mỗi nhóm luôn có đúng 1 danh mục mặc định "Khác" (is_default): không sửa/xóa được, là nơi nhận
+    tài liệu của danh mục bị xóa. Tài liệu luôn thuộc 1 danh mục của chính nhóm chứa nó.
+    """
+
     __tablename__ = "document_categories"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # nullable ở DB chỉ để migration giữ được danh mục cũ của tài liệu chưa gán nhóm (nếu có)
+    group_id: Mapped[int | None] = mapped_column(
+        ForeignKey("document_groups.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
 
+    group: Mapped["DocumentGroup | None"] = relationship("DocumentGroup", back_populates="categories")
     documents: Mapped[list["IssuedDocument"]] = relationship("IssuedDocument", back_populates="category")
 
 

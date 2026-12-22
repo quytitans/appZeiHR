@@ -1,3 +1,4 @@
+import unicodedata
 import uuid
 from typing import Literal
 
@@ -22,7 +23,7 @@ from app.common.access import (
 from app.common.deps import get_current_user, require_roles
 from app.core.config import settings
 from app.db.session import get_db
-from app.models.document import DocumentCategory, DocumentGroup, IssuedDocument
+from app.models.document import DEFAULT_CATEGORY_NAME, DocumentCategory, DocumentGroup, IssuedDocument
 from app.models.user import User
 from app.modules.access.router import validate_access_rule
 from app.modules.access.schemas import AccessRule
@@ -30,9 +31,13 @@ from app.modules.documents import files
 from app.modules.documents.schemas import (
     ArchiveInfoOut,
     ArchiveItemOut,
+    CategoryDeleteOut,
+    DocumentCategoryIn,
     DocumentCategoryOut,
+    DocumentCategoryWithCountOut,
     DocumentGroupIn,
     DocumentGroupOut,
+    DocumentUpdateOut,
     IssuedDocumentOut,
     IssuedDocumentPageOut,
     RestoreIn,
@@ -54,6 +59,8 @@ SORTABLE_FIELDS = {
     # Cột ENUM của MySQL sắp theo thứ tự khai báo: NEW trước APPROVED
     "status": IssuedDocument.status,
     "updated_at": IssuedDocument.updated_at,
+    # Cần join bảng danh mục - xem list_documents
+    "category": DocumentCategory.name,
 }
 
 
@@ -135,12 +142,168 @@ def _group_out(group: DocumentGroup, count: int) -> DocumentGroupOut:
     return out
 
 
-# ---------- Danh mục / nhóm nghiệp vụ ----------
+# ---------- Danh mục của nhóm ----------
 
 
-@router.get("/categories", response_model=list[DocumentCategoryOut])
-def list_categories(db: Session = Depends(get_db)):
-    return db.query(DocumentCategory).order_by(DocumentCategory.name).all()
+def _name_key(name: str) -> str:
+    """Khóa so sánh/sắp xếp tên không phân biệt hoa thường và dấu tiếng Việt."""
+    plain = unicodedata.normalize("NFD", name.replace("đ", "d").replace("Đ", "D"))
+    return "".join(c for c in plain if unicodedata.category(c) != "Mn").casefold()
+
+
+def _default_category(db: Session, group: DocumentGroup) -> DocumentCategory:
+    """Danh mục "Khác" của nhóm; nhóm tạo trước khi có cơ chế này (vd từ script seed) thì tạo bù."""
+    for category in group.categories:
+        if category.is_default:
+            return category
+    category = DocumentCategory(name=DEFAULT_CATEGORY_NAME, is_default=True)
+    group.categories.append(category)
+    return category
+
+
+def _category_in_group(db: Session, category: DocumentCategory, group: DocumentGroup) -> DocumentCategory:
+    """Danh mục tương ứng ở nhóm đích khi tài liệu chuyển sang nhóm khác (khôi phục/gộp nhóm):
+    danh mục cùng tên, chưa có thì tạo để tài liệu giữ nguyên phân loại.
+
+    Không flush (danh mục mới chưa có id): flush giữa chừng sẽ ghi tài liệu đang sửa xuống DB và làm
+    cột updated_at (onupdate) bị đổi. Ai cần id thì tự flush."""
+    if category.group_id is not None and category.group_id == group.id:
+        return category
+    if category.is_default:
+        return _default_category(db, group)
+    key = _name_key(category.name)
+    for existing in group.categories:
+        if _name_key(existing.name) == key:
+            return existing
+    copy = DocumentCategory(name=category.name)
+    group.categories.append(copy)
+    return copy
+
+
+def _ensure_unique_category_name(group: DocumentGroup, name: str, exclude_id: int | None = None) -> None:
+    key = _name_key(name)
+    for category in group.categories:
+        if category.id != exclude_id and _name_key(category.name) == key:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Tên danh mục đã có trong nhóm này")
+
+
+def _get_group_category(group: DocumentGroup, category_id: int) -> DocumentCategory:
+    for category in group.categories:
+        if category.id == category_id:
+            return category
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy danh mục")
+
+
+def _move_documents_to_group(db: Session, source: DocumentGroup, target: DocumentGroup) -> None:
+    """Chuyển mọi tài liệu của nhóm nguồn (gồm cả tài liệu đã xóa riêng lẻ) sang nhóm đích, đổi danh
+    mục sang danh mục tương ứng của nhóm đích. Giữ nguyên ngày sửa đổi (cột có onupdate)."""
+    for category in list(source.categories):
+        mapped = _category_in_group(db, category, target)
+        if mapped.id is None:
+            db.flush()
+        db.query(IssuedDocument).filter(
+            IssuedDocument.group_id == source.id, IssuedDocument.category_id == category.id
+        ).update(
+            {
+                IssuedDocument.group_id: target.id,
+                IssuedDocument.category_id: mapped.id,
+                IssuedDocument.updated_at: IssuedDocument.updated_at,
+            },
+            synchronize_session=False,
+        )
+    # Tài liệu cũ có danh mục không thuộc nhóm (dữ liệu trước khi tách danh mục theo nhóm)
+    db.query(IssuedDocument).filter(IssuedDocument.group_id == source.id).update(
+        {IssuedDocument.group_id: target.id, IssuedDocument.updated_at: IssuedDocument.updated_at},
+        synchronize_session=False,
+    )
+
+
+@router.get("/groups/{group_id}/categories", response_model=list[DocumentCategoryWithCountOut])
+def list_group_categories(
+    group_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    """Danh mục của nhóm kèm số tài liệu, "Khác" luôn đứng cuối."""
+    group = _get_visible_group(db, group_id, current_user)
+    if not any(c.is_default for c in group.categories):
+        _default_category(db, group)
+        db.commit()
+    counts = dict(
+        db.query(IssuedDocument.category_id, func.count(IssuedDocument.id))
+        .filter(IssuedDocument.group_id == group_id, IssuedDocument.deleted_at.is_(None))
+        .group_by(IssuedDocument.category_id)
+        .all()
+    )
+    categories = sorted(group.categories, key=lambda c: (c.is_default, _name_key(c.name)))
+    return [
+        DocumentCategoryWithCountOut(
+            id=c.id, name=c.name, is_default=c.is_default, document_count=counts.get(c.id, 0)
+        )
+        for c in categories
+    ]
+
+
+@router.post(
+    "/groups/{group_id}/categories",
+    response_model=DocumentCategoryOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
+)
+def create_category(group_id: int, payload: DocumentCategoryIn, db: Session = Depends(get_db)):
+    group = _get_editable_group(db, group_id)
+    _default_category(db, group)  # để tên "Khác" luôn bị coi là trùng
+    _ensure_unique_category_name(group, payload.name)
+    category = DocumentCategory(name=payload.name)
+    group.categories.append(category)
+    db.commit()
+    return category
+
+
+@router.put(
+    "/groups/{group_id}/categories/{category_id}",
+    response_model=DocumentCategoryOut,
+    dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
+)
+def rename_category(group_id: int, category_id: int, payload: DocumentCategoryIn, db: Session = Depends(get_db)):
+    group = _get_editable_group(db, group_id)
+    category = _get_group_category(group, category_id)
+    if category.is_default:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Không thể đổi tên danh mục mặc định")
+    _default_category(db, group)
+    _ensure_unique_category_name(group, payload.name, exclude_id=category_id)
+    category.name = payload.name
+    db.commit()
+    return category
+
+
+@router.delete(
+    "/groups/{group_id}/categories/{category_id}",
+    response_model=CategoryDeleteOut,
+    dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
+)
+def delete_category(group_id: int, category_id: int, db: Session = Depends(get_db)):
+    """Xóa danh mục; tài liệu bên trong (gồm cả tài liệu đang trong Lưu trữ) chuyển sang "Khác"."""
+    group = _get_editable_group(db, group_id)
+    category = _get_group_category(group, category_id)
+    if category.is_default:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Không thể xóa danh mục mặc định")
+    default = _default_category(db, group)
+    if default.id is None:
+        db.flush()
+    moved = (
+        db.query(IssuedDocument)
+        .filter(IssuedDocument.category_id == category.id)
+        .update(
+            # Đổi danh mục không tính là sửa nội dung tài liệu: giữ nguyên ngày sửa đổi
+            {IssuedDocument.category_id: default.id, IssuedDocument.updated_at: IssuedDocument.updated_at},
+            synchronize_session=False,
+        )
+    )
+    group.categories.remove(category)  # delete-orphan -> xóa dòng danh mục
+    db.commit()
+    return CategoryDeleteOut(moved_count=moved, default_category_name=default.name)
+
+
+# ---------- Nhóm nghiệp vụ ----------
 
 
 @router.get("/groups", response_model=list[DocumentGroupOut])
@@ -175,6 +338,7 @@ def create_group(payload: DocumentGroupIn, db: Session = Depends(get_db)):
         description=payload.description,
         code=_new_group_code(),
         sort_order=last_order + 1,
+        categories=[DocumentCategory(name=DEFAULT_CATEGORY_NAME, is_default=True)],
     )
     db.add(group)
     db.commit()
@@ -251,7 +415,7 @@ def list_documents(
     category_id: int | None = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    sort_by: Literal["title", "description", "file_name", "status", "updated_at"] = Query("updated_at"),
+    sort_by: Literal["title", "description", "file_name", "status", "updated_at", "category"] = Query("updated_at"),
     sort_dir: Literal["asc", "desc"] = Query("desc"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -292,6 +456,8 @@ def list_documents(
 
     total = query.order_by(None).with_entities(func.count(IssuedDocument.id)).scalar() or 0
     column = SORTABLE_FIELDS[sort_by]
+    if sort_by == "category":
+        query = query.join(DocumentCategory, IssuedDocument.category_id == DocumentCategory.id)
     # id làm tiêu chí phụ để thứ tự ổn định khi phân trang (nhiều dòng trùng giá trị sắp xếp)
     order = (column.desc(), IssuedDocument.id.desc()) if sort_dir == "desc" else (column.asc(), IssuedDocument.id.asc())
     items = (
@@ -351,8 +517,11 @@ def upload_document(
     if document := existing():
         return document
     _get_visible_group(db, group_id, current_user)
-    if db.get(DocumentCategory, category_id) is None:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Danh mục không tồn tại")
+    category = db.get(DocumentCategory, category_id)
+    if category is None or category.group_id != group_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Danh mục không tồn tại hoặc vừa bị xóa, hãy chọn lại"
+        )
     # Trả kết nối DB về pool: upload có thể lâu, giữ kết nối sẽ làm nghẽn các API khác
     db.rollback()
 
@@ -382,6 +551,79 @@ def upload_document(
     return document
 
 
+def _get_active_document(db: Session, document_id: int) -> IssuedDocument:
+    """Tài liệu đang hiển thị (không nằm trong Lưu trữ, kể cả theo nhóm)."""
+    document = db.get(IssuedDocument, document_id)
+    if (
+        document is None
+        or document.deleted_at is not None
+        or (document.group is not None and document.group.deleted_at is not None)
+    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài liệu")
+    return document
+
+
+@router.put(
+    "/{document_id}",
+    response_model=DocumentUpdateOut,
+    dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
+)
+def update_document(
+    document_id: int,
+    title: str = Form(..., max_length=255),
+    description: str = Form(..., max_length=5000),
+    category_id: int = Form(...),
+    file: UploadFile | None = File(None),
+    db: Session = Depends(get_db),
+):
+    """Sửa tài liệu ngay trên dòng. Có gửi file = thay file: file mới lên Drive trước, lưu DB xong mới
+    xóa VĨNH VIỄN file cũ (không qua Lưu trữ / thùng rác Drive)."""
+    title, description = title.strip(), description.strip()
+    if not title or not description:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Cần nhập tên tài liệu và mô tả")
+    document = _get_active_document(db, document_id)
+    category = db.get(DocumentCategory, category_id)
+    if category is None or category.group_id != document.group_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Danh mục không tồn tại hoặc vừa bị xóa, hãy chọn lại"
+        )
+
+    if file is None or not file.filename:
+        document.title, document.description, document.category_id = title, description, category_id
+        db.commit()
+        return DocumentUpdateOut(document=IssuedDocumentOut.model_validate(document))
+
+    file_name, mime_type = files.validate_upload(file)
+    # Trả kết nối DB về pool trong lúc đẩy file lên Drive (có thể lâu)
+    db.rollback()
+    stored = files.upload_to_drive(file, file_name, mime_type)
+    try:
+        # Tài liệu / danh mục có thể vừa bị xóa trong lúc file đang tải lên
+        document = _get_active_document(db, document_id)
+        category = db.get(DocumentCategory, category_id)
+        if category is None or category.group_id != document.group_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="Danh mục không tồn tại hoặc vừa bị xóa, hãy chọn lại"
+            )
+        old_drive_id, old_url, old_name = document.drive_file_id, document.file_url, document.file_name
+        document.title, document.description, document.category_id = title, description, category_id
+        document.file_name, document.file_url, document.drive_file_id = file_name, stored.link, stored.id
+        db.commit()
+    except Exception:
+        db.rollback()
+        # Không lưu được -> gỡ file vừa lên, tài liệu giữ nguyên file cũ
+        files.discard_uploaded(stored.id)
+        raise
+
+    warning = None
+    try:
+        files.delete_stored(old_drive_id, old_url)
+    except google_drive.DriveError:
+        files.logger.exception("Không xóa được file cũ sau khi thay file: %s (%s)", old_drive_id, old_url)
+        warning = f'Đã thay file, nhưng chưa xóa được file cũ "{old_name}" trên Google Drive. Cần xóa tay.'
+    return DocumentUpdateOut(document=IssuedDocumentOut.model_validate(document), warning=warning)
+
+
 @router.get("/{document_id}/download")
 def download_document(
     document_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
@@ -404,13 +646,7 @@ def delete_document(
     document_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
     """Chuyển 1 tài liệu vào Lưu trữ."""
-    document = db.get(IssuedDocument, document_id)
-    if (
-        document is None
-        or document.deleted_at is not None
-        or (document.group is not None and document.group.deleted_at is not None)
-    ):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài liệu")
+    document = _get_active_document(db, document_id)
     document.deleted_at = func.now()
     document.deleted_by_id = current_user.id
     # Giữ nguyên ngày sửa đổi (cột có onupdate): xóa không phải là sửa nội dung tài liệu
@@ -566,10 +802,7 @@ def restore_group(
     if payload.merge_into_group_id is not None:
         target = _get_editable_group(db, payload.merge_into_group_id)
         # Gồm cả tài liệu đã bị xóa riêng lẻ: chúng vẫn ở Lưu trữ, nhưng vị trí gốc giờ là nhóm đích
-        db.query(IssuedDocument).filter(IssuedDocument.group_id == group_id).update(
-            {IssuedDocument.group_id: target.id, IssuedDocument.updated_at: IssuedDocument.updated_at},
-            synchronize_session=False,
-        )
+        _move_documents_to_group(db, group, target)
         db.delete(group)
     else:
         target = group
@@ -595,7 +828,8 @@ def restore_document(document_id: int, payload: RestoreIn, db: Session = Depends
         if payload.merge_into_group_id is not None:
             document.group = _get_editable_group(db, payload.merge_into_group_id)
         else:
-            document.group = DocumentGroup(
+            # Gán nhóm mới vào tài liệu sau khi tạo xong (bước kiểm tra tên có truy vấn DB)
+            new_group = DocumentGroup(
                 name=_name_for_restore(db, old_group.name, payload.new_group_name),
                 description=old_group.description,
                 code=_new_group_code(),
@@ -604,7 +838,12 @@ def restore_document(document_id: int, payload: RestoreIn, db: Session = Depends
                 is_blocked=old_group.is_blocked,
                 allowed_positions=list(old_group.allowed_positions),
                 allowed_users=list(old_group.allowed_users),
+                categories=[DocumentCategory(name=DEFAULT_CATEGORY_NAME, is_default=True)],
             )
+            document.group = new_group
+        # Không autoflush khi nạp danh mục của nhóm đích, để updated_at của tài liệu không bị đổi
+        with db.no_autoflush:
+            document.category = _category_in_group(db, document.category, document.group)
     document.deleted_at = None
     document.deleted_by_id = None
     # Giữ nguyên ngày sửa đổi (cột có onupdate)

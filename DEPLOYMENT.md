@@ -66,7 +66,7 @@ Schema được quản lý bằng Alembic (`apps/backend/alembic/versions/`). Qu
 - [ ] Chạy `alembic upgrade head` trước khi start server mới.
 - [ ] Đặt email/mật khẩu admin riêng trong `scripts/seed.py` trước khi seed (không dùng `Admin@123`, không commit), chỉ seed một lần.
 - [ ] Google Drive: làm hết mục 6, `scripts/google_drive.py check` báo OK cả 3 dòng trên server production.
-- [ ] Đã có danh mục tài liệu, không có tài khoản test `@zeigroup.test` (mục 7, 8).
+- [ ] Không có tài khoản test `@zeigroup.test` (mục 8).
 - [ ] Frontend chạy bằng bản build (`apps/frontend/Dockerfile`), không chạy `npm run dev`: bản dev có nút "đổi tài khoản" đăng nhập nhanh không cần mật khẩu.
 - [ ] Không mở Adminer (8080) và MySQL (3306) ra internet; không dùng `docker-compose.yml` của dev để chạy production (đang bật `--reload` và mount code).
 - [ ] Chặn truy cập công khai vào `/files/...` hoặc chuyển sang endpoint có kiểm tra quyền trước khi có hợp đồng thật (xem mục 7).
@@ -107,6 +107,6 @@ Cách lấy từng giá trị: README mục "Cấu hình Google Drive". Phần d
 ## 8. Nếu mang dữ liệu từ máy dev lên
 
 - File cũ còn nằm trong `apps/backend/uploads/`, thư mục này **không có trong git** và không được đóng vào image. Chuyển database thì phải chép cả thư mục này vào `UPLOAD_DIR` trên server, nếu không các tài liệu đó sẽ không tải được.
-- Dữ liệu ở máy dev là dữ liệu mẫu. Nếu bắt đầu sạch: chạy `alembic upgrade head`, seed admin, thêm danh mục tài liệu (mục 7), rồi tạo nhóm nghiệp vụ trong app.
+- Dữ liệu ở máy dev là dữ liệu mẫu. Nếu bắt đầu sạch: chạy `alembic upgrade head`, seed admin, rồi tạo nhóm nghiệp vụ trong app. Nhóm mới có sẵn danh mục "Khác"; admin thêm danh mục khác bằng nút **Danh mục** trong trang của nhóm.
 - **Không chạy `seed_test_data.py` trên production:** script tạo các tài khoản test có mật khẩu chung đã công khai trong README. Nếu chuyển database từ dev lên thì phải xóa hoặc khóa các tài khoản `@zeigroup.test` và đổi mật khẩu `admin@hrm.local`.
-- Migration `bcc0e0297882` và `a64c26265eae` chạy tự động cùng `alembic upgrade head`. Backup database trước khi chạy trên database đã có dữ liệu.
+- Migration `bcc0e0297882`, `a64c26265eae` và `e6a6c0bbbb05` (tách danh mục theo từng nhóm: mỗi nhóm được chép đủ danh mục dùng chung cũ + "Khác") chạy tự động cùng `alembic upgrade head`. Backup database trước khi chạy trên database đã có dữ liệu.

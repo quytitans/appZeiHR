@@ -23,7 +23,7 @@ from app.common.storage import delete_stored_file
 from app.core.config import settings
 from app.db.base import Base  # noqa: F401 - nạp toàn bộ model registry trước khi query
 from app.db.session import SessionLocal
-from app.models.document import DocumentCategory, DocumentGroup, DocumentStatus, IssuedDocument
+from app.models.document import DEFAULT_CATEGORY_NAME, DocumentCategory, DocumentGroup, DocumentStatus, IssuedDocument
 
 MARKER_GROUP_CODE = "CHUNG"
 UPLOAD_SUBDIR = "documents"
@@ -41,6 +41,7 @@ GROUPS = [
     ("MARKETING", "Marketing", "Nhận diện thương hiệu, truyền thông và quy trình marketing."),
 ]
 
+# Danh mục riêng của từng nhóm: mỗi nhóm nhận đủ danh sách này + danh mục mặc định "Khác"
 CATEGORIES = [
     ("QC", "Quy chế"),
     ("QD", "Quy định"),
@@ -168,8 +169,13 @@ def main() -> None:
             code: DocumentGroup(code=code, name=name, description=desc, sort_order=i)
             for i, (code, name, desc) in enumerate(GROUPS, start=1)
         }
-        categories = {code: DocumentCategory(code=code, name=name) for code, name in CATEGORIES}
-        db.add_all([*groups.values(), *categories.values()])
+        categories = {}
+        for group_code, group in groups.items():
+            group.categories = [DocumentCategory(name=DEFAULT_CATEGORY_NAME, is_default=True)]
+            for cat_code, name in CATEGORIES:
+                categories[group_code, cat_code] = DocumentCategory(name=name)
+                group.categories.append(categories[group_code, cat_code])
+        db.add_all(groups.values())
 
         upload_dir = Path(settings.UPLOAD_DIR) / UPLOAD_SUBDIR
         upload_dir.mkdir(parents=True, exist_ok=True)
@@ -180,7 +186,7 @@ def main() -> None:
             pdf = build_pdf(
                 [
                     title,
-                    f"Nhom nghiep vu: {groups[group_code].name} - Danh muc: {categories[cat_code].name}",
+                    f"Nhom nghiep vu: {groups[group_code].name} - Danh muc: {categories[group_code, cat_code].name}",
                     description,
                     "Zei Group - tai lieu mau phuc vu moi truong dev (du lieu gia).",
                 ]
@@ -193,7 +199,7 @@ def main() -> None:
                     title=title,
                     description=description,
                     group=groups[group_code],
-                    category=categories[cat_code],
+                    category=categories[group_code, cat_code],
                     file_name=file_name,
                     file_url=f"/files/{UPLOAD_SUBDIR}/{stored_name}",
                     status=doc_status,
@@ -204,7 +210,7 @@ def main() -> None:
 
         db.commit()
         print(
-            f"Đã seed {len(GROUPS)} nhóm nghiệp vụ, {len(CATEGORIES)} danh mục, "
+            f"Đã seed {len(GROUPS)} nhóm nghiệp vụ, {len(CATEGORIES) + 1} danh mục mỗi nhóm, "
             f"{len(DOCUMENTS)} tài liệu (file PDF trong {upload_dir})."
         )
     finally:

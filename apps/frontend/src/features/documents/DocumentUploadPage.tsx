@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 
-import { getDocumentGroup, getUploadConfig, listDocumentCategories } from "@/api/documents";
+import { getDocumentGroup, getUploadConfig, listGroupCategories } from "@/api/documents";
 import { PageShell } from "@/components/layout/PageShell";
 import { BlockingLoader } from "@/components/ui/BlockingLoader";
 import { Button } from "@/components/ui/Button";
@@ -188,9 +188,9 @@ export function DocumentUploadPage() {
   });
 
   const { data: categories = [] } = useQuery({
-    queryKey: ["document-categories"],
-    queryFn: listDocumentCategories,
-    enabled: !!user,
+    queryKey: ["document-categories", groupId],
+    queryFn: () => listGroupCategories(groupId),
+    enabled: !!user && Number.isFinite(groupId),
   });
 
   const configQuery = useQuery({

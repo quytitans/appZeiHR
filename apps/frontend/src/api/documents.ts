@@ -6,6 +6,7 @@ import type {
   ArchiveInfo,
   ArchiveItem,
   DocumentCategory,
+  DocumentCategoryWithCount,
   DocumentGroup,
   DocumentGroupInput,
   DocumentSortBy,
@@ -30,8 +31,50 @@ export async function listDocuments(params: ListDocumentsParams): Promise<Issued
   return data;
 }
 
-export async function listDocumentCategories(): Promise<DocumentCategory[]> {
-  const { data } = await apiClient.get<DocumentCategory[]>("/documents/categories");
+/** Danh mục của 1 nhóm, "Khác" luôn đứng cuối */
+export async function listGroupCategories(groupId: number): Promise<DocumentCategoryWithCount[]> {
+  const { data } = await apiClient.get<DocumentCategoryWithCount[]>(`/documents/groups/${groupId}/categories`);
+  return data;
+}
+
+export async function createGroupCategory(groupId: number, name: string): Promise<DocumentCategory> {
+  const { data } = await apiClient.post<DocumentCategory>(`/documents/groups/${groupId}/categories`, { name });
+  return data;
+}
+
+export async function renameGroupCategory(groupId: number, categoryId: number, name: string): Promise<DocumentCategory> {
+  const { data } = await apiClient.put<DocumentCategory>(`/documents/groups/${groupId}/categories/${categoryId}`, {
+    name,
+  });
+  return data;
+}
+
+/** Xóa danh mục; tài liệu bên trong (kể cả trong Lưu trữ) chuyển sang danh mục mặc định "Khác" */
+export async function deleteGroupCategory(
+  groupId: number,
+  categoryId: number,
+): Promise<{ moved_count: number; default_category_name: string }> {
+  const { data } = await apiClient.delete(`/documents/groups/${groupId}/categories/${categoryId}`);
+  return data;
+}
+
+export interface UpdateDocumentInput {
+  title: string;
+  description: string;
+  category_id: number;
+  /** Có = thay file; file cũ bị xóa vĩnh viễn sau khi lưu thành công */
+  file?: File;
+}
+
+/** Sửa tài liệu; trả về cảnh báo nếu đã thay file nhưng chưa xóa được file cũ */
+export async function updateDocument(
+  documentId: number,
+  { file, ...fields }: UpdateDocumentInput,
+): Promise<{ document: IssuedDocument; warning: string | null }> {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) form.append(key, String(value));
+  if (file) form.append("file", file);
+  const { data } = await apiClient.put(`/documents/${documentId}`, form);
   return data;
 }
 
