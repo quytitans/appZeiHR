@@ -304,6 +304,8 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
 - **API** (`/api/v1/personnel`):
   - `GET|POST /employees`, `GET|PUT /employees/{id}`, `GET /employees/code-preview?full_name=`
   - `POST /employees/{id}/documents?doc_type=`, `DELETE /employees/{id}/documents/{doc_id}`
+- **Sửa hồ sơ:** chỉ System Admin (`PUT /employees/{id}`, cập nhật đúng các trường gửi lên — trường không gửi giữ nguyên). Sửa ngay trên dòng ở bảng danh sách (họ tên, email, điện thoại, phòng ban, trạng thái) hoặc đầy đủ ở trang chi tiết. HR Admin vẫn thêm nhân viên, quản lý tài liệu, tạo tài khoản.
+- **Trang cá nhân `/me`:** mở từ ảnh đại diện + tên ở header; mọi tài khoản xem hồ sơ của chính mình qua `GET /auth/me/profile` (không cần quyền chức năng Hồ sơ nhân sự), chỉ xem. Avatar mặc định dùng chung (`EmployeeAvatar`), chưa có tải ảnh riêng.
 
 ### 3.4 Chấm công & Nghỉ phép
 **Đã triển khai:** ticket nghỉ, workflow 3.4.1, quỹ ngày nghỉ 3.4.2.

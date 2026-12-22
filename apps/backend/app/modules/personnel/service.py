@@ -270,7 +270,8 @@ def create_employee(db: Session, payload: EmployeeCreate) -> tuple[Employee, str
 
 
 def update_employee(db: Session, employee: Employee, payload: EmployeeUpdate) -> Employee:
-    for field, value in payload.model_dump(exclude=_NON_EMPLOYEE_FIELDS).items():
+    # exclude_unset: chỉ ghi trường client gửi lên, trường không gửi giữ nguyên (sửa trên dòng chỉ gửi vài cột)
+    for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(employee, field, value)
     db.commit()
     db.refresh(employee)

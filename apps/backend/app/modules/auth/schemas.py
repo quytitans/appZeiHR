@@ -3,6 +3,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 from app.models.personnel import ApprovalLevel, Employee
 from app.models.user import Role
 from app.modules.attendance.service import approval_level_of
+from app.modules.personnel.schemas import EmployeeOut
 
 
 class Token(BaseModel):
@@ -49,3 +50,22 @@ class MyEmployeeOut(BaseModel):
 
 
 UserOut.model_rebuild()
+
+
+class PersonBriefOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    employee_code: str
+    full_name: str
+
+
+class MyProfileOut(BaseModel):
+    """Trang cá nhân: tài khoản + hồ sơ nhân viên của chính người đăng nhập."""
+
+    email: str
+    role: Role
+    # None với tài khoản hệ thống không gắn hồ sơ nhân viên (vd admin seed)
+    employee: EmployeeOut | None = None
+    manager: PersonBriefOut | None = None
+    approval_level: ApprovalLevel | None = None

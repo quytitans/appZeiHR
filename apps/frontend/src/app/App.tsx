@@ -15,6 +15,7 @@ import { DocumentsPage } from "@/features/documents/DocumentsPage";
 import { DocumentUploadPage } from "@/features/documents/DocumentUploadPage";
 import { EmployeeDetailPage } from "@/features/personnel/EmployeeDetailPage";
 import { PersonnelPage } from "@/features/personnel/PersonnelPage";
+import { ProfilePage } from "@/features/profile/ProfilePage";
 import { TrainingPage } from "@/features/training/TrainingPage";
 
 /** Route của 1 chức năng chính - chặn theo phân quyền (key khớp config/modules.ts) */
@@ -25,6 +26,8 @@ export default function App() {
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/login" element={<LoginPage />} />
+      {/* Trang cá nhân - ai đăng nhập cũng xem được hồ sơ của mình, không phụ thuộc phân quyền chức năng */}
+      <Route path="/me" element={<ProfilePage />} />
       <Route path="/personnel" element={guarded("personnel", <PersonnelPage />)} />
       <Route path="/personnel/:id" element={guarded("personnel", <EmployeeDetailPage />)} />
       <Route path="/contracts" element={<ContractsPage />} />

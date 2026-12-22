@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { ACCESS_ADMIN_ROLES } from "@/api/access";
 import { getEmployee, listDepartments, listPositions, updateEmployee } from "@/api/personnel";
 import { PageShell } from "@/components/layout/PageShell";
 import { Button } from "@/components/ui/Button";
@@ -53,6 +54,8 @@ export function EmployeeDetailPage() {
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
   const canManage = !!user && MANAGE_ROLES.includes(user.role);
+  // Sửa thông tin nhân sự: chỉ admin. HR (canManage) vẫn quản lý tài liệu, tài khoản.
+  const canEdit = !!user && ACCESS_ADMIN_ROLES.includes(user.role);
 
   const [form, setForm] = useState<EmployeeFormValues>(EMPTY_FORM);
   const [error, setError] = useState<string | null>(null);
@@ -97,6 +100,7 @@ export function EmployeeDetailPage() {
     onSuccess: (updated) => {
       queryClient.setQueryData(["employee", employeeId], updated);
       queryClient.invalidateQueries({ queryKey: ["employees"] });
+      queryClient.invalidateQueries({ queryKey: ["my-profile"] });
       setSavedAt(Date.now());
       setError(null);
     },
@@ -179,9 +183,9 @@ export function EmployeeDetailPage() {
               onSubmit={handleSubmit}
               className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
             >
-              {!canManage && (
+              {!canEdit && (
                 <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500">
-                  Bạn chỉ có quyền xem hồ sơ này. Liên hệ Quản trị nhân sự để chỉnh sửa.
+                  Bạn chỉ có quyền xem thông tin này. Chỉ Quản trị hệ thống được chỉnh sửa hồ sơ nhân sự.
                 </p>
               )}
               {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
@@ -196,10 +200,10 @@ export function EmployeeDetailPage() {
                 update={update}
                 departments={departments}
                 positions={positions}
-                disabled={!canManage}
+                disabled={!canEdit}
               />
 
-              {canManage && (
+              {canEdit && (
                 <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
                   <Button type="submit" disabled={mutation.isPending}>
                     {mutation.isPending ? "Đang lưu..." : "Lưu thay đổi"}

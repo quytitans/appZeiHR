@@ -208,7 +208,8 @@ def create_employee(payload: EmployeeCreate, db: Session = Depends(get_db)):
 @router.put(
     "/employees/{employee_id}",
     response_model=EmployeeOut,
-    dependencies=[Depends(require_roles(*MANAGE_ROLES))],
+    # Sửa thông tin nhân sự: chỉ admin (HR vẫn thêm nhân viên, quản lý tài liệu, tạo tài khoản)
+    dependencies=[Depends(require_roles(*CONFIG_ROLES))],
 )
 def update_employee(employee_id: int, payload: EmployeeUpdate, db: Session = Depends(get_db)):
     employee = service.get_employee(db, employee_id)

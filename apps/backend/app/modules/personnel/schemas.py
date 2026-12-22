@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from app.models.personnel import ApprovalLevel, EmployeeStatus, Gender
 from app.models.user import Role
@@ -65,8 +65,39 @@ class EmployeeCreate(BaseModel):
     role: Role = Role.EMPLOYEE
 
 
-class EmployeeUpdate(EmployeeCreate):
-    pass
+class EmployeeUpdate(BaseModel):
+    """Sửa hồ sơ (chỉ admin). CHỈ cập nhật các trường client gửi lên (service dùng exclude_unset):
+    sửa trên dòng chỉ gửi vài cột, không được xóa trắng các trường còn lại (quản lý trực tiếp,
+    địa chỉ...). Gửi null = xóa giá trị trường đó (trừ họ tên, trạng thái)."""
+
+    full_name: str | None = Field(default=None, max_length=255)
+    company_email: EmailStr | None = None
+    national_id: str | None = Field(default=None, max_length=50)
+    gender: Gender | None = None
+    date_of_birth: date | None = None
+    phone: str | None = None
+    personal_email: str | None = None
+    address: str | None = None
+    emergency_contact_name: str | None = None
+    emergency_contact_phone: str | None = None
+    department_id: int | None = None
+    position_id: int | None = None
+    manager_id: int | None = None
+    start_date: date | None = None
+    status: EmployeeStatus | None = None
+
+    @field_validator("full_name")
+    @classmethod
+    def _strip_name(cls, value: str | None) -> str | None:
+        return value.strip() if value is not None else None
+
+    @model_validator(mode="after")
+    def _required_when_sent(self) -> "EmployeeUpdate":
+        if "full_name" in self.model_fields_set and not self.full_name:
+            raise ValueError("Họ tên không được để trống")
+        if "status" in self.model_fields_set and self.status is None:
+            raise ValueError("Trạng thái không được để trống")
+        return self
 
 
 class DepartmentBrief(BaseModel):

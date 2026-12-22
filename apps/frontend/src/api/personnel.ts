@@ -6,6 +6,7 @@ import type {
   Employee,
   EmployeeCreateResult,
   EmployeePage,
+  EmployeeStatus,
   Position,
   SortBy,
   SortDir,
@@ -68,7 +69,10 @@ export async function getEmployee(id: number): Promise<Employee> {
   return data;
 }
 
-export type UpdateEmployeePayload = CreateEmployeePayload;
+/** Chỉ gửi trường cần đổi - backend giữ nguyên các trường không gửi (null = xóa giá trị) */
+export type UpdateEmployeePayload = Partial<Omit<CreateEmployeePayload, "role">> & {
+  status?: EmployeeStatus;
+};
 
 export async function updateEmployee(
   id: number,

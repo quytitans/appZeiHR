@@ -1,5 +1,6 @@
 import { apiClient } from "@/api/client";
-import type { AuthUser } from "@/types/auth";
+import type { ApprovalLevel, AuthUser, Role } from "@/types/auth";
+import type { Employee } from "@/types/personnel";
 
 export async function login(email: string, password: string): Promise<{ token: string; user: AuthUser }> {
   const form = new URLSearchParams();
@@ -13,6 +14,21 @@ export async function login(email: string, password: string): Promise<{ token: s
     headers: { Authorization: `Bearer ${data.access_token}` },
   });
   return { token: data.access_token, user };
+}
+
+export interface MyProfile {
+  email: string;
+  role: Role;
+  /** null với tài khoản hệ thống không gắn hồ sơ nhân viên */
+  employee: Employee | null;
+  manager: { id: number; employee_code: string; full_name: string } | null;
+  approval_level: ApprovalLevel | null;
+}
+
+/** Hồ sơ của chính người đăng nhập - không cần quyền chức năng Hồ sơ nhân sự */
+export async function getMyProfile(): Promise<MyProfile> {
+  const { data } = await apiClient.get<MyProfile>("/auth/me/profile");
+  return data;
 }
 
 export async function getMe(): Promise<AuthUser> {

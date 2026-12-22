@@ -173,6 +173,7 @@ export function PersonnelPage() {
                 sortDir={sortDir}
                 onSortChange={handleSortChange}
                 onViewDocuments={setDocumentsEmployee}
+                canEdit={isAdmin}
               />
               <EmployeeCardList employees={employees} onViewDocuments={setDocumentsEmployee} />
             </>
