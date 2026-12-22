@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { createPosition, deletePosition, listPositions, updatePosition } from "@/api/personnel";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { getErrorDetail } from "@/lib/errors";
@@ -20,6 +21,7 @@ export function PositionSection() {
   const [title, setTitle] = useState("");
   const [approvalLevel, setApprovalLevel] = useState<ApprovalLevel>("staff");
   const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<Position | null>(null);
   const [rowError, setRowError] = useState<{ id: number; message: string } | null>(null);
 
   function openCreate() {
@@ -58,8 +60,10 @@ export function PositionSection() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["positions"] });
       setRowError(null);
+      setDeleting(null);
     },
     onError: (err, id) => {
+      setDeleting(null);
       setRowError({
         id,
         message: getErrorDetail(err) ?? "Không thể xóa chức vụ. Vui lòng thử lại.",
@@ -68,9 +72,8 @@ export function PositionSection() {
   });
 
   function handleDelete(position: Position) {
-    if (!window.confirm(`Xóa chức vụ "${position.title}"?`)) return;
     setRowError(null);
-    deleteMutation.mutate(position.id);
+    setDeleting(position);
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -194,6 +197,17 @@ export function PositionSection() {
             </div>
           </form>
         </Modal>
+      )}
+      {deleting && (
+        <ConfirmDialog
+          tone="danger"
+          title="Xóa chức vụ?"
+          message={<>Xóa chức vụ <strong className="text-slate-700">{deleting.title}</strong>? Không xóa được nếu đang có nhân viên giữ chức vụ này.</>}
+          confirmLabel="Xóa"
+          loading={deleteMutation.isPending}
+          onConfirm={() => deleteMutation.mutate(deleting.id)}
+          onCancel={() => setDeleting(null)}
+        />
       )}
     </div>
   );

@@ -32,7 +32,6 @@ MODULE_KEYS = (
     "documents",
     "training",
     "users",
-    "master-data",
 )
 
 
@@ -138,15 +137,7 @@ def require_module_access(module_key: str):
 def personnel_router_guard(
     request: Request, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
 ) -> None:
-    """Router /personnel phục vụ 2 chức năng: /employees* thuộc "Hồ sơ nhân sự"; ghi phòng ban/
-    chức vụ thuộc "Master Data". GET phòng ban/chức vụ là tra cứu dùng chung (form nhân viên...)
-    nên không chặn."""
-    path = request.url.path
-    if "/employees" in path:
-        module_key = "personnel"
-    elif request.method != "GET":
-        module_key = "master-data"
-    else:
-        return
-    if not can_view_module(db, current_user, module_key):
+    """/employees* thuộc chức năng chính "Hồ sơ nhân sự". Phòng ban/chức vụ: GET là tra cứu dùng chung
+    (form nhân viên, popup phân quyền...) nên không chặn; ghi thì chỉ admin (require_roles ở từng route)."""
+    if "/employees" in request.url.path and not can_view_module(db, current_user, "personnel"):
         raise MODULE_FORBIDDEN

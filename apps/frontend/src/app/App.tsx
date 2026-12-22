@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 
 import { ModuleGuard } from "@/components/layout/ModuleGuard";
 import { UsersPage } from "@/features/admin/UsersPage";
@@ -13,7 +13,6 @@ import { DocumentArchivePage } from "@/features/documents/DocumentArchivePage";
 import { DocumentListPage } from "@/features/documents/DocumentListPage";
 import { DocumentsPage } from "@/features/documents/DocumentsPage";
 import { DocumentUploadPage } from "@/features/documents/DocumentUploadPage";
-import { MasterDataPage } from "@/features/master-data/MasterDataPage";
 import { EmployeeDetailPage } from "@/features/personnel/EmployeeDetailPage";
 import { PersonnelPage } from "@/features/personnel/PersonnelPage";
 import { TrainingPage } from "@/features/training/TrainingPage";
@@ -38,7 +37,8 @@ export default function App() {
       <Route path="/documents/:groupId/upload" element={guarded("documents", <DocumentUploadPage />)} />
       <Route path="/training" element={guarded("training", <TrainingPage />)} />
       <Route path="/admin/users" element={guarded("users", <UsersPage />)} />
-      <Route path="/master-data" element={guarded("master-data", <MasterDataPage />)} />
+      {/* Master Data đã gộp vào Hồ sơ nhân sự (nút "Phòng ban & chức vụ", chỉ admin) - giữ link cũ */}
+      <Route path="/master-data" element={<Navigate to="/personnel" replace />} />
     </Routes>
   );
 }

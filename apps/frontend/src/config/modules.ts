@@ -71,12 +71,4 @@ export const MODULES: ModuleConfig[] = [
     icon: "users",
     roles: ["system_admin"],
   },
-  {
-    key: "master-data",
-    title: "Master Data",
-    description: "Quản lý dữ liệu nền tảng dùng chung: phòng ban, chức vụ...",
-    path: "/master-data",
-    icon: "database",
-    roles: ["hr_admin", "system_admin"],
-  },
 ];

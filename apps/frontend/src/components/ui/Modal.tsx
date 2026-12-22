@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
 import { Icon } from "@/components/ui/Icon";
@@ -17,17 +17,30 @@ const SIZE_CLASSES: Record<NonNullable<ModalProps["size"]>, string> = {
   xl: "max-w-4xl",
 };
 
+/** Các Modal đang mở, mở sau đứng cuối - khi mở chồng (vd form sửa trong popup quản lý) chỉ cái
+ *  trên cùng nhận Esc, và chỉ mở khóa cuộn trang khi đã đóng hết. */
+const openModals: symbol[] = [];
+
 export function Modal({ title, onClose, children, footer, size = "md" }: ModalProps) {
+  const modalIdRef = useRef(Symbol("modal"));
+
   useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKeyDown);
+    const id = modalIdRef.current;
+    openModals.push(id);
     document.body.style.overflow = "hidden";
     return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = "";
+      openModals.splice(openModals.indexOf(id), 1);
+      if (openModals.length === 0) document.body.style.overflow = "";
     };
+  }, []);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      // Modal con đóng trong cùng sự kiện vẫn còn trong danh sách tới lần render sau -> cha không bị đóng theo
+      if (e.key === "Escape" && openModals[openModals.length - 1] === modalIdRef.current) onClose();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
   return createPortal(

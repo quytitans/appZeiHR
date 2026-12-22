@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
+import { ACCESS_ADMIN_ROLES } from "@/api/access";
 import { listEmployees } from "@/api/personnel";
 import { PageShell } from "@/components/layout/PageShell";
 import { Button } from "@/components/ui/Button";
@@ -11,6 +12,7 @@ import { EmployeeDocumentsModal } from "@/features/personnel/components/Employee
 import { EmployeeCardList } from "@/features/personnel/components/EmployeeCardList";
 import { EmployeeFormModal } from "@/features/personnel/components/EmployeeFormModal";
 import { EmployeeTable } from "@/features/personnel/components/EmployeeTable";
+import { OrgStructureModal } from "@/features/personnel/components/OrgStructureModal";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useAuthStore } from "@/store/authStore";
 import type { Employee, SortBy, SortDir } from "@/types/personnel";
@@ -26,6 +28,9 @@ const MANAGE_ROLES = ["hr_admin", "system_admin"];
 export function PersonnelPage() {
   const user = useAuthStore((state) => state.user);
   const canManage = !!user && MANAGE_ROLES.includes(user.role);
+  // Admin cấu hình phòng ban / chức vụ ngay tại màn này (không còn trang Master Data riêng)
+  const isAdmin = !!user && ACCESS_ADMIN_ROLES.includes(user.role);
+  const [showOrgModal, setShowOrgModal] = useState(false);
 
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -116,12 +121,20 @@ export function PersonnelPage() {
               {data ? `${data.total} nhân viên` : "Đang tải danh sách nhân viên..."}
             </p>
           </div>
-          {canManage && (
-            <Button onClick={() => setShowCreateModal(true)}>
-              <Icon name="plus" className="h-4 w-4" />
-              Thêm nhân viên
-            </Button>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {isAdmin && (
+              <Button variant="secondary" onClick={() => setShowOrgModal(true)}>
+                <Icon name="database" className="h-4 w-4" />
+                Phòng ban & chức vụ
+              </Button>
+            )}
+            {canManage && (
+              <Button onClick={() => setShowCreateModal(true)}>
+                <Icon name="plus" className="h-4 w-4" />
+                Thêm nhân viên
+              </Button>
+            )}
+          </div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -183,6 +196,8 @@ export function PersonnelPage() {
           onCreated={() => setShowCreateModal(false)}
         />
       )}
+
+      {showOrgModal && <OrgStructureModal onClose={() => setShowOrgModal(false)} />}
 
       {documentsEmployee && (
         <EmployeeDocumentsModal employee={documentsEmployee} onClose={() => setDocumentsEmployee(null)} />

@@ -44,13 +44,13 @@ Mỗi tài khoản có **đúng 1 vai trò**. Vai trò quyết định *được
 | :--- | :--- | :--- |
 | **Nhân viên** | `employee` | Xem hồ sơ; gửi ticket nghỉ phép và theo dõi trạng thái; xem quỹ ngày nghỉ và chấm công của mình. |
 | **Quản lý trực tiếp** | `line_manager` | Như Nhân viên, cộng thêm xử lý ticket của cấp dưới khi được chọn làm người duyệt (xem mục 2.2 và 3.4.1). |
-| **Quản trị nhân sự** | `hr_admin` | Quản lý toàn bộ hồ sơ nhân sự, tài liệu, Master Data, hợp đồng, phúc lợi; xem mọi ticket và chấm công toàn công ty; cấu hình quỹ ngày nghỉ. |
-| **Quản trị hệ thống** | `system_admin` | Toàn bộ quyền của HR, cộng thêm quản lý tài khoản, phân quyền và cấu hình hệ thống. |
+| **Quản trị nhân sự** | `hr_admin` | Quản lý toàn bộ hồ sơ nhân sự, tài liệu, hợp đồng, phúc lợi; xem mọi ticket và chấm công toàn công ty; cấu hình quỹ ngày nghỉ. |
+| **Quản trị hệ thống** | `system_admin` | Toàn bộ quyền của HR, cộng thêm quản lý tài khoản, phân quyền và mọi cấu hình (phòng ban, chức vụ, danh mục...) — thực hiện ngay trong màn của từng chức năng. |
 
 ## 2.2. Cấp duyệt tổ chức (Approval Level)
 **Quyền duyệt ticket nghỉ** được xác định bởi **cấp duyệt** của người đó trong tổ chức, *không* phụ thuộc vai trò RBAC. Hai yếu tố tạo nên cấp duyệt:
 
-- **Cấp duyệt gắn theo Chức vụ** (cấu hình ở Master Data, mục 3.5). Có 4 cấp: `Nhân viên` < `Trưởng phòng` < `Giám đốc` < `CEO`.
+- **Cấp duyệt gắn theo Chức vụ** (cấu hình ở Hồ sơ nhân sự › Phòng ban & chức vụ, mục 3.5). Có 4 cấp: `Nhân viên` < `Trưởng phòng` < `Giám đốc` < `CEO`.
 - **Chuỗi quản lý trực tiếp:** mỗi hồ sơ nhân viên có trường *Quản lý trực tiếp*, tạo thành chuỗi nhân viên → trưởng phòng → giám đốc → CEO. Hệ thống dùng chuỗi này để điền sẵn người duyệt mặc định.
 
 **Ví dụ:** một kế toán viên có vai trò `employee` và cấp duyệt `Nhân viên`. Trưởng phòng Kế toán có vai trò `line_manager` và cấp duyệt `Trưởng phòng`, vì chức vụ của họ là "Trưởng phòng".
@@ -62,7 +62,7 @@ Mỗi tài khoản có **đúng 1 vai trò**. Vai trò quyết định *được
 | 3.2 | Hợp đồng | `/contracts` | Có API cơ bản, UI là trang chờ |
 | 3.3 | Phúc lợi | `/benefits` | Có API cơ bản, UI là trang chờ |
 | 3.4 | Chấm công & Nghỉ phép | `/attendance` | Ticket nghỉ + workflow + quỹ ngày nghỉ đã triển khai |
-| 3.5 | Master Data | `/master-data` | Đã triển khai |
+| 3.5 | Phòng ban & chức vụ (trước là Master Data) | nút trong `/personnel`, chỉ System Admin | Đã triển khai |
 | 3.6 | Quản lý tài sản | `/assets` | Trang chờ, phát triển sau |
 | 3.7 | Quản trị hệ thống | `/admin/users` | Có API cơ bản, UI là trang chờ |
 
@@ -225,8 +225,8 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
 - **Mọi nhân viên:** popup *"Quỹ ngày nghỉ của tôi"* (chọn được năm) hiển thị từng loại nghỉ, gồm số còn lại / được cấp và thanh tiến độ (đã dùng; đang chờ duyệt).
 - **HR / Admin:** tab *"Quỹ ngày nghỉ"* là bảng mọi nhân viên × loại nghỉ (còn lại / được cấp, kèm số chờ duyệt). Có tìm theo tên/mã và chọn năm. Bấm *Sửa* để cấu hình số ngày được cấp từng loại.
 
-## 3.5. Master Data (Dữ liệu nền)
-- **Quyền:** chỉ HR Admin / System Admin.
+## 3.5. Phòng ban & chức vụ (Dữ liệu nền, trước là Master Data)
+- **Vị trí & quyền:** nút **Phòng ban & chức vụ** trong màn Hồ sơ nhân sự, chỉ System Admin thấy và thao tác. Người khác vẫn đọc được danh sách (dropdown trong form).
 - **Phòng ban:** tên, mã (duy nhất). Không cho xóa khi còn nhân viên thuộc phòng ban đó.
 - **Chức vụ:** tên chức vụ và **Cấp duyệt** (Nhân viên / Trưởng phòng / Giám đốc / CEO), dùng cho workflow ở mục 3.4.1. Không cho xóa khi còn nhân viên giữ chức vụ đó.
 
@@ -322,8 +322,8 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
   - **Chấm công:** `GET /records?scope=mine|all`, `POST /check-in/{employee_id}`, `POST /check-out/{employee_id}` (chưa có UI)
 - **Chưa làm:** xem mục 5.
 
-### 3.5 Master Data — ĐÃ TRIỂN KHAI
-- Route `/master-data`.
+### 3.5 Phòng ban & chức vụ — ĐÃ TRIỂN KHAI
+- Popup `OrgStructureModal` mở từ `/personnel` (link `/master-data` cũ tự chuyển về `/personnel`). Ghi chỉ System Admin.
 - API: `/personnel/departments`, `/personnel/positions` (CRUD; chức vụ có `approval_level`).
 
 ### 3.2 Hợp đồng, 3.3 Phúc lợi, 3.7 Quản trị

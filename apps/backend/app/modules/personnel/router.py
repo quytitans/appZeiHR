@@ -3,7 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
-from app.common.access import personnel_router_guard
+from app.common.access import ACCESS_ADMIN_ROLES, personnel_router_guard
 from app.common.deps import get_current_user, require_roles
 from app.common.storage import save_pdf_upload
 from app.db.session import get_db
@@ -26,7 +26,7 @@ from app.modules.personnel.schemas import (
     PositionUpdate,
 )
 
-# Chặn theo phân quyền chức năng chính: /employees* = "personnel", ghi phòng ban/chức vụ = "master-data"
+# /employees* chặn theo phân quyền chức năng chính "personnel"; GET phòng ban/chức vụ là tra cứu dùng chung
 router = APIRouter(
     prefix="/personnel",
     tags=["personnel"],
@@ -34,6 +34,8 @@ router = APIRouter(
 )
 
 MANAGE_ROLES = (Role.HR_ADMIN, Role.SYSTEM_ADMIN)
+# Phòng ban / chức vụ là cấu hình nền: chỉ admin thêm/sửa/xóa (ngay trong màn Hồ sơ nhân sự)
+CONFIG_ROLES = ACCESS_ADMIN_ROLES
 
 
 @router.get("/departments", response_model=list[DepartmentOut])
@@ -45,7 +47,7 @@ def list_departments(db: Session = Depends(get_db)):
     "/departments",
     response_model=DepartmentOut,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_roles(*MANAGE_ROLES))],
+    dependencies=[Depends(require_roles(*CONFIG_ROLES))],
 )
 def create_department(payload: DepartmentCreate, db: Session = Depends(get_db)):
     if service.department_code_exists(db, payload.code):
@@ -56,7 +58,7 @@ def create_department(payload: DepartmentCreate, db: Session = Depends(get_db)):
 @router.put(
     "/departments/{department_id}",
     response_model=DepartmentOut,
-    dependencies=[Depends(require_roles(*MANAGE_ROLES))],
+    dependencies=[Depends(require_roles(*CONFIG_ROLES))],
 )
 def update_department(department_id: int, payload: DepartmentUpdate, db: Session = Depends(get_db)):
     department = service.get_department(db, department_id)
@@ -70,7 +72,7 @@ def update_department(department_id: int, payload: DepartmentUpdate, db: Session
 @router.delete(
     "/departments/{department_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_roles(*MANAGE_ROLES))],
+    dependencies=[Depends(require_roles(*CONFIG_ROLES))],
 )
 def delete_department(department_id: int, db: Session = Depends(get_db)):
     department = service.get_department(db, department_id)
@@ -93,7 +95,7 @@ def list_positions(db: Session = Depends(get_db)):
     "/positions",
     response_model=PositionOut,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_roles(*MANAGE_ROLES))],
+    dependencies=[Depends(require_roles(*CONFIG_ROLES))],
 )
 def create_position(payload: PositionCreate, db: Session = Depends(get_db)):
     return service.create_position(db, payload)
@@ -102,7 +104,7 @@ def create_position(payload: PositionCreate, db: Session = Depends(get_db)):
 @router.put(
     "/positions/{position_id}",
     response_model=PositionOut,
-    dependencies=[Depends(require_roles(*MANAGE_ROLES))],
+    dependencies=[Depends(require_roles(*CONFIG_ROLES))],
 )
 def update_position(position_id: int, payload: PositionUpdate, db: Session = Depends(get_db)):
     position = service.get_position(db, position_id)
@@ -114,7 +116,7 @@ def update_position(position_id: int, payload: PositionUpdate, db: Session = Dep
 @router.delete(
     "/positions/{position_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_roles(*MANAGE_ROLES))],
+    dependencies=[Depends(require_roles(*CONFIG_ROLES))],
 )
 def delete_position(position_id: int, db: Session = Depends(get_db)):
     position = service.get_position(db, position_id)

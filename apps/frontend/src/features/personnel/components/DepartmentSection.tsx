@@ -8,6 +8,7 @@ import {
   updateDepartment,
 } from "@/api/personnel";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { getErrorDetail } from "@/lib/errors";
@@ -30,6 +31,7 @@ export function DepartmentSection() {
   const [editing, setEditing] = useState<Department | "new" | null>(null);
   const [form, setForm] = useState<DepartmentFormValues>(EMPTY_FORM);
   const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<Department | null>(null);
   const [rowError, setRowError] = useState<{ id: number; message: string } | null>(null);
 
   function openCreate() {
@@ -66,8 +68,10 @@ export function DepartmentSection() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["departments"] });
       setRowError(null);
+      setDeleting(null);
     },
     onError: (err, id) => {
+      setDeleting(null);
       setRowError({
         id,
         message: getErrorDetail(err) ?? "Không thể xóa phòng ban. Vui lòng thử lại.",
@@ -76,9 +80,8 @@ export function DepartmentSection() {
   });
 
   function handleDelete(department: Department) {
-    if (!window.confirm(`Xóa phòng ban "${department.name}"?`)) return;
     setRowError(null);
-    deleteMutation.mutate(department.id);
+    setDeleting(department);
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -193,6 +196,17 @@ export function DepartmentSection() {
             </div>
           </form>
         </Modal>
+      )}
+      {deleting && (
+        <ConfirmDialog
+          tone="danger"
+          title="Xóa phòng ban?"
+          message={<>Xóa phòng ban <strong className="text-slate-700">{deleting.name}</strong>? Không xóa được nếu đang có nhân viên thuộc phòng ban này.</>}
+          confirmLabel="Xóa"
+          loading={deleteMutation.isPending}
+          onConfirm={() => deleteMutation.mutate(deleting.id)}
+          onCancel={() => setDeleting(null)}
+        />
       )}
     </div>
   );
