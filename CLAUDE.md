@@ -10,6 +10,16 @@ Stack: Python FastAPI + SQLAlchemy 2.0 + Alembic (backend) · MySQL 8 · React +
 
 **Không đổi stack này khi chưa hỏi user** — đã chốt qua thảo luận trước đó, không phải để tùy nghi.
 
+## Git: 1 người code, nhiều máy — chỉ dùng `main`
+
+User là người code duy nhất nhưng làm trên nhiều máy. Bộ nhớ (memory) của Claude nằm riêng từng máy, nên quy tắc phải ghi ở đây.
+- **Không tạo nhánh riêng.** User nói "commit" / "push" = commit thẳng lên `main` rồi `git push origin main`, không hỏi lại. Ghi đè quy tắc mặc định "đang ở nhánh mặc định thì tạo nhánh trước".
+- **Khi user bảo "pull code"** (bắt đầu làm ở 1 máy): `git fetch --all --prune` → báo nếu có nhánh nào trên remote chứa commit chưa nằm trong `main` (đã từng mất code vì code nằm ở nhánh `feature/...`) → `git pull` → `docker compose up -d --build` (tự chạy migration, cài lại thư viện nếu requirements/package.json đổi).
+- **Khi commit/push** (trước khi rời máy): kiểm tra không còn file chưa commit và `main` không đi trước `origin/main`.
+- **Trước khi đổi model / tạo migration:** pull trước, tránh 2 máy cùng sinh migration từ 1 gốc (Alembic báo nhiều head; nếu đã xảy ra thì `alembic merge`).
+- Trên Windows, commit message có tiếng Việt/dấu ngoặc kép: viết ra file rồi `git commit -F <file>` (Bash heredoc). PowerShell 5.1 làm vỡ chuỗi khi truyền cho git.
+- **Không đi theo git, mỗi máy tự có:** `.env` (secret, gồm bộ `GOOGLE_*`), dữ liệu MySQL, thư mục `apps/backend/uploads/`. Đừng coi dữ liệu nhập ở máy dev này là sẽ có ở máy khác.
+
 ## Khôi phục môi trường dev trên máy mới (làm theo đúng thứ tự)
 
 ### 1. Kiểm tra Docker
