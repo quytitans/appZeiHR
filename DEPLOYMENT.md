@@ -12,9 +12,8 @@ Ghi chú cấu hình để deploy lên hosting thật (không phải máy dev). 
 | `SECRET_KEY` | sinh ngẫu nhiên, lưu trong `.env` (gitignored) | **secret khác**, lấy từ secret manager của hosting (Railway/Render/Fly Variables, AWS Secrets Manager...) | Không bao giờ dùng lại giá trị dev. Sinh bằng `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Đổi secret này sẽ vô hiệu hoá toàn bộ JWT đang phát hành. |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | 480 | tuỳ chính sách bảo mật (thường ngắn hơn, vd 60-120) | |
 | `CORS_ORIGINS` | `http://localhost:5173` | domain thật của frontend, vd `https://hr.zeigroup.com` (nhiều domain cách nhau bởi dấu phẩy) | Sai giá trị này = frontend gọi API bị chặn CORS. |
-| `UPLOAD_DIR` | `uploads` (đĩa cục bộ trong container) | **xem mục 3** | Đĩa container không bền vững trên hầu hết hosting (redeploy = mất file). |
-| `MAX_UPLOAD_SIZE_MB` | 10 | tuỳ nhu cầu | |
-| `GOOGLE_*` | xem README mục "Cấu hình Google Drive" | tài khoản/thư mục riêng cho production | Nơi lưu file của Tài liệu văn bản ban hành. Nếu có reverse proxy, giới hạn body phải lớn hơn `DOCUMENT_MAX_SIZE_MB` (25) và timeout đủ dài cho upload. |
+| `AVATAR_DIR` | `avatars` | volume bền vững | Chỉ chứa ảnh đại diện đã nén (vài KB/ảnh) - xem mục 3. |
+| `GOOGLE_*` | xem README mục "Cấu hình Google Drive" | tài khoản/thư mục riêng cho production | Nơi lưu **mọi** file đính kèm (tài liệu văn bản ban hành, tài liệu/hợp đồng nhân sự). Nếu có reverse proxy, giới hạn body phải lớn hơn `DOCUMENT_MAX_SIZE_MB` (25) và timeout đủ dài cho upload. |
 
 ### Frontend (`apps/frontend`)
 
@@ -38,14 +37,13 @@ Khác với backend (đọc `.env` mỗi lần container khởi động), `VITE_
 - Nếu hosting build tự động từ Git (Vercel/Netlify/Render static site...), cấu hình `VITE_API_URL` trong phần **build environment variables** của platform đó, không phải "runtime env".
 - Đổi domain backend sau này bắt buộc phải **build lại** frontend, không thể sửa bằng cách restart container.
 
-## 3. Lưu trữ file upload (hợp đồng PDF)
+## 3. Lưu trữ file: Google Drive, không lưu trên server
 
-Hiện tại backend lưu file PDF hợp đồng trực tiếp lên đĩa container (`UPLOAD_DIR`, mặc định `uploads/`), phục vụ qua `/files/...` (xem `app/main.py` mount `StaticFiles`). Điều này **chỉ phù hợp cho self-host 1 instance có volume bền vững** (đúng như `docker-compose.yml` local đang làm — mount `./apps/backend:/app`).
+**Quy tắc: không lưu file trên ổ đĩa server.** Mọi file đính kèm (tài liệu văn bản ban hành, tài liệu và hợp đồng nhân sự, bản PDF xem trước) nằm riêng tư trên Google Drive, tải qua API có kiểm tra quyền (mục 6). Backend không phục vụ file tĩnh nào (`/files/...` đã bỏ).
 
-Khi deploy lên hosting kiểu container ephemeral (Railway/Render/Fly/K8s không có volume, hoặc scale nhiều instance):
-- File sẽ **mất khi container restart/redeploy**, hoặc **không đồng bộ giữa các instance**.
-- Cần thay bằng object storage (S3-compatible: AWS S3, Cloudflare R2, MinIO...) trước khi lên production thật. Đây là việc **chưa làm** trong scaffold này — điểm cần làm tiếp theo, không phải lỗi.
-- Nếu hosting có volume bền vững gắn theo container (vd Railway Volumes, Fly Volumes), có thể tiếp tục dùng đĩa cục bộ bằng cách mount volume vào đúng `UPLOAD_DIR`.
+Ngoại lệ duy nhất: **ảnh đại diện** đã nén (vài KB/ảnh) lưu ở `AVATAR_DIR` (mặc định `avatars/`), không mở công khai, chỉ trả qua API có đăng nhập. Trên hosting kiểu container ephemeral, mount volume bền vững vào `AVATAR_DIR`, nếu không ảnh đại diện mất sau mỗi lần redeploy (người dùng tải lại ảnh, không mất dữ liệu khác).
+
+Dữ liệu cũ từ trước khi chuyển sang Drive (bản ghi có `file_url` dạng `/files/...`, không có `drive_file_id`) coi như mất file: xem/tải báo "chưa có file trên Google Drive", admin upload lại.
 
 ## 4. Database schema: dùng Alembic migration, không dùng `create_all`
 
@@ -62,14 +60,13 @@ Schema được quản lý bằng Alembic (`apps/backend/alembic/versions/`). Qu
 - [ ] `DATABASE_URL` trỏ tới MySQL managed (không phải container tạm).
 - [ ] `CORS_ORIGINS` là domain frontend thật (https).
 - [ ] Frontend build với đúng `VITE_API_URL` production (build-arg, không phải env runtime).
-- [ ] Xác định giải pháp lưu file upload (object storage hoặc volume bền vững) trước khi có nhân sự thật upload hợp đồng.
+- [ ] Google Drive production đã cấu hình (mục 6) - mọi file đính kèm lưu ở đó; mount volume bền vững cho `AVATAR_DIR` (mục 3).
 - [ ] Chạy `alembic upgrade head` trước khi start server mới.
 - [ ] Đặt email/mật khẩu admin riêng trong `scripts/seed.py` trước khi seed (không dùng `Admin@123`, không commit), chỉ seed một lần.
 - [ ] Google Drive: làm hết mục 6, `scripts/google_drive.py check` báo OK cả 3 dòng trên server production.
 - [ ] Không có tài khoản test `@zeigroup.test` (mục 8).
 - [ ] Frontend chạy bằng bản build (`apps/frontend/Dockerfile`), không chạy `npm run dev`: bản dev có nút "đổi tài khoản" đăng nhập nhanh không cần mật khẩu.
 - [ ] Không mở Adminer (8080) và MySQL (3306) ra internet; không dùng `docker-compose.yml` của dev để chạy production (đang bật `--reload` và mount code).
-- [ ] Chặn truy cập công khai vào `/files/...` hoặc chuyển sang endpoint có kiểm tra quyền trước khi có hợp đồng thật (xem mục 7).
 - [ ] Có cơ chế backup định kỳ cho MySQL (yêu cầu phi chức năng 4.2 trong SRS).
 
 ## 6. Google Drive (Tài liệu văn bản ban hành)
@@ -99,14 +96,13 @@ Cách lấy từng giá trị: README mục "Cấu hình Google Drive". Phần d
 ## 7. Hạn chế đã biết, cần xử lý trước hoặc ngay sau khi chạy thật
 
 - **Database trống thì chưa upload tài liệu được:** upload bắt buộc chọn danh mục (Quy chế, Quyết định...), mà danh mục hiện chỉ được tạo bởi `scripts/seed_documents.py`, script này tạo kèm 30 tài liệu mẫu. Cần tách phần tạo danh mục ra script riêng hoặc thêm màn hình quản lý danh mục trước khi deploy.
-- **`/files/...` không kiểm tra đăng nhập:** ai có link đều tải được hồ sơ/hợp đồng nhân viên. Tài liệu văn bản ban hành mới upload đã nằm trên Drive và có kiểm tra quyền, nhưng file cũ trên đĩa thì chưa.
-- **Ảnh đại diện nhân viên lưu trên đĩa server** (`AVATAR_DIR`, mặc định `apps/backend/avatars/`, vài KB/ảnh, không mở công khai): cần volume bền vững như file upload ở mục 3, không có trong git.
+- **Ảnh đại diện nhân viên lưu trên đĩa server** (`AVATAR_DIR`, mặc định `apps/backend/avatars/`, vài KB/ảnh, không mở công khai): cần volume bền vững (mục 3), không có trong git. Đây là file duy nhất lưu trên server.
 - **Chưa có nhật ký xóa vĩnh viễn:** xóa xong không tra được ai xóa, lúc nào.
 - **Các trang upload, Lưu trữ và hộp cảnh báo xóa chưa được thử trên màn hình điện thoại.**
 
 ## 8. Nếu mang dữ liệu từ máy dev lên
 
-- File cũ còn nằm trong `apps/backend/uploads/`, thư mục này **không có trong git** và không được đóng vào image. Chuyển database thì phải chép cả thư mục này vào `UPLOAD_DIR` trên server, nếu không các tài liệu đó sẽ không tải được.
+- Không cần chép file: mọi file nằm trên Google Drive. Bản ghi cũ trỏ tới `apps/backend/uploads/` (trước khi chuyển sang Drive) không còn mở được, cần upload lại. Ảnh đại diện (`apps/backend/avatars/`) không đi theo database - người dùng tải lại.
 - Dữ liệu ở máy dev là dữ liệu mẫu. Nếu bắt đầu sạch: chạy `alembic upgrade head`, seed admin, rồi tạo nhóm nghiệp vụ trong app. Nhóm mới có sẵn danh mục "Khác"; admin thêm danh mục khác bằng nút **Danh mục** trong trang của nhóm.
 - **Không chạy `seed_test_data.py` trên production:** script tạo các tài khoản test có mật khẩu chung đã công khai trong README. Nếu chuyển database từ dev lên thì phải xóa hoặc khóa các tài khoản `@zeigroup.test` và đổi mật khẩu `admin@hrm.local`.
 - Migration `bcc0e0297882`, `a64c26265eae` và `e6a6c0bbbb05` (tách danh mục theo từng nhóm: mỗi nhóm được chép đủ danh mục dùng chung cũ + "Khác") chạy tự động cùng `alembic upgrade head`. Backup database trước khi chạy trên database đã có dữ liệu.

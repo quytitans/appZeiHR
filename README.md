@@ -73,7 +73,7 @@ Thông tin tài khoản:
 - Email: `<mã NV>@zeigroup.test`.
 - Mật khẩu chung: `Test@123`.
 
-Tài liệu văn bản ban hành (9 nhóm nghiệp vụ, mỗi nhóm 6 danh mục + "Khác", 30 tài liệu kèm file PDF mẫu sinh tự động trong `uploads/documents/`):
+Tài liệu văn bản ban hành (9 nhóm nghiệp vụ, mỗi nhóm 6 danh mục + "Khác", 30 tài liệu kèm file PDF mẫu sinh tự động - đẩy lên Google Drive nếu máy đã cấu hình `GOOGLE_*`, chưa cấu hình thì chỉ tạo bản ghi, không có file):
 
 ```bash
 docker compose exec backend python scripts/seed_documents.py
@@ -167,7 +167,7 @@ Logo chính thức: [`apps/frontend/public/brand/logo-hkmedi.png`](apps/frontend
 
 - `app/core`: cấu hình (`config.py`), bảo mật/JWT (`security.py`).
 - `app/common/deps.py`: `get_current_user`, `require_roles(...)` — RBAC dependency dùng cho mọi router, khớp 4 vai trò trong SRS mục 2.1 (`employee`, `line_manager`, `hr_admin`, `system_admin`).
-- `app/common/storage.py`: lưu file PDF upload lên đĩa cục bộ (`UPLOAD_DIR`), validate định dạng/dung lượng — phục vụ qua `/files/...` (xem `app/main.py`).
+- File đính kèm: **không lưu trên ổ đĩa server**. `app/common/google_drive.py` (Drive API) + `app/modules/documents/files.py` (kiểm tra, upload, tải, xem trước, xóa - dùng chung cho tài liệu và hồ sơ nhân sự). Ngoại lệ: ảnh đại diện đã nén ở `app/common/images.py` (`AVATAR_DIR`).
 - `app/models`: SQLAlchemy models chia theo domain (`user`, `personnel`, `contract`, `benefit`, `attendance`).
 - `app/modules/<domain>`: mỗi phân hệ gồm `router.py` + `schemas.py` + `service.py` (personnel là mẫu tham chiếu đầy đủ nhất: search/pagination/duplicate-check/upload).
 - `alembic/versions/`: migration quản lý schema — khi đổi model, chạy `alembic revision --autogenerate -m "..."` và review trước khi commit, không sửa DB production bằng tay.

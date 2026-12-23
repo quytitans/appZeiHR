@@ -1,7 +1,8 @@
-"""File đính kèm của Tài liệu văn bản ban hành: kiểm tra, upload, tải về, xóa.
+"""File đính kèm (Tài liệu văn bản ban hành, tài liệu hồ sơ nhân sự): kiểm tra, upload, tải về, xóa.
 
-Tài liệu mới nằm trên Google Drive (có drive_file_id). Tài liệu mẫu cũ nằm trên đĩa cục bộ
-(file_url dạng /files/...), vẫn tải và xóa được.
+Mọi file chỉ nằm trên Google Drive (drive_file_id) - KHÔNG lưu file trên ổ đĩa server (ngoại lệ duy nhất:
+ảnh đại diện, xem app/common/images.py). Bản ghi cũ từng lưu file trên đĩa (file_url /files/..., không
+có drive_file_id) được coi là mất file: tải/xem trả 404, xóa chỉ xóa bản ghi.
 """
 
 import io
@@ -15,10 +16,9 @@ from urllib.parse import quote
 from fastapi import HTTPException, UploadFile, status
 from sqlalchemy import update
 from sqlalchemy.orm import Session
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import StreamingResponse
 
 from app.common import google_drive
-from app.common.storage import delete_stored_file
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -97,25 +97,23 @@ def discard_uploaded(drive_file_id: str) -> None:
         logger.exception("File mồ côi trên Drive, cần xóa tay: %s", drive_file_id)
 
 
-def delete_stored(drive_file_id: str | None, file_url: str, preview_drive_file_id: str | None = None) -> None:
-    """Xóa file thật (Drive hoặc đĩa) cùng bản PDF xem trước trên Drive (nếu có).
-    Raise DriveError nếu Drive không xóa được - gọi lại được vì file đã mất coi như xóa xong."""
+def delete_stored(drive_file_id: str | None, preview_drive_file_id: str | None = None) -> None:
+    """Xóa file trên Drive cùng bản PDF xem trước (nếu có). Bản ghi cũ không có drive_file_id: không có gì
+    để xóa. Raise DriveError nếu Drive không xóa được - gọi lại được vì file đã mất coi như xóa xong."""
     if preview_drive_file_id:
         google_drive.delete_file(preview_drive_file_id)
     if drive_file_id:
         google_drive.delete_file(drive_file_id)
-    elif file_url.startswith("/files/"):
-        delete_stored_file(file_url)
 
 
 def delete_many(rows: Sequence) -> tuple[list[int], google_drive.DriveError | None]:
-    """Xóa song song file của các dòng (id, drive_file_id, file_url, preview_drive_file_id).
+    """Xóa song song file của các dòng (id, drive_file_id, preview_drive_file_id).
 
     Trả về id đã xóa xong và lỗi đầu tiên (nếu có)."""
 
     def _delete(row) -> google_drive.DriveError | None:
         try:
-            delete_stored(row.drive_file_id, row.file_url, row.preview_drive_file_id)
+            delete_stored(row.drive_file_id, row.preview_drive_file_id)
         except google_drive.DriveError as exc:
             return exc
         return None
@@ -130,25 +128,27 @@ def _extension(file_name: str) -> str:
     return Path(file_name).suffix.lower().lstrip(".")
 
 
-def download_response(drive_file_id: str | None, file_url: str, file_name: str, *, inline: bool = False):
-    """Trả file gốc. inline=True: trình duyệt hiển thị luôn (xem trước PDF/ảnh) thay vì lưu về máy."""
-    media_type = MIME_TYPES.get(_extension(file_name), "application/octet-stream")
-    headers = {"X-Content-Type-Options": "nosniff"}
-    disposition = "inline" if inline else "attachment"
-    if drive_file_id:
-        try:
-            response = google_drive.open_download(drive_file_id)
-        except google_drive.DriveError as exc:
-            raise http_error(exc) from exc
-        headers["Content-Disposition"] = f"{disposition}; filename*=UTF-8''{quote(file_name)}"
-        return StreamingResponse(google_drive.iter_download(response), media_type=media_type, headers=headers)
+MISSING_FILE = HTTPException(
+    status_code=status.HTTP_404_NOT_FOUND,
+    detail="Tài liệu này chưa có file trên Google Drive (dữ liệu cũ). Vui lòng upload lại file.",
+)
 
-    path = Path(settings.UPLOAD_DIR) / file_url.removeprefix("/files/")
-    if not path.is_file():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File không còn trên máy chủ")
-    return FileResponse(
-        path, media_type=media_type, filename=file_name, headers=headers, content_disposition_type=disposition
-    )
+
+def download_response(drive_file_id: str | None, file_name: str, *, inline: bool = False):
+    """Trả file gốc từ Drive. inline=True: trình duyệt hiển thị luôn (xem trước PDF/ảnh) thay vì lưu về máy."""
+    if not drive_file_id:
+        raise MISSING_FILE
+    media_type = MIME_TYPES.get(_extension(file_name), "application/octet-stream")
+    disposition = "inline" if inline else "attachment"
+    try:
+        response = google_drive.open_download(drive_file_id)
+    except google_drive.DriveError as exc:
+        raise http_error(exc) from exc
+    headers = {
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(file_name)}",
+    }
+    return StreamingResponse(google_drive.iter_download(response), media_type=media_type, headers=headers)
 
 
 # ---------- Xem trước ----------
@@ -198,19 +198,21 @@ def preview_pdf_response(preview_drive_file_id: str, file_name: str):
     return StreamingResponse(google_drive.iter_download(response), media_type="application/pdf", headers=headers)
 
 
-def preview_response(drive_file_id: str | None, file_url: str, file_name: str, preview_drive_file_id: str | None):
+def preview_response(drive_file_id: str | None, file_name: str, preview_drive_file_id: str | None):
+    if not drive_file_id:
+        raise MISSING_FILE
     if _extension(file_name) in NATIVE_PREVIEW:
-        return download_response(drive_file_id, file_url, file_name, inline=True)
+        return download_response(drive_file_id, file_name, inline=True)
     if not preview_drive_file_id:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             detail="Loại file này chưa xem trước được. Vui lòng tải về để xem.",
         )
-    return download_response(preview_drive_file_id, "", f"{Path(file_name).stem}.pdf", inline=True)
+    return download_response(preview_drive_file_id, f"{Path(file_name).stem}.pdf", inline=True)
 
 
 # ---------- Xem trước dùng chung cho mọi bảng có file trên Drive ----------
-# Bảng cần các cột id, drive_file_id, file_url, file_name, preview_drive_file_id (IssuedDocument,
+# Bảng cần các cột id, drive_file_id, file_name, preview_drive_file_id (IssuedDocument,
 # EmployeeDocument). Cột updated_at (nếu có) được giữ nguyên: tạo bản xem trước không phải là sửa.
 
 
@@ -224,7 +226,7 @@ def serve_preview(db: Session, model, row_id: int):
     row = db.get(model, row_id)
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài liệu")
-    drive_file_id, file_url, file_name = row.drive_file_id, row.file_url, row.file_name
+    drive_file_id, file_name = row.drive_file_id, row.file_name
     preview_id = row.preview_drive_file_id
     db.commit()  # không giữ kết nối DB trong lúc chuyển đổi / truyền file
     if needs_conversion(file_name) and drive_file_id:
@@ -242,7 +244,7 @@ def serve_preview(db: Session, model, row_id: int):
                 )
                 db.commit()
         preview_id = _ensure_preview_pdf(db, model, row_id, drive_file_id, file_name)
-    return preview_response(drive_file_id, file_url, file_name, preview_id)
+    return preview_response(drive_file_id, file_name, preview_id)
 
 
 def _ensure_preview_pdf(db: Session, model, row_id: int, drive_file_id: str, file_name: str) -> str:

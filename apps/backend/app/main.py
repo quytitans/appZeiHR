@@ -1,8 +1,5 @@
-from pathlib import Path
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.modules.access.router import router as access_router
@@ -27,8 +24,8 @@ app.add_middleware(
     expose_headers=["Content-Disposition"],
 )
 
-Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
-app.mount("/files", StaticFiles(directory=settings.UPLOAD_DIR), name="files")
+# Không phục vụ file tĩnh nào từ ổ đĩa server: file đính kèm nằm trên Google Drive, tải qua API có kiểm
+# tra quyền; ảnh đại diện cũng chỉ trả qua API có đăng nhập.
 
 api_router_prefix = settings.API_V1_PREFIX
 app.include_router(auth_router, prefix=api_router_prefix)

@@ -399,10 +399,10 @@ def get_document(db: Session, employee_id: int, document_id: int) -> EmployeeDoc
 
 
 def delete_document(db: Session, document: EmployeeDocument) -> None:
-    """Xóa hẳn tài liệu: file trên Drive (cả bản PDF xem trước) hoặc trên đĩa (file cũ), rồi bản ghi DB.
-    Raise DriveError nếu Drive không xóa được - khi đó giữ bản ghi để xóa lại sau."""
+    """Xóa hẳn tài liệu: file trên Drive (cả bản PDF xem trước), rồi bản ghi DB. Bản ghi cũ không có file
+    trên Drive thì chỉ xóa bản ghi. Raise DriveError nếu Drive không xóa được - giữ bản ghi để xóa lại sau."""
     from app.modules.documents import files
 
-    files.delete_stored(document.drive_file_id, document.file_url, document.preview_drive_file_id)
+    files.delete_stored(document.drive_file_id, document.preview_drive_file_id)
     db.delete(document)
     db.commit()

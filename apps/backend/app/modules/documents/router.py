@@ -740,7 +740,7 @@ def update_document(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail="Danh mục không tồn tại hoặc vừa bị xóa, hãy chọn lại"
             )
-        old_drive_id, old_url, old_name = document.drive_file_id, document.file_url, document.file_name
+        old_drive_id, old_name = document.drive_file_id, document.file_name
         old_preview_id = document.preview_drive_file_id
         document.preview_drive_file_id = None  # bản xem trước là của file cũ
         document.title, document.description, document.category_id = title, description, category_id
@@ -755,9 +755,9 @@ def update_document(
 
     warning = None
     try:
-        files.delete_stored(old_drive_id, old_url, old_preview_id)
+        files.delete_stored(old_drive_id, old_preview_id)
     except google_drive.DriveError:
-        files.logger.exception("Không xóa được file cũ sau khi thay file: %s (%s)", old_drive_id, old_url)
+        files.logger.exception("Không xóa được file cũ sau khi thay file: %s", old_drive_id)
         warning = f'Đã thay file, nhưng chưa xóa được file cũ "{old_name}" trên Google Drive. Cần xóa tay.'
     return DocumentUpdateOut(document=_document_out(document, False, current_user), warning=warning)
 
@@ -771,9 +771,9 @@ def download_document(
     if document is None or not _can_view_document(db, document, current_user):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài liệu")
     _ensure_can_open(document, current_user)
-    drive_file_id, file_url, file_name = document.drive_file_id, document.file_url, document.file_name
+    drive_file_id, file_name = document.drive_file_id, document.file_name
     _record_view(db, document, current_user)  # commit luôn -> trả kết nối DB trước khi truyền file
-    return files.download_response(drive_file_id, file_url, file_name)
+    return files.download_response(drive_file_id, file_name)
 
 
 @router.get("/{document_id}/preview")
@@ -1039,7 +1039,7 @@ def purge_document(document_id: int, db: Session = Depends(get_db)):
     """Xóa vĩnh viễn 1 tài liệu: xóa file thật trước, xong mới xóa thông tin trong DB (lỗi thì bấm lại được)."""
     document = _get_archived_document(db, document_id)
     try:
-        files.delete_stored(document.drive_file_id, document.file_url, document.preview_drive_file_id)
+        files.delete_stored(document.drive_file_id, document.preview_drive_file_id)
     except google_drive.DriveError as exc:
         raise files.http_error(exc) from exc
     group = document.group

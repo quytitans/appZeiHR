@@ -14,11 +14,11 @@ Stack: Python FastAPI + SQLAlchemy 2.0 + Alembic (backend) · MySQL 8 · React +
 
 User là người code duy nhất nhưng làm trên nhiều máy. Bộ nhớ (memory) của Claude nằm riêng từng máy, nên quy tắc phải ghi ở đây.
 - **Không tạo nhánh riêng.** User nói "commit" / "push" = commit thẳng lên `main` rồi `git push origin main`, không hỏi lại. Ghi đè quy tắc mặc định "đang ở nhánh mặc định thì tạo nhánh trước".
-- **Khi user bảo "pull code"** (bắt đầu làm ở 1 máy): `git fetch --all --prune` → báo nếu có nhánh nào trên remote chứa commit chưa nằm trong `main` (đã từng mất code vì code nằm ở nhánh `feature/...`) → `git pull` → `docker compose up -d --build` (tự chạy migration, cài lại thư viện nếu requirements/package.json đổi).
+- **Khi user bảo "pull code"** (bắt đầu làm ở 1 máy): `git fetch --all --prune` → báo nếu có nhánh nào trên remote chứa commit chưa nằm trong `main` (đã từng mất code vì code nằm ở nhánh `feature/...`) → `git pull` → `docker compose up -d --build` (tự chạy migration, cài lại thư viện nếu requirements/package.json đổi). **Nếu `package.json` đổi** thì phải thêm `--renew-anon-volumes` (hoặc chạy `docker compose up -d --build --renew-anon-volumes frontend`): `node_modules` của frontend nằm trên volume ẩn danh, Compose giữ lại bản cũ khi tạo lại container → Vite báo `Failed to resolve import "<thư viện mới>"` dù image đã build lại.
 - **Khi commit/push** (trước khi rời máy): kiểm tra không còn file chưa commit và `main` không đi trước `origin/main`.
 - **Trước khi đổi model / tạo migration:** pull trước, tránh 2 máy cùng sinh migration từ 1 gốc (Alembic báo nhiều head; nếu đã xảy ra thì `alembic merge`).
 - Trên Windows, commit message có tiếng Việt/dấu ngoặc kép: viết ra file rồi `git commit -F <file>` (Bash heredoc). PowerShell 5.1 làm vỡ chuỗi khi truyền cho git.
-- **Không đi theo git, mỗi máy tự có:** `.env` (secret, gồm bộ `GOOGLE_*`), dữ liệu MySQL, thư mục `apps/backend/uploads/`. Đừng coi dữ liệu nhập ở máy dev này là sẽ có ở máy khác.
+- **Không đi theo git, mỗi máy tự có:** `.env` (secret, gồm bộ `GOOGLE_*`), dữ liệu MySQL, thư mục ảnh đại diện `apps/backend/avatars/`. Đừng coi dữ liệu nhập ở máy dev này là sẽ có ở máy khác.
 
 ## Khôi phục môi trường dev trên máy mới (làm theo đúng thứ tự)
 
@@ -77,7 +77,7 @@ Nếu 1 trong 3 lỗi trên xuất hiện lại, đó là do requirements.txt ho
 
 ## Chạy không dùng Docker (khi cần debug riêng backend/frontend)
 
-Xem [README.md](README.md) mục "Chạy thủ công". Lưu ý: `apps/backend/uploads/` (file PDF hợp đồng đã upload) không nằm trong git, sẽ trống trên máy mới — bình thường, không phải lỗi.
+Xem [README.md](README.md) mục "Chạy thủ công". Lưu ý: file đính kèm nằm trên Google Drive, máy chưa cấu hình `GOOGLE_*` thì không xem/upload file được — bình thường, các phần khác vẫn chạy.
 
 ## Nguyên tắc thiết kế: admin cấu hình ngay tại màn tương ứng
 
@@ -85,6 +85,13 @@ User chốt hướng thiết kế: **System Admin (`ACCESS_ADMIN_ROLES`) có quy
 - Dữ liệu cấu hình của 1 chức năng (danh mục, phòng ban, chức vụ...) = nút chỉ admin thấy, đặt trong màn đó, mở popup/modal quản lý. Ví dụ: nút **Danh mục** trong trang nhóm tài liệu; nút **Phòng ban & chức vụ** trong Hồ sơ nhân sự (thay cho trang `/master-data` cũ, link cũ tự chuyển về `/personnel`).
 - Người không phải admin: nút **không hiển thị** (không hiện mờ), API ghi trả 403 qua `require_roles(*ACCESS_ADMIN_ROLES)`; API đọc dùng chung (dropdown) vẫn mở.
 - Phân quyền xem dùng mẫu ở mục "Phân quyền xem theo chức danh / tài khoản" bên dưới.
+
+## Lưu trữ file: KHÔNG lưu trên server
+
+User chốt: **mọi file đính kèm lưu trên Google Drive**, không ghi file lên ổ đĩa server, không phục vụ file tĩnh (`/files/...` đã bỏ). Ngoại lệ duy nhất user đã duyệt: **ảnh đại diện đã nén** (`app/common/images.py`, `AVATAR_DIR`, chỉ trả qua API có đăng nhập).
+- Chức năng mới có file (hợp đồng, đính kèm đơn nghỉ...): dùng `app/modules/documents/files.py` (`validate_upload`, `upload_to_drive`, `download_response`, `serve_preview`, `delete_stored`), lưu `drive_file_id`, tải qua endpoint có kiểm tra quyền.
+- Xuất file (Excel...) tạo trong bộ nhớ (`BytesIO`), không ghi ra đĩa. Script seed cũng không ghi file ra đĩa.
+- Bản ghi cũ không có `drive_file_id` = mất file: tải/xem trả 404, admin upload lại.
 
 ## Quy ước code khi thêm tính năng mới
 
@@ -135,10 +142,10 @@ User sẽ áp dụng kiểu phân quyền này ở nhiều chỗ khác. Khi đư
 - `ConfirmDialog` — hộp xác nhận chuẩn của app; **không dùng `window.confirm()`** ở bất kỳ đâu (tone `brand` | `danger`; thao tác mất dữ liệu vĩnh viễn phải thêm `confirmPhrase` để bắt gõ chữ xác nhận).
 - `ModuleGuard` (`components/layout/`) + hook `useVisibleModules` — ẩn/chặn chức năng chính theo quyền.
 
-**Hạn chế đã biết:** file tĩnh phục vụ qua `/files/...` không kiểm tra đăng nhập/quyền — ai có link vẫn tải được. Nếu đối tượng được phân quyền có file đính kèm nhạy cảm, cần chuyển tải file qua endpoint có kiểm tra `can_view_...` — mẫu: Tài liệu văn bản ban hành lưu file riêng tư trên Google Drive (`app/common/google_drive.py`, `app/modules/documents/files.py`), tải qua `GET /documents/{id}/download`. Không trả `file_url` ra API.
+**File đính kèm của đối tượng được phân quyền:** tải qua endpoint có kiểm tra `can_view_...` (không có link file công khai) — mẫu: Tài liệu văn bản ban hành lưu file riêng tư trên Google Drive (`app/common/google_drive.py`, `app/modules/documents/files.py`), tải qua `GET /documents/{id}/download`. Không trả `file_url` ra API.
 
 ## Khi cần chi tiết hơn
 
 - [README.md](README.md) — chạy dự án, kiến trúc backend/frontend tóm tắt.
-- [DEPLOYMENT.md](DEPLOYMENT.md) — deploy lên hosting thật (biến môi trường production, object storage cho file upload, tách release/start command). **Mục 9 = bảng mọi cấu hình phân quyền mặc định** và chỗ seed của từng cái: đổi/thêm mặc định nào thì cập nhật bảng đó.
+- [DEPLOYMENT.md](DEPLOYMENT.md) — deploy lên hosting thật (biến môi trường production, lưu file trên Google Drive, volume cho ảnh đại diện, tách release/start command). **Mục 9 = bảng mọi cấu hình phân quyền mặc định** và chỗ seed của từng cái: đổi/thêm mặc định nào thì cập nhật bảng đó.
 - [srs_quan_ly_nhan_su.md](srs_quan_ly_nhan_su.md) mục 6 — snapshot chi tiết nhất về hiện trạng code, cập nhật mỗi khi có thay đổi lớn.

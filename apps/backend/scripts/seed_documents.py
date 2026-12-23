@@ -1,6 +1,8 @@
 """Seed dữ liệu TEST cho phân hệ Tài liệu văn bản ban hành: 9 nhóm nghiệp vụ, danh mục tài liệu
-và tài liệu mẫu kèm file PDF thật (sinh tự động, nội dung giả) trong uploads/documents/ để link
-tải hoạt động.
+và tài liệu mẫu kèm file PDF sinh tự động (nội dung giả).
+
+KHÔNG ghi file ra ổ đĩa server. Máy đã cấu hình Google Drive (GOOGLE_*): PDF mẫu được đẩy lên Drive,
+xem/tải được như tài liệu thật. Chưa cấu hình: chỉ tạo bản ghi, mở file sẽ báo "chưa có file".
 
 KHÔNG chạy trên production. Chạy tay khi cần:
     docker compose exec backend python scripts/seed_documents.py
@@ -10,23 +12,20 @@ Nếu DB còn dữ liệu tài liệu từ bản seed cũ (trước khi có nhó
 tài liệu + danh mục + file PDF cũ rồi seed lại từ đầu.
 """
 
+import io
 import os
 import sys
 import unicodedata
-import uuid
 from datetime import datetime, timedelta
-from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app.common.storage import delete_stored_file
-from app.core.config import settings
+from app.common import google_drive
 from app.db.base import Base  # noqa: F401 - nạp toàn bộ model registry trước khi query
 from app.db.session import SessionLocal
 from app.models.document import DEFAULT_CATEGORY_NAME, DocumentCategory, DocumentGroup, DocumentStatus, IssuedDocument
 
 MARKER_GROUP_CODE = "CHUNG"
-UPLOAD_SUBDIR = "documents"
 
 # (mã, tên, mô tả) - thứ tự trong list = thứ tự hiển thị
 GROUPS = [
@@ -147,7 +146,11 @@ def _clear_old_seed(db) -> None:
     """Xóa dữ liệu tài liệu từ bản seed cũ (chưa có nhóm nghiệp vụ)."""
     old_docs = db.query(IssuedDocument).all()
     for doc in old_docs:
-        delete_stored_file(doc.file_url)
+        if doc.drive_file_id:
+            try:
+                google_drive.delete_file(doc.drive_file_id)
+            except google_drive.DriveError as exc:
+                print(f"  Không xóa được file Drive {doc.drive_file_id}: {exc}")
         db.delete(doc)
     db.flush()
     db.query(DocumentCategory).delete()
@@ -177,41 +180,57 @@ def main() -> None:
                 group.categories.append(categories[group_code, cat_code])
         db.add_all(groups.values())
 
-        upload_dir = Path(settings.UPLOAD_DIR) / UPLOAD_SUBDIR
-        upload_dir.mkdir(parents=True, exist_ok=True)
+        use_drive = google_drive.is_configured()
+        uploaded: list[str] = []  # id file đã lên Drive - lỗi giữa chừng thì gỡ hết, không để file mồ côi
 
         now = datetime.now().replace(microsecond=0)
-        for group_code, cat_code, title, description, file_name, doc_status, days_ago in DOCUMENTS:
-            stored_name = f"{uuid.uuid4().hex}.pdf"
-            pdf = build_pdf(
-                [
-                    title,
-                    f"Nhom nghiep vu: {groups[group_code].name} - Danh muc: {categories[group_code, cat_code].name}",
-                    description,
-                    "Zei Group - tai lieu mau phuc vu moi truong dev (du lieu gia).",
-                ]
-            )
-            (upload_dir / stored_name).write_bytes(pdf)
+        try:
+            for group_code, cat_code, title, description, file_name, doc_status, days_ago in DOCUMENTS:
+                drive_file_id, file_url, file_size = None, "", None
+                if use_drive:
+                    pdf = build_pdf(
+                        [
+                            title,
+                            f"Nhom nghiep vu: {groups[group_code].name} - "
+                            f"Danh muc: {categories[group_code, cat_code].name}",
+                            description,
+                            "HKMedi - tai lieu mau phuc vu moi truong dev (du lieu gia).",
+                        ]
+                    )
+                    stored = google_drive.upload_file(io.BytesIO(pdf), len(pdf), file_name, "application/pdf")
+                    uploaded.append(stored.id)
+                    drive_file_id, file_url, file_size = stored.id, stored.link, len(pdf)
 
-            created = now - timedelta(days=days_ago, hours=len(title) % 9)
-            db.add(
-                IssuedDocument(
-                    title=title,
-                    description=description,
-                    group=groups[group_code],
-                    category=categories[group_code, cat_code],
-                    file_name=file_name,
-                    file_url=f"/files/{UPLOAD_SUBDIR}/{stored_name}",
-                    status=doc_status,
-                    created_at=created,
-                    updated_at=created,
+                created = now - timedelta(days=days_ago, hours=len(title) % 9)
+                db.add(
+                    IssuedDocument(
+                        title=title,
+                        description=description,
+                        group=groups[group_code],
+                        category=categories[group_code, cat_code],
+                        file_name=file_name,
+                        file_url=file_url,
+                        drive_file_id=drive_file_id,
+                        file_size=file_size,
+                        status=doc_status,
+                        created_at=created,
+                        updated_at=created,
+                    )
                 )
-            )
+            db.commit()
+        except Exception:
+            db.rollback()
+            for file_id in uploaded:
+                try:
+                    google_drive.delete_file(file_id)
+                except google_drive.DriveError:
+                    print(f"  File mồ côi trên Drive, cần xóa tay: {file_id}")
+            raise
 
-        db.commit()
+        where = "file PDF trên Google Drive" if use_drive else "CHƯA có file (chưa cấu hình Google Drive)"
         print(
             f"Đã seed {len(GROUPS)} nhóm nghiệp vụ, {len(CATEGORIES) + 1} danh mục mỗi nhóm, "
-            f"{len(DOCUMENTS)} tài liệu (file PDF trong {upload_dir})."
+            f"{len(DOCUMENTS)} tài liệu ({where})."
         )
     finally:
         db.close()

@@ -6,12 +6,10 @@ Chạy 1 lần sau khi nâng cấp (an toàn khi chạy lại - chỉ xử lý d
 
 import os
 import sys
-from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.common import google_drive
-from app.core.config import settings
 from app.db.base import Base  # noqa: F401 - nạp toàn bộ model registry trước khi query
 from app.db.session import SessionLocal
 from app.models.document import IssuedDocument
@@ -24,11 +22,9 @@ def main() -> None:
         filled, failed = 0, 0
         for doc in documents:
             try:
-                if doc.drive_file_id:
-                    doc.file_size = google_drive.get_size(doc.drive_file_id)
-                elif doc.file_url.startswith("/files/"):
-                    path = Path(settings.UPLOAD_DIR) / doc.file_url.removeprefix("/files/")
-                    doc.file_size = path.stat().st_size if path.is_file() else None
+                if not doc.drive_file_id:
+                    continue  # bản ghi cũ không có file trên Drive
+                doc.file_size = google_drive.get_size(doc.drive_file_id)
             except google_drive.DriveError as exc:
                 failed += 1
                 print(f"  Lỗi #{doc.id} {doc.file_name}: {exc}")

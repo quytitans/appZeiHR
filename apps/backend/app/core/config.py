@@ -21,13 +21,10 @@ class Settings(BaseSettings):
     # Ngưỡng ngày cảnh báo hợp đồng sắp hết hạn (SRS 3.2)
     CONTRACT_EXPIRY_WARNING_DAYS: list[int] = [30, 60]
 
-    # Upload tài liệu đính kèm (SRS 3.1.2.A) - lưu đĩa cục bộ cho môi trường tự host.
-    # Khi deploy lên hosting có nhiều instance / ổ đĩa không bền vững, thay bằng object
-    # storage (S3-compatible) - xem DEPLOYMENT.md.
-    UPLOAD_DIR: str = "uploads"
-    # Ảnh đại diện đã nén (vài KB/ảnh). Không mount công khai như UPLOAD_DIR - chỉ trả qua API có đăng nhập
+    # KHÔNG lưu file trên ổ đĩa server: mọi file đính kèm nằm trên Google Drive (xem bên dưới).
+    # Ngoại lệ duy nhất user đã duyệt: ảnh đại diện đã nén (vài KB/ảnh), không mount công khai -
+    # chỉ trả qua API có đăng nhập (app/common/images.py).
     AVATAR_DIR: str = "avatars"
-    MAX_UPLOAD_SIZE_MB: int = 10
 
     # Tài liệu văn bản ban hành: file thật nằm trên Google Drive - xem app/common/google_drive.py
     GOOGLE_DRIVE_FOLDER_ID: str = ""
@@ -48,10 +45,6 @@ class Settings(BaseSettings):
         if "/folders/" in value:
             value = value.split("/folders/", 1)[1]
         return value.split("?")[0].split("/")[0]
-
-    @property
-    def max_upload_size_bytes(self) -> int:
-        return self.MAX_UPLOAD_SIZE_MB * 1024 * 1024
 
     @property
     def cors_origins_list(self) -> list[str]:

@@ -300,7 +300,7 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
 - **Sinh mã nhân viên:** `employee_code_base()` và `generate_employee_code()` trong `app/modules/personnel/service.py`. Bảng `employee_code_registry` lưu mọi mã đã cấp (chỉ ghi thêm, không xóa).
 - **Tài liệu:** bảng `employee_documents`.
   - Loại tài liệu: `employment_contract` / `contract_appendix` / `other`.
-  - File lưu đĩa cục bộ `apps/backend/uploads/` (không có trong git).
+  - File lưu riêng tư trên Google Drive, tải/xem qua API có kiểm tra quyền. Bản ghi cũ từng lưu trên đĩa (`uploads/`) không còn mở được, cần upload lại.
 - **API** (`/api/v1/personnel`):
   - `GET|POST /employees`, `GET|PUT /employees/{id}`, `GET /employees/code-preview?full_name=`
   - `POST /employees/{id}/documents?doc_type=`, `DELETE /employees/{id}/documents/{doc_id}`

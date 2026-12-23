@@ -549,9 +549,9 @@ def download_employee_document(
     employee_id: int, document_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
     document = _document_for(db, employee_id, document_id, current_user)
-    drive_file_id, file_url, file_name = document.drive_file_id, document.file_url, document.file_name
+    drive_file_id, file_name = document.drive_file_id, document.file_name
     db.commit()  # không giữ kết nối DB trong lúc truyền file
-    return files.download_response(drive_file_id, file_url, file_name)
+    return files.download_response(drive_file_id, file_name)
 
 
 @router.get("/employees/{employee_id}/documents/{document_id}/preview")
