@@ -300,7 +300,8 @@ function ArchiveRow({
       </td>
       {canManage && (
         <td className="block md:table-cell md:px-4 md:py-2.5">
-          <div className="flex flex-wrap gap-2">
+          {/* Desktop: 2 nút luôn nằm cùng 1 dòng; mobile (thẻ) được xuống dòng */}
+          <div className="flex flex-wrap gap-2 md:flex-nowrap">
             <button
               type="button"
               onClick={onRestore}
@@ -653,7 +654,8 @@ export function DocumentArchivePage() {
                   <th className="w-44 px-4 py-3">
                     <SortHeader label={SORT_LABELS.deleted_at} field="deleted_at" {...sortProps} />
                   </th>
-                  {isAdmin && <th className="w-64 px-4 py-3">Thao tác</th>}
+                  {/* w-px + nowrap: cột co vừa đúng 2 nút thao tác, phần dư nhường cho cột Tên */}
+                  {isAdmin && <th className="w-px whitespace-nowrap px-4 py-3">Thao tác</th>}
                 </tr>
               </thead>
               <tbody className="block divide-y divide-slate-100 md:table-row-group">
