@@ -1,7 +1,6 @@
 
 import { Icon } from "@/components/ui/Icon";
 import { EmployeeAvatar } from "@/features/personnel/components/EmployeeAvatar";
-import { EmployeeDocumentsLink } from "@/features/personnel/components/EmployeeDocumentsLink";
 import { EmployeeNameLink } from "@/features/personnel/components/EmployeeNameLink";
 import { StatusBadge } from "@/features/personnel/components/StatusBadge";
 import { SORT_LABELS, type Employee, type SortBy, type SortDir } from "@/types/personnel";
@@ -11,16 +10,16 @@ interface EmployeeTableProps {
   sortBy: SortBy;
   sortDir: SortDir;
   onSortChange: (sortBy: SortBy) => void;
-  onViewDocuments: (employee: Employee) => void;
   /** Chỉ admin: hiện cột Thao tác, nút sửa mở popup sửa hồ sơ */
   canEdit: boolean;
-  /** Quyền "Xem chi tiết hồ sơ" / "Xem file đính kèm" (GET /personnel/permissions) */
+  /** Quyền "Xem chi tiết hồ sơ" (GET /personnel/permissions) */
   canViewDetail: boolean;
-  canViewFiles: boolean;
   onEdit?: (employee: Employee) => void;
 }
 
 const thClass = "px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500";
+// Bảng desktop không hiện cột Tài liệu (thẻ mobile, trang chi tiết, xuất Excel... vẫn giữ)
+const TABLE_COLUMNS = (Object.keys(SORT_LABELS) as SortBy[]).filter((field) => field !== "document_count");
 const iconButton =
   "rounded-md p-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-30";
 
@@ -60,10 +59,8 @@ export function EmployeeTable({
   sortBy,
   sortDir,
   onSortChange,
-  onViewDocuments,
   canEdit,
   canViewDetail,
-  canViewFiles,
   onEdit,
 }: EmployeeTableProps) {
   return (
@@ -72,7 +69,7 @@ export function EmployeeTable({
         <thead>
           <tr className="border-b border-slate-200 bg-brand-50/70">
             <th className="px-4 py-3 font-medium" />
-            {(Object.keys(SORT_LABELS) as SortBy[]).map((field) => (
+            {TABLE_COLUMNS.map((field) => (
               <th key={field} className="px-4 py-3">
                 <SortHeader
                   label={SORT_LABELS[field]!}
@@ -102,9 +99,6 @@ export function EmployeeTable({
                 <td className="px-4 py-3 text-slate-500">{employee.department?.name ?? "—"}</td>
                 <td className="px-4 py-3">
                   <StatusBadge status={employee.status} />
-                </td>
-                <td className="px-4 py-3">
-                  <EmployeeDocumentsLink employee={employee} onView={onViewDocuments} canView={canViewFiles} />
                 </td>
                 {canEdit && (
                   <td className="px-4 py-2">

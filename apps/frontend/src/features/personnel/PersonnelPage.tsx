@@ -330,10 +330,8 @@ export function PersonnelPage() {
                 sortBy={sortBy}
                 sortDir={sortDir}
                 onSortChange={handleSortChange}
-                onViewDocuments={setDocumentsEmployee}
                 canEdit={isAdmin}
                 canViewDetail={!!perms?.can_view_detail}
-                canViewFiles={!!perms?.can_view_files}
                 onEdit={setEditingEmployee}
               />
               <EmployeeCardList
