@@ -368,7 +368,7 @@ docker compose exec backend python scripts/seed_test_data.py
 
 **Nút "Dev · đổi tài khoản" ở chân trang (TẠM THỜI):**
 - File: `src/components/layout/DevRoleSwitcher.tsx`. Chỉ hiện khi chạy dev.
-- Dropdown liệt kê 18 tài khoản test theo nhóm; chọn tài khoản nào là đăng nhập ngay bằng tài khoản đó.
+- Dropdown mỗi vai trò 1 tài khoản (lanvt → ducpm → hangvt là 1 chuỗi duyệt, + CEO, HR, Admin); chọn tài khoản nào là đăng nhập ngay bằng tài khoản đó.
 - Danh sách trong dropdown phải khớp với seed.
 - **Xóa file này và dòng `<DevRoleSwitcher />` trong `PageShell.tsx` khi hoàn thiện app.**
 

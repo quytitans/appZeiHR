@@ -14,52 +14,23 @@ import { useAuthStore } from "@/store/authStore";
 const TEST_PASSWORD = "Test@123";
 
 interface TestAccount {
+  group: string;
   name: string;
   email: string;
   note?: string;
   password?: string;
 }
 
-const ACCOUNT_GROUPS: { label: string; accounts: TestAccount[] }[] = [
-  {
-    label: "Nhân viên",
-    accounts: [
-      { name: "Hoàng Quốc Huy", email: "huyhq1@zeigroup.test", note: "IT" },
-      { name: "Vũ Thị Lan", email: "lanvt@zeigroup.test", note: "IT" },
-      { name: "Đặng Văn Long", email: "longdv@zeigroup.test", note: "IT" },
-      { name: "Kiều Văn Khoa", email: "khoakv@zeigroup.test", note: "IT" },
-      { name: "Mai Văn Sơn", email: "sonmv@zeigroup.test", note: "Kế toán" },
-      { name: "Cao Thị Thảo", email: "thaoct@zeigroup.test", note: "Kế toán" },
-      { name: "Bùi Thanh Tâm", email: "tambt@zeigroup.test", note: "Kế toán" },
-      { name: "Ngô Văn Nam", email: "namnv@zeigroup.test", note: "Kinh doanh" },
-      { name: "Dương Thị Oanh", email: "oanhdt@zeigroup.test", note: "Kinh doanh" },
-      { name: "Đinh Viết Long", email: "longdv1@zeigroup.test", note: "Kinh doanh" },
-    ],
-  },
-  {
-    label: "Trưởng phòng",
-    accounts: [
-      { name: "Phạm Minh Đức", email: "ducpm@zeigroup.test", note: "IT" },
-      { name: "Trịnh Thị Quyên", email: "quyentt@zeigroup.test", note: "Kế toán" },
-      { name: "Đỗ Thị Mai", email: "maidt@zeigroup.test", note: "Kinh doanh" },
-    ],
-  },
-  {
-    label: "Giám đốc",
-    accounts: [
-      { name: "Nguyễn Văn An", email: "annv@zeigroup.test", note: "Kinh doanh" },
-      { name: "Vũ Thị Hằng", email: "hangvt@zeigroup.test", note: "Vận hành" },
-    ],
-  },
-  { label: "CEO", accounts: [{ name: "Trương Minh Khải", email: "khaitm@zeigroup.test" }] },
-  { label: "HR", accounts: [{ name: "Trần Thị Bình", email: "binhtt@zeigroup.test" }] },
-  {
-    label: "Admin",
-    accounts: [{ name: "System Admin", email: "admin@hrm.local", password: "Admin@123" }],
-  },
+/** Mỗi vai trò 1 tài khoản. Nhân viên -> Trưởng phòng -> Giám đốc là 1 chuỗi quản lý trực tiếp
+ *  (lanvt -> ducpm -> hangvt) để đổi lần lượt test được trọn luồng duyệt nghỉ phép. */
+const ACCOUNTS: TestAccount[] = [
+  { group: "Nhân viên", name: "Vũ Thị Lan", email: "lanvt@zeigroup.test", note: "IT" },
+  { group: "Trưởng phòng", name: "Phạm Minh Đức", email: "ducpm@zeigroup.test", note: "IT · quản lý Lan" },
+  { group: "Giám đốc", name: "Vũ Thị Hằng", email: "hangvt@zeigroup.test", note: "Vận hành · quản lý Đức" },
+  { group: "CEO", name: "Trương Minh Khải", email: "khaitm@zeigroup.test" },
+  { group: "HR", name: "Trần Thị Bình", email: "binhtt@zeigroup.test" },
+  { group: "Admin", name: "System Admin", email: "admin@hrm.local", password: "Admin@123" },
 ];
-
-const ALL_ACCOUNTS = ACCOUNT_GROUPS.flatMap((g) => g.accounts.map((a) => ({ ...a, group: g.label })));
 
 export function DevRoleSwitcher() {
   const queryClient = useQueryClient();
@@ -88,7 +59,7 @@ export function DevRoleSwitcher() {
 
   if (!import.meta.env.DEV) return null;
 
-  const current = ALL_ACCOUNTS.find((a) => a.email === currentEmail);
+  const current = ACCOUNTS.find((a) => a.email === currentEmail);
 
   async function switchTo(account: TestAccount) {
     setPending(account.email);
@@ -121,39 +92,35 @@ export function DevRoleSwitcher() {
       </button>
 
       {open && (
-        <div className="absolute bottom-full left-0 z-40 mb-2 max-h-[60vh] w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
-          {ACCOUNT_GROUPS.map((group) => (
-            <div key={group.label}>
-              <p className="sticky top-0 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                {group.label} ({group.accounts.length})
-              </p>
-              {group.accounts.map((acc) => {
-                const active = acc.email === currentEmail;
-                return (
-                  <button
-                    key={acc.email}
-                    type="button"
-                    disabled={pending !== null}
-                    onClick={() => switchTo(acc)}
-                    className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm disabled:opacity-60 ${
-                      active ? "bg-brand-50 text-brand-700" : "text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">{acc.name}</span>
-                      <span className="block truncate text-xs text-slate-400">
-                        {acc.email}
-                        {acc.note && ` · ${acc.note}`}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-xs">
-                      {pending === acc.email ? "..." : active ? "Đang dùng" : ""}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
+        <div className="absolute bottom-full left-0 z-40 mb-2 w-full overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+          {ACCOUNTS.map((acc) => {
+            const active = acc.email === currentEmail;
+            return (
+              <button
+                key={acc.email}
+                type="button"
+                disabled={pending !== null}
+                onClick={() => switchTo(acc)}
+                className={`flex w-full items-center gap-3 px-3 py-2 text-left text-sm disabled:opacity-60 ${
+                  active ? "bg-brand-50 text-brand-700" : "text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                <span className="w-24 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  {acc.group}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{acc.name}</span>
+                  <span className="block truncate text-xs text-slate-400">
+                    {acc.email}
+                    {acc.note && ` · ${acc.note}`}
+                  </span>
+                </span>
+                <span className="shrink-0 text-xs">
+                  {pending === acc.email ? "..." : active ? "Đang dùng" : ""}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
       {error && <p className="mt-1 text-center text-xs text-red-600">{error}</p>}
