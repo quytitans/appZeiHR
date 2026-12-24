@@ -1,13 +1,16 @@
 import re
 import unicodedata
+from contextlib import contextmanager
 from datetime import date, timedelta
 
-from sqlalchemy import func, or_, select
+from fastapi import HTTPException, status
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.common.dates import today_vn
 from app.core.security import DEFAULT_ACCOUNT_PASSWORD, hash_password
+from app.db.session import engine
 from app.models.personnel import (
     Department,
     Employee,
@@ -33,7 +36,7 @@ from app.modules.personnel.schemas import (
 _NON_EMPLOYEE_FIELDS = {"role"}
 
 # Ghi chú nội bộ: chỉ người có quyền xem chi tiết hồ sơ thấy, kể cả chính nhân viên cũng không thấy
-INTERNAL_FIELDS = ("notes", "records_note")
+INTERNAL_FIELDS = ("notes", "records_note", "records_url")
 
 # Dùng khi họ tên không còn chữ cái nào sau khi bỏ dấu/ký tự đặc biệt
 EMPLOYEE_CODE_FALLBACK = "nv"
@@ -312,6 +315,52 @@ def national_id_exists(db: Session, national_id: str, exclude_id: int | None = N
     if exclude_id:
         query = query.filter(Employee.id != exclude_id)
     return db.query(query.exists()).scalar()
+
+
+def normalize_phone(phone: str | None) -> str | None:
+    """Dạng chuẩn để so trùng: bỏ khoảng trắng, dấu chấm..., đổi +84 / 84 thành 0."""
+    digits = re.sub(r"\D", "", phone or "")
+    if len(digits) == 11 and digits.startswith("84"):
+        digits = "0" + digits[2:]
+    return digits or None
+
+
+def phone_exists(db: Session, phone: str | None, exclude_id: int | None = None) -> bool:
+    target = normalize_phone(phone)
+    if target is None:
+        return False
+    query = db.query(Employee.phone).filter(Employee.phone.is_not(None))
+    if exclude_id:
+        query = query.filter(Employee.id != exclude_id)
+    return any(normalize_phone(existing) == target for (existing,) in query)
+
+
+@contextmanager
+def _named_lock(db: Session, name: str, wait_seconds: int):
+    """Khóa toàn hệ thống theo tên. Dùng kết nối riêng vì khóa của MySQL gắn với kết nối, mà Session trả kết nối về pool sau mỗi commit.
+
+    Gọi khi `db` chưa có thay đổi nào chờ ghi: có khóa xong thì commit để mở transaction mới, nếu không
+    (REPEATABLE READ) sẽ không thấy người mà phiên trước vừa thêm trong lúc mình chờ khóa."""
+    with engine.connect() as connection:
+        if connection.execute(text("SELECT GET_LOCK(:name, :wait)"), {"name": name, "wait": wait_seconds}).scalar() != 1:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Hệ thống đang bận, vui lòng thử lại"
+            )
+        try:
+            db.commit()
+            yield
+        finally:
+            connection.execute(text("SELECT RELEASE_LOCK(:name)"), {"name": name})
+
+
+def identity_lock(db: Session):
+    """Khóa quanh đoạn "kiểm tra trùng SĐT / CCCD rồi ghi" để 2 người thao tác cùng lúc không tạo ra bản ghi trùng."""
+    return _named_lock(db, "employee_identity", 15)
+
+
+def employee_files_lock(db: Session, employee_id: int):
+    """Khóa khi sao chép file cho 1 người: gửi lại do rớt mạng trong lúc lần trước còn chạy không tạo file trùng."""
+    return _named_lock(db, f"employee_files_{employee_id}", 60)
 
 
 def username_exists(db: Session, username: str) -> bool:

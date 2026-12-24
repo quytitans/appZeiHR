@@ -11,6 +11,13 @@ import type {
   EmployeeStats,
   PersonnelPermissions,
   EmployeePage,
+  EmployeeAttachmentLink,
+  EmployeeImportColumns,
+  EmployeeImportFiles,
+  EmployeeImportMapping,
+  EmployeeImportPreview,
+  EmployeeImportResult,
+  EmployeeImportRow,
   EmployeeStatus,
   EmployeeStatusFilter,
   Position,
@@ -258,4 +265,46 @@ export async function updatePosition(id: number, payload: PositionPayload): Prom
 
 export async function deletePosition(id: number): Promise<void> {
   await apiClient.delete(`/personnel/positions/${id}`);
+}
+
+/** Đọc các cột trong file Excel + cách ghép tự động với trường nhân sự */
+export async function readEmployeeImportColumns(file: File, sheet?: string): Promise<EmployeeImportColumns> {
+  const form = new FormData();
+  form.append("file", file);
+  const { data } = await apiClient.post<EmployeeImportColumns>("/personnel/employees/import/columns", form, {
+    params: { sheet },
+  });
+  return data;
+}
+
+/** Đọc + kiểm tra từng dòng theo cách ghép cột đã chọn, chưa ghi gì */
+export async function previewEmployeeImport(
+  file: File,
+  sheet: string,
+  mapping: EmployeeImportMapping,
+): Promise<EmployeeImportPreview> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("mapping", JSON.stringify(mapping));
+  const { data } = await apiClient.post<EmployeeImportPreview>("/personnel/employees/import/preview", form, {
+    params: { sheet },
+  });
+  return data;
+}
+
+/** Thêm đúng 1 người; đã có người trùng -> created = false */
+export async function importEmployeeRow(row: EmployeeImportRow): Promise<EmployeeImportResult> {
+  const { data } = await apiClient.post<EmployeeImportResult>("/personnel/employees/import/row", row, { timeout: 60_000 });
+  return data;
+}
+
+/** Sao chép file từ link Drive vào hồ sơ + điền Link hồ sơ nếu đang trống. Gọi lại được. */
+export async function importEmployeeFiles(
+  employeeId: number,
+  payload: { links: EmployeeAttachmentLink[]; records_url: string | null },
+): Promise<EmployeeImportFiles> {
+  const { data } = await apiClient.post<EmployeeImportFiles>(`/personnel/employees/${employeeId}/import-files`, payload, {
+    timeout: 300_000,
+  });
+  return data;
 }

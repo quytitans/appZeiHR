@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 from typing import Literal
 
@@ -82,6 +83,7 @@ class EmployeeProfileFields(BaseModel):
 
     notes: str | None = Field(default=None, max_length=5000)
     records_note: str | None = Field(default=None, max_length=5000)
+    records_url: str | None = Field(default=None, max_length=500, pattern=r"^https?://\S+$")
 
 
 class EmployeeCreate(EmployeeProfileFields):
@@ -116,6 +118,103 @@ class EmployeeCreate(EmployeeProfileFields):
     @classmethod
     def _strip_name(cls, value: str) -> str:
         return value.strip()
+
+
+def is_valid_phone(phone: str | None) -> bool:
+    return phone is not None and re.fullmatch(r"0\d{9}", phone) is not None
+
+
+class EmployeeAttachmentLink(BaseModel):
+    """1 link Google Drive (file hoặc thư mục) trong file nhập."""
+
+    doc_type: Literal["probation_contract", "employment_contract", "confidentiality", "profile"]
+    label: str = Field(max_length=100)  # tên cột, để báo lỗi
+    drive_id: str = Field(pattern=r"^[A-Za-z0-9_-]{10,100}$")
+
+
+class EmployeeImportFilesIn(BaseModel):
+    links: list[EmployeeAttachmentLink] = Field(default=[], max_length=10)
+    # Bổ sung cho người đã có: chỉ ghi khi hồ sơ đang trống
+    records_url: str | None = Field(default=None, max_length=500, pattern=r"^https?://\S+$")
+
+
+class EmployeeImportFiles(BaseModel):
+    attached: int  # số file vừa gắn
+    existing: int  # đã có sẵn trong hồ sơ
+    failed: list[str]  # thử lại được
+    skipped: list[str]  # không hỗ trợ
+
+
+class EmployeeImportRow(EmployeeProfileFields):
+    """1 người trong file nhập (đã chuẩn hóa ở bước xem trước, trình duyệt gửi lại nguyên vẹn để ghi)."""
+
+    full_name: str = Field(min_length=1, max_length=255)
+    phone: str | None = Field(default=None, max_length=30)
+    national_id: str | None = Field(default=None, pattern=r"^(\d{9}|\d{12})$")
+    gender: Gender | None = None
+    date_of_birth: date | None = None
+    start_date: date | None = None
+    status: EmployeeStatus = EmployeeStatus.ACTIVE
+    termination_date: date | None = None
+    termination_reason: str | None = Field(default=None, max_length=2000)
+    department_id: int | None = None
+    position_title: str | None = Field(default=None, max_length=255)
+
+    @model_validator(mode="after")
+    def _identifiable(self) -> "EmployeeImportRow":
+        if self.phone and not is_valid_phone(self.phone) and not self.national_id:
+            raise ValueError("Số điện thoại không hợp lệ và không có CCCD")
+        return self
+
+
+class EmployeeImportField(BaseModel):
+    field: str
+    label: str
+    required: bool
+
+
+class EmployeeImportColumn(BaseModel):
+    index: int
+    letter: str  # A, B, ... AR như trong Excel
+    title: str  # "" = cột không có tên
+    samples: list[str]
+
+
+class EmployeeImportColumns(BaseModel):
+    """Bước ghép cột: các trường nhân sự, các cột có trong file và cách ghép tự động (None = chưa ghép được)."""
+
+    sheets: list[str]
+    sheet: str
+    fields: list[EmployeeImportField]
+    columns: list[EmployeeImportColumn]
+    mapping: dict[str, int | None]
+
+
+class EmployeeImportPreviewRow(BaseModel):
+    row_number: int  # số dòng trong file Excel
+    status: Literal["new", "exists", "error"]
+    message: str | None = None  # lý do bỏ qua / lỗi
+    warnings: list[str] = []
+    full_name: str
+    phone: str | None = None
+    national_id: str | None = None
+    department: str | None = None
+    position: str | None = None
+    data: EmployeeImportRow | None = None  # có khi status = new, hoặc exists và biết rõ là ai
+    links: list[EmployeeAttachmentLink] = []  # link file đính kèm
+    employee_id: int | None = None  # người đã có (status = exists), để bổ sung file còn thiếu
+
+
+class EmployeeImportPreview(BaseModel):
+    rows: list[EmployeeImportPreviewRow]
+    new_positions: list[str]  # chức danh chưa có, sẽ được tạo khi nhập
+
+
+class EmployeeImportResult(BaseModel):
+    created: bool  # False = đã có người trùng, không ghi gì
+    employee_id: int | None = None
+    employee_code: str | None = None
+    message: str | None = None
 
 
 class EmployeeUpdate(EmployeeProfileFields):

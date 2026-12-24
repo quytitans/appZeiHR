@@ -124,6 +124,8 @@ export interface EmployeeProfileFields {
   /** Ghi chú nội bộ - null nếu người xem không có quyền xem chi tiết (kể cả chính nhân viên) */
   notes: string | null;
   records_note: string | null;
+  /** Link hồ sơ: thư mục hồ sơ gốc trên Drive của HR */
+  records_url: string | null;
 }
 
 /** Quyền của người đang đăng nhập trong Hồ sơ nhân sự */
@@ -196,6 +198,7 @@ export interface EmployeePage {
 }
 
 export interface EmployeeFormValues {
+  records_url: string;
   email: string;
   full_name: string;
   national_id: string;
@@ -277,4 +280,77 @@ export function isOnProbation(form: EmployeeFormValues): boolean {
   if (form.contract_signed_date) return false;
   if (form.probation_days !== "") return Number(form.probation_days) > 0;
   return !!form.probation_end_date || form.probation_contract_status === "signed";
+}
+
+/** 1 người đã được backend chuẩn hóa từ file, gửi lại nguyên vẹn để ghi */
+export type EmployeeImportRow = Record<string, unknown> & {
+  full_name: string;
+  records_url: string | null;
+};
+
+export interface EmployeeAttachmentLink {
+  doc_type: DocumentType;
+  label: string;
+  drive_id: string;
+}
+
+export interface EmployeeImportResult {
+  /** false = đã có người trùng, không ghi gì */
+  created: boolean;
+  employee_id: number | null;
+  employee_code: string | null;
+  message: string | null;
+}
+
+export interface EmployeeImportFiles {
+  attached: number;
+  existing: number;
+  /** Lỗi thử lại được */
+  failed: string[];
+  /** Không hỗ trợ, thử lại cũng vậy */
+  skipped: string[];
+}
+
+/** Ghép trường nhân sự với vị trí cột trong file, null = không lấy từ file */
+export type EmployeeImportMapping = Record<string, number | null>;
+
+export interface EmployeeImportColumn {
+  index: number;
+  /** A, B, ... như trong Excel */
+  letter: string;
+  /** "" = cột không có tên */
+  title: string;
+  samples: string[];
+}
+
+export interface EmployeeImportColumns {
+  sheets: string[];
+  sheet: string;
+  fields: { field: string; label: string; required: boolean }[];
+  columns: EmployeeImportColumn[];
+  /** Cách ghép tự động theo tên cột chuẩn */
+  mapping: EmployeeImportMapping;
+}
+
+export interface EmployeeImportPreviewRow {
+  row_number: number;
+  status: "new" | "exists" | "error";
+  message: string | null;
+  warnings: string[];
+  full_name: string;
+  phone: string | null;
+  national_id: string | null;
+  department: string | null;
+  position: string | null;
+  data: EmployeeImportRow | null;
+  /** Link Google Drive của file đính kèm */
+  links: EmployeeAttachmentLink[];
+  /** Người đã có (status = exists), null = không rõ là ai */
+  employee_id: number | null;
+}
+
+export interface EmployeeImportPreview {
+  rows: EmployeeImportPreviewRow[];
+  /** Chức danh chưa có trong hệ thống, sẽ được tạo khi nhập */
+  new_positions: string[];
 }

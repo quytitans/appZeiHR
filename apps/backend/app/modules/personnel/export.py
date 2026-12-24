@@ -71,6 +71,7 @@ COLUMNS: list[Column] = [
     ("HS - Giấy khai sinh", lambda e: RECORD_LABELS.get(e.hs_birth_certificate or "", ""), 12, True),
     ("HS - Xác nhận cư trú", lambda e: RECORD_LABELS.get(e.hs_residence or "", ""), 12, True),
     ("HS - Đơn xin việc", lambda e: RECORD_LABELS.get(e.hs_job_application or "", ""), 12, True),
+    ("Link hồ sơ", lambda e: e.records_url, 30, True),
     ("Note", lambda e: e.records_note, 30, True),
     # Không có trong file gốc, user yêu cầu giữ
     ("Email", lambda e: e.email, 30, True),

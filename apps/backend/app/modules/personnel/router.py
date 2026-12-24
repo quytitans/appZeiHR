@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session, selectinload
 
@@ -22,7 +22,7 @@ from app.db.session import get_db
 from app.models.personnel import Employee, EmployeeDocument, EmployeeStatus
 from app.models.user import Role, User
 from app.modules.documents import files
-from app.modules.personnel import export, service
+from app.modules.personnel import attachments, export, importer, service
 from app.modules.personnel.schemas import (
     AccountActiveIn,
     AdminSetPasswordIn,
@@ -39,6 +39,12 @@ from app.modules.personnel.schemas import (
     EmployeeOut,
     EmployeePageOut,
     EmployeeStatsOut,
+    EmployeeImportColumns,
+    EmployeeImportFiles,
+    EmployeeImportFilesIn,
+    EmployeeImportPreview,
+    EmployeeImportResult,
+    EmployeeImportRow,
     EmployeeUpdate,
     PersonnelPermissionsOut,
     PositionCreate,
@@ -293,6 +299,93 @@ def export_employees(
     )
 
 
+# ---------- Nhập từ file Excel (xem importer.py) ----------
+
+
+def _read_import_file(file: UploadFile) -> bytes:
+    """File chỉ nằm trong bộ nhớ, không lưu lại."""
+    if not (file.filename or "").lower().endswith(".xlsx"):
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Chỉ nhận file Excel định dạng .xlsx"
+        )
+    content = file.file.read(importer.MAX_FILE_MB * 1024 * 1024 + 1)
+    if len(content) > importer.MAX_FILE_MB * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=f"File vượt quá {importer.MAX_FILE_MB}MB"
+        )
+    return content
+
+
+@router.post(
+    "/employees/import/columns",
+    response_model=EmployeeImportColumns,
+    dependencies=[Depends(require_roles(*MANAGE_ROLES))],
+)
+def read_employee_import_columns(
+    file: UploadFile = File(...),
+    sheet: str | None = Query(None, description="Trang tính cần đọc, mặc định trang đầu tiên"),
+):
+    """Các cột trong file + cách ghép tự động với trường nhân sự."""
+    return importer.read_columns(_read_import_file(file), sheet)
+
+
+@router.post(
+    "/employees/import/preview",
+    response_model=EmployeeImportPreview,
+    dependencies=[Depends(require_roles(*MANAGE_ROLES))],
+)
+def preview_employee_import(
+    file: UploadFile = File(...),
+    mapping: str = Form(..., description='JSON {trường: vị trí cột}, vd {"full_name": 3}'),
+    sheet: str | None = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Đọc + kiểm tra từng dòng theo cách ghép cột đã chọn, không ghi gì."""
+    columns = importer.parse_mapping(mapping)
+    return importer.preview(db, _read_import_file(file), sheet, columns, current_user.role in CONFIG_ROLES)
+
+
+@router.post(
+    "/employees/import/row",
+    response_model=EmployeeImportResult,
+    dependencies=[Depends(require_roles(*MANAGE_ROLES))],
+)
+def import_employee_row(
+    payload: EmployeeImportRow, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    """Thêm đúng 1 người (kèm tài khoản). Đã có người trùng SĐT / CCCD / họ tên + ngày sinh -> created=false, không ghi gì."""
+    with service.identity_lock(db):
+        return importer.import_row(db, payload, current_user.role in CONFIG_ROLES)
+
+
+@router.post(
+    "/employees/{employee_id}/import-files",
+    response_model=EmployeeImportFiles,
+    dependencies=[Depends(require_roles(*MANAGE_ROLES))],
+)
+def import_employee_files(
+    employee_id: int,
+    payload: EmployeeImportFilesIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Sao chép file từ các link Drive trong file nhập vào hồ sơ + điền Link hồ sơ nếu đang trống. Gọi lại được:
+    file đã có thì bỏ qua, ô đã có giá trị thì giữ nguyên."""
+    _require(_perms(db, current_user).files, "Bạn không được phân quyền xem file đính kèm nên không nhập file được")
+    employee = _get_or_404(db, employee_id)
+    if payload.records_url and not employee.records_url:
+        employee.records_url = payload.records_url
+    db.commit()
+    if not payload.links:
+        return EmployeeImportFiles(attached=0, existing=0, failed=[], skipped=[])
+    try:
+        with service.employee_files_lock(db, employee_id):
+            return attachments.import_files(db, employee_id, payload.links)
+    except google_drive.DriveError as exc:
+        raise files.http_error(exc) from exc
+
+
 # Phải khai báo TRƯỚC /employees/{employee_id}, nếu không "code-preview" bị parse thành id
 @router.get(
     "/employees/code-preview",
@@ -337,6 +430,11 @@ def _assert_national_id_not_duplicate(
         )
 
 
+def _assert_phone_not_duplicate(db: Session, phone: str | None, exclude_id: int | None = None) -> None:
+    if service.phone_exists(db, phone, exclude_id):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Số điện thoại đã tồn tại ở nhân viên khác")
+
+
 def _assert_manager_valid(db: Session, manager_id: int | None, employee_id: int | None = None) -> None:
     """Quản lý trực tiếp phải là nhân sự có thật, không phải chính mình, và không tạo vòng
     (A quản lý B, B lại quản lý A) - luồng duyệt đơn đi ngược theo chuỗi quản lý này."""
@@ -368,9 +466,11 @@ def create_employee(payload: EmployeeCreate, db: Session = Depends(get_db)):
     """employee_code KHÔNG nhận từ client - service.create_employee tự sinh mã từ họ tên
     ngay lúc tạo để tránh đụng độ giữa nhiều người dùng cùng thao tác. Luôn tạo kèm tài khoản
     đăng nhập (tài khoản = mã NV) - response.temp_password chỉ xuất hiện đúng lần này."""
-    _assert_national_id_not_duplicate(db, payload.national_id)
     _assert_manager_valid(db, payload.manager_id)
-    employee, temp_password = service.create_employee(db, payload)
+    with service.identity_lock(db):
+        _assert_national_id_not_duplicate(db, payload.national_id)
+        _assert_phone_not_duplicate(db, payload.phone)
+        employee, temp_password = service.create_employee(db, payload)
     result = EmployeeCreateResult.model_validate(employee)
     result.temp_password = temp_password
     return result
@@ -389,25 +489,30 @@ def update_employee(
     current_user: User = Depends(get_current_user),
 ):
     employee = _get_or_404(db, employee_id)
-    _assert_national_id_not_duplicate(db, payload.national_id, exclude_id=employee_id)
     if "manager_id" in payload.model_fields_set:
         _assert_manager_valid(db, payload.manager_id, employee_id)
 
-    # Nghỉ việc: tự khóa tài khoản (ngày nghỉ, lý do hiện không bắt buộc). Quay lại làm việc: xóa 2 trường này
-    # (tài khoản KHÔNG tự mở lại - admin mở bằng nút Mở khóa sau khi xác nhận).
     fields = payload.model_fields_set
-    new_status = payload.status if "status" in fields and payload.status else employee.status
-    if new_status == EmployeeStatus.TERMINATED:
-        if employee.user is not None and employee.user.id == current_user.id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="Không thể chuyển chính mình sang nghỉ việc"
-            )
-        if employee.user is not None:
-            employee.user.is_active = False
-    else:
-        payload = payload.model_copy(update={"termination_date": None, "termination_reason": None})
-        payload.model_fields_set.update({"termination_date", "termination_reason"})
-    return service.update_employee(db, employee, payload)
+    with service.identity_lock(db):
+        _assert_national_id_not_duplicate(db, payload.national_id, exclude_id=employee_id)
+        # Chỉ chặn khi đổi SĐT: hồ sơ cũ lỡ trùng số vẫn sửa được các thông tin khác
+        if "phone" in fields and service.normalize_phone(payload.phone) != service.normalize_phone(employee.phone):
+            _assert_phone_not_duplicate(db, payload.phone, exclude_id=employee_id)
+
+        # Nghỉ việc: tự khóa tài khoản (ngày nghỉ, lý do hiện không bắt buộc). Quay lại làm việc: xóa 2 trường này
+        # (tài khoản KHÔNG tự mở lại - admin mở bằng nút Mở khóa sau khi xác nhận).
+        new_status = payload.status if "status" in fields and payload.status else employee.status
+        if new_status == EmployeeStatus.TERMINATED:
+            if employee.user is not None and employee.user.id == current_user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, detail="Không thể chuyển chính mình sang nghỉ việc"
+                )
+            if employee.user is not None:
+                employee.user.is_active = False
+        else:
+            payload = payload.model_copy(update={"termination_date": None, "termination_reason": None})
+            payload.model_fields_set.update({"termination_date", "termination_reason"})
+        return service.update_employee(db, employee, payload)
 
 
 # ---------- Tài khoản đăng nhập của nhân viên (chỉ System Admin) ----------

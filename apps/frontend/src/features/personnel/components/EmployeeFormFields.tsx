@@ -55,6 +55,7 @@ export const EMPTY_EMPLOYEE_FORM: EmployeeFormValues = {
   hs_job_application: "",
   notes: "",
   records_note: "",
+  records_url: "",
   status: "active",
   termination_date: "",
   termination_reason: "",
@@ -100,6 +101,7 @@ export function employeeToFormValues(employee: Employee): EmployeeFormValues {
     hs_job_application: employee.hs_job_application ?? "",
     notes: text(employee.notes),
     records_note: text(employee.records_note),
+    records_url: text(employee.records_url),
     status: employee.status === "terminated" ? "terminated" : "active",
     termination_date: text(employee.termination_date),
     termination_reason: text(employee.termination_reason),
@@ -148,6 +150,7 @@ export function formToEmployeePayload(form: EmployeeFormValues): CreateEmployeeP
     hs_job_application: form.hs_job_application || null,
     notes: text(form.notes),
     records_note: text(form.records_note),
+    records_url: text(form.records_url),
     status: form.status,
     termination_date: terminated ? form.termination_date || null : null,
     termination_reason: terminated ? text(form.termination_reason) : null,
@@ -372,7 +375,20 @@ export function EmployeeFormFields({
       <div>
         <h3 className={sectionTitleClass}>Hồ sơ giấy tờ</h3>
         <EmployeeRecordChecklist form={form} disabled={disabled} onChange={(key, value) => update(key, value)} />
-        <div className="mt-4">{textarea("records_note", "Note")}</div>
+        <div className="mt-4 grid grid-cols-1 gap-4">
+          {text("records_url", "Link hồ sơ", { type: "url", maxLength: 500, placeholder: "https://drive.google.com/..." })}
+          {/^https?:\/\//.test(form.records_url) && (
+            <a
+              href={form.records_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="-mt-2 w-fit text-xs font-medium text-brand-700 hover:underline"
+            >
+              Mở thư mục hồ sơ gốc
+            </a>
+          )}
+          {textarea("records_note", "Note")}
+        </div>
       </div>
     </div>
   );

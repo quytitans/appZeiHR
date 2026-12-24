@@ -136,6 +136,9 @@ class Employee(TimestampMixin, Base):
     hs_residence: Mapped[str | None] = mapped_column(String(20), nullable=True)
     hs_job_application: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
+    # Link hồ sơ: thư mục hồ sơ gốc trên Drive của HR (file bên trong được sao chép vào documents khi nhập từ Excel)
+    records_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
     # Ghi chú nội bộ của HR (chỉ người có quyền xem chi tiết thấy, chính nhân viên không thấy):
     # notes = cột "Ghi chú", records_note = cột "Note" cạnh phần hồ sơ
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
