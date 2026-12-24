@@ -12,10 +12,12 @@ export function EmployeeNameLink({
   canView: boolean;
   className?: string;
 }) {
-  if (!canView) return <span className={`text-slate-900 ${className}`}>{fullName}</span>;
+  // Họ tên chưa bắt buộc: vẫn phải có chữ để bấm vào hồ sơ
+  const name = fullName || "(Chưa có họ tên)";
+  if (!canView) return <span className={`text-slate-900 ${className}`}>{name}</span>;
   return (
     <Link to={`/personnel/${employeeId}`} className={`text-brand-700 hover:text-brand-800 hover:underline ${className}`}>
-      {fullName}
+      {name}
     </Link>
   );
 }

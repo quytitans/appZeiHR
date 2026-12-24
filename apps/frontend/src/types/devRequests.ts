@@ -25,7 +25,7 @@ export interface DevRequest {
   created_at: string;
   updated_at: string;
   created_by_name: string | null;
-  created_by_email: string | null;
+  created_by_username: string | null;
   /** Sửa nội dung: chỉ người gửi, khi còn "Mới" (System Admin không sửa) */
   can_edit: boolean;
   /** Cùng quy tắc với sửa: chỉ người gửi, khi còn "Mới" */

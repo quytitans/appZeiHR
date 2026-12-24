@@ -6,7 +6,6 @@ import type {
   DocumentType,
   Employee,
   EmployeeCreateResult,
-  EmployeeOption,
   EmployeePeriod,
   EmployeeProfileFields,
   EmployeeStats,
@@ -115,30 +114,20 @@ export async function downloadEmployeeDocument(employeeId: number, documentId: n
 
 export interface CreateEmployeePayload extends Partial<EmployeeProfileFields> {
   full_name: string;
-  company_email?: string | null;
   national_id?: string | null;
   gender?: string | null;
   date_of_birth?: string | null;
   phone?: string | null;
-  personal_email?: string | null;
-  address?: string | null;
-  emergency_contact_name?: string | null;
-  emergency_contact_phone?: string | null;
   department_id?: number | null;
   position_id?: number | null;
-  manager_id?: number | null;
   start_date?: string | null;
-  /** Vai trò tài khoản đăng nhập - chỉ có hiệu lực khi company_email được điền */
-  role?: Role;
+  status?: EmployeeStatus;
+  /** Chỉ được lưu khi status = terminated */
+  termination_date?: string | null;
+  termination_reason?: string | null;
 }
 
-/** Danh sách gọn cho ô chọn Quản lý trực tiếp (bỏ người đã nghỉ việc) */
-export async function getEmployeeOptions(): Promise<EmployeeOption[]> {
-  const { data } = await apiClient.get<EmployeeOption[]>("/personnel/employees/options");
-  return data;
-}
-
-export async function createEmployee(payload: CreateEmployeePayload): Promise<EmployeeCreateResult> {
+export async function createEmployee(payload: CreateEmployeePayload & { role: Role }): Promise<EmployeeCreateResult> {
   const { data } = await apiClient.post<EmployeeCreateResult>("/personnel/employees", payload);
   return data;
 }
@@ -183,12 +172,7 @@ export async function getEmployee(id: number): Promise<Employee> {
 }
 
 /** Chỉ gửi trường cần đổi - backend giữ nguyên các trường không gửi (null = xóa giá trị) */
-export type UpdateEmployeePayload = Partial<Omit<CreateEmployeePayload, "role">> & {
-  status?: EmployeeStatus;
-  /** Bắt buộc khi status = terminated */
-  termination_date?: string | null;
-  termination_reason?: string | null;
-};
+export type UpdateEmployeePayload = Partial<CreateEmployeePayload>;
 
 export async function updateEmployee(
   id: number,

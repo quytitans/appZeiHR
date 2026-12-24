@@ -94,7 +94,6 @@ export function EmployeeTable({
                   <EmployeeNameLink employeeId={employee.id} fullName={employee.full_name} canView={canViewDetail} />
                 </td>
                 <td className="px-4 py-3 text-slate-500">{employee.employee_code}</td>
-                <td className="px-4 py-3 text-slate-500">{employee.company_email ?? "—"}</td>
                 <td className="px-4 py-3 text-slate-500">{employee.phone ?? "—"}</td>
                 <td className="px-4 py-3 text-slate-500">{employee.department?.name ?? "—"}</td>
                 <td className="px-4 py-3">

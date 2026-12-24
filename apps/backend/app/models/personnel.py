@@ -68,15 +68,22 @@ class Employee(TimestampMixin, Base):
     # Mã định danh nhân viên duy nhất (SRS 3.1.2.A) - dùng cho duplicate check khi tạo mới
     employee_code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
 
+    # Các cột personal_email, address, emergency_contact_*, tax_code, social_insurance_number, education_level,
+    # marital_status, dependents_count KHÔNG còn dùng ở app (không có trong file nhân sự công ty) - chỉ giữ lại
+    # để không mất dữ liệu cũ.
+
     # Thông tin cá nhân
+    # "" = chưa nhập (chưa bắt buộc trường nào)
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
     date_of_birth: Mapped[date | None] = mapped_column(Date, nullable=True)
     gender: Mapped[Gender | None] = mapped_column(Enum(Gender), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     personal_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    company_email: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
+    # Email liên hệ (gmail...), không bắt buộc, KHÔNG dùng để đăng nhập
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Chỗ ở hiện tại
     address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Quê quán/Địa chỉ
     permanent_address: Mapped[str | None] = mapped_column(Text, nullable=True)
     national_id: Mapped[str | None] = mapped_column(String(50), unique=True, nullable=True)
     id_issue_date: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -92,10 +99,43 @@ class Employee(TimestampMixin, Base):
 
     # Học vấn, gia đình. marital_status: single | married | divorced | widowed (MaritalStatus ở schemas)
     education_level: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Chuyên môn nghiệp vụ
     major: Mapped[str | None] = mapped_column(String(255), nullable=True)
     marital_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
     # Số người phụ thuộc đăng ký giảm trừ gia cảnh
     dependents_count: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+
+    facebook_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    # Thử việc. probation_status: in_progress | passed | failed; probation_contract_status: signed | unsigned
+    # (ProbationStatus / SignedStatus ở schemas)
+    probation_days: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    probation_end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    probation_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    probation_contract_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+    # Hợp đồng lao động, lương (VND), BHXH. social_insurance_status: active | inactive
+    contract_signed_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    contract_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    contract_renewal_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    last_salary_raise_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    current_salary: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    social_insurance_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    social_insurance_start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    # Bảng kiểm hồ sơ giấy (các cột "HS - ..."): complete = Đủ | missing = Thiếu | NULL = chưa chọn
+    hs_national_id: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    hs_resume: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    hs_health_certificate: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    hs_degree: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    hs_birth_certificate: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    hs_residence: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    hs_job_application: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+    # Ghi chú nội bộ của HR (chỉ người có quyền xem chi tiết thấy, chính nhân viên không thấy):
+    # notes = cột "Ghi chú", records_note = cột "Note" cạnh phần hồ sơ
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    records_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # Ảnh đại diện: tên file ảnh đã nén rất nhỏ, lưu trên server ở settings.AVATAR_DIR (ngoại lệ duy nhất
     # được user duyệt lưu file trên server; thư mục này KHÔNG public, xem qua API có đăng nhập)
@@ -111,7 +151,7 @@ class Employee(TimestampMixin, Base):
     status: Mapped[EmployeeStatus] = mapped_column(
         Enum(EmployeeStatus), default=EmployeeStatus.ACTIVE, nullable=False
     )
-    # Bắt buộc khi status = TERMINATED (xem router.update_employee), xóa khi quay lại làm việc
+    # Chỉ có ý nghĩa khi status = TERMINATED (không bắt buộc), xóa khi quay lại làm việc
     termination_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     termination_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
@@ -150,9 +190,9 @@ class Employee(TimestampMixin, Base):
         return self.position.title if self.position is not None else None
 
     @property
-    def account_email(self) -> str | None:
-        """Email đăng nhập của tài khoản gắn với hồ sơ (None = chưa có tài khoản)."""
-        return self.user.email if self.user is not None else None
+    def username(self) -> str | None:
+        """Tài khoản đăng nhập gắn với hồ sơ (None = chưa có tài khoản)."""
+        return self.user.username if self.user is not None else None
 
     @property
     def avatar_version(self) -> str | None:

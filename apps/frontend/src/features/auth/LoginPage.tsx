@@ -27,7 +27,7 @@ export function LoginPage() {
   const returnTo = typeof from === "string" && from.startsWith("/") && !from.startsWith("//") ? from : "/";
   const queryClient = useQueryClient();
   const setAuth = useAuthStore((state) => state.setAuth);
-  const [email, setEmail] = useState("admin@hrm.local");
+  const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -37,7 +37,7 @@ export function LoginPage() {
     setError(null);
     setLoading(true);
     try {
-      const { token, user } = await login(email, password);
+      const { token, user } = await login(username, password);
       queryClient.clear(); // bỏ dữ liệu đã cache của tài khoản trước
       setAuth(token, user);
       navigate(returnTo, { replace: true });
@@ -64,15 +64,19 @@ export function LoginPage() {
 
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="email">
-              Email
+            <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="username">
+              Tài khoản
             </label>
             <input
-              id="email"
-              type="email"
+              id="username"
+              type="text"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="vd tambt"
               required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
             />
           </div>
@@ -97,9 +101,10 @@ export function LoginPage() {
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-xs text-slate-400">
-          Tài khoản mặc định: admin@hrm.local / Admin@123
-        </p>
+        {/* Chỉ hiện khi chạy dev - không in mật khẩu mặc định ra bản production */}
+        {import.meta.env.DEV && (
+          <p className="mt-6 text-center text-xs text-slate-400">Tài khoản mặc định: admin / Admin@123</p>
+        )}
         <p className="mt-1 text-center text-[11px] text-slate-300">
           API: {apiClient.defaults.baseURL}
         </p>

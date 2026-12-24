@@ -2,9 +2,9 @@ import { apiClient } from "@/api/client";
 import type { ApprovalLevel, AuthUser, Role } from "@/types/auth";
 import type { Employee } from "@/types/personnel";
 
-export async function login(email: string, password: string): Promise<{ token: string; user: AuthUser }> {
+export async function login(username: string, password: string): Promise<{ token: string; user: AuthUser }> {
   const form = new URLSearchParams();
-  form.set("username", email);
+  form.set("username", username);
   form.set("password", password);
 
   const { data } = await apiClient.post<{ access_token: string }>("/auth/login", form, {
@@ -17,7 +17,7 @@ export async function login(email: string, password: string): Promise<{ token: s
 }
 
 export interface MyProfile {
-  email: string;
+  username: string;
   role: Role;
   /** null với tài khoản hệ thống không gắn hồ sơ nhân viên */
   employee: Employee | null;

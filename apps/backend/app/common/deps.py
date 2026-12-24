@@ -57,7 +57,7 @@ def require_roles(*allowed_roles: Role):
 
 def get_current_employee(current_user: User = Depends(get_current_user)) -> Employee:
     """Hồ sơ nhân viên gắn với tài khoản đang đăng nhập - dùng cho thao tác "của tôi"
-    (tạo đơn nghỉ, duyệt đơn...). Tài khoản hệ thống như admin@hrm.local không có hồ sơ."""
+    (tạo đơn nghỉ, duyệt đơn...). Tài khoản hệ thống như admin không có hồ sơ."""
     if current_user.employee is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

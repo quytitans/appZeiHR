@@ -11,7 +11,7 @@ export function Header() {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
   const { data: me } = useMe();
-  const displayName = me?.employee?.full_name ?? user?.email ?? "";
+  const displayName = me?.employee?.full_name || (me?.username ?? user?.username ?? "");
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">

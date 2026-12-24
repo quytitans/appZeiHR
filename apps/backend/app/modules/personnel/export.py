@@ -16,59 +16,74 @@ STATUS_LABELS = {
     EmployeeStatus.TERMINATED: "Đã nghỉ việc",
 }
 GENDER_LABELS = {Gender.MALE: "Nam", Gender.FEMALE: "Nữ", Gender.OTHER: "Khác"}
-MARITAL_LABELS = {"single": "Độc thân", "married": "Đã kết hôn", "divorced": "Ly hôn", "widowed": "Góa"}
 
-Column = tuple[str, Callable[[Employee], object], int]
+PROBATION_LABELS = {"in_progress": "Đang thử việc", "passed": "Đạt", "failed": "Không đạt"}
+SIGNED_LABELS = {"signed": "Đã ký", "unsigned": "Chưa ký"}
+SOCIAL_INSURANCE_LABELS = {"active": "Đang đóng", "inactive": "Chưa đóng"}
+RECORD_LABELS = {"complete": "Đủ", "missing": "Thiếu"}
+
+# (tiêu đề, cách lấy giá trị, độ rộng, nhạy cảm). Cột nhạy cảm chỉ xuất khi người xuất có quyền xem
+# chi tiết hồ sơ - cùng danh sách với SENSITIVE_FIELDS ở router + INTERNAL_FIELDS ở service.
+Column = tuple[str, Callable[[Employee], object], int, bool]
 
 
 def _date(value: date | None) -> str:
     return value.strftime("%d/%m/%Y") if value else ""
 
 
-BASIC_COLUMNS: list[Column] = [
-    ("Mã NV", lambda e: e.employee_code, 12),
-    ("Họ và tên", lambda e: e.full_name, 26),
-    ("Email công ty", lambda e: e.company_email, 30),
-    ("Điện thoại", lambda e: e.phone, 14),
-    ("Phòng ban", lambda e: e.department.name if e.department else "", 22),
-    ("Chức vụ", lambda e: e.position.title if e.position else "", 20),
-    ("Quản lý trực tiếp", lambda e: e.manager.full_name if e.manager else "", 24),
-    ("Ngày vào làm", lambda e: _date(e.start_date), 13),
-    ("Trạng thái", lambda e: STATUS_LABELS.get(e.status, ""), 15),
-    ("Ngày nghỉ việc", lambda e: _date(e.termination_date), 14),
-]
-
-# Chỉ xuất khi người xuất có quyền xem chi tiết hồ sơ (cùng danh sách với SENSITIVE_FIELDS ở router)
-SENSITIVE_COLUMNS: list[Column] = [
-    ("Giới tính", lambda e: GENDER_LABELS.get(e.gender, "") if e.gender else "", 9),
-    ("Ngày sinh", lambda e: _date(e.date_of_birth), 12),
-    ("Số CCCD", lambda e: e.national_id, 16),
-    ("Ngày cấp CCCD", lambda e: _date(e.id_issue_date), 13),
-    ("Nơi cấp CCCD", lambda e: e.id_issue_place, 24),
-    ("Email cá nhân", lambda e: e.personal_email, 28),
-    ("Địa chỉ thường trú", lambda e: e.permanent_address, 34),
-    ("Chỗ ở hiện tại", lambda e: e.address, 34),
-    ("Mã số thuế", lambda e: e.tax_code, 14),
-    ("Số sổ BHXH", lambda e: e.social_insurance_number, 14),
-    ("Số tài khoản", lambda e: e.bank_account_number, 18),
-    ("Ngân hàng", lambda e: e.bank_name, 24),
-    ("Trình độ học vấn", lambda e: e.education_level, 16),
-    ("Chuyên ngành", lambda e: e.major, 22),
-    ("Tình trạng hôn nhân", lambda e: MARITAL_LABELS.get(e.marital_status or "", ""), 16),
-    ("Số người phụ thuộc", lambda e: e.dependents_count, 12),
-    ("Liên hệ khẩn cấp", lambda e: e.emergency_contact_name, 24),
-    ("SĐT khẩn cấp", lambda e: e.emergency_contact_phone, 14),
-    ("Lý do nghỉ việc", lambda e: e.termination_reason, 30),
+# Tên và thứ tự cột theo file danh sách nhân sự của công ty
+COLUMNS: list[Column] = [
+    ("Phòng ban / Team", lambda e: e.department.name if e.department else "", 22, False),
+    ("Mã NV", lambda e: e.employee_code, 12, False),
+    ("Họ và tên", lambda e: e.full_name, 26, False),
+    ("Giới tính", lambda e: GENDER_LABELS.get(e.gender, "") if e.gender else "", 9, True),
+    ("Chức danh", lambda e: e.position.title if e.position else "", 20, False),
+    ("Ngày sinh", lambda e: _date(e.date_of_birth), 12, True),
+    ("Số điện thoại", lambda e: e.phone, 14, False),
+    ("Chuyên môn nghiệp vụ", lambda e: e.major, 22, True),
+    ("CCCD", lambda e: e.national_id, 16, True),
+    ("Ngày cấp CCCD", lambda e: _date(e.id_issue_date), 13, True),
+    ("Nơi cấp CCCD", lambda e: e.id_issue_place, 24, True),
+    ("Quê quán/Địa chỉ", lambda e: e.permanent_address, 34, True),
+    ("Ngày nhận việc", lambda e: _date(e.start_date), 13, False),
+    ("Số ngày thử việc", lambda e: e.probation_days, 10, True),
+    ("Ngày hết thử việc", lambda e: _date(e.probation_end_date), 13, True),
+    ("Trạng thái thử việc", lambda e: PROBATION_LABELS.get(e.probation_status or "", ""), 14, True),
+    ("Đã ký HĐ thử việc?", lambda e: SIGNED_LABELS.get(e.probation_contract_status or "", ""), 12, True),
+    ("Ngày ký HĐLĐ", lambda e: _date(e.contract_signed_date), 13, True),
+    ("Số HĐLĐ", lambda e: e.contract_number, 18, True),
+    ("Ngày tái ký HĐLĐ", lambda e: _date(e.contract_renewal_date), 13, True),
+    ("Ngày được tăng lương gần nhất", lambda e: _date(e.last_salary_raise_date), 16, True),
+    ("Mức lương hiện tại", lambda e: e.current_salary, 16, True),
+    ("Trạng thái BHXH", lambda e: SOCIAL_INSURANCE_LABELS.get(e.social_insurance_status or "", ""), 13, True),
+    ("Ngày bắt đầu đóng BHXH", lambda e: _date(e.social_insurance_start_date), 14, True),
+    ("Ngày nghỉ việc", lambda e: _date(e.termination_date), 14, False),
+    ("Lý do nghỉ việc", lambda e: e.termination_reason, 30, True),
+    ("Trạng thái NS", lambda e: STATUS_LABELS.get(e.status, ""), 15, False),
+    ("Ghi chú", lambda e: e.notes, 30, True),
+    ("Số tài khoản ngân hàng", lambda e: e.bank_account_number, 18, True),
+    ("Ngân hàng", lambda e: e.bank_name, 24, True),
+    ("Link Facebook", lambda e: e.facebook_url, 30, True),
+    ("HS - CCCD", lambda e: RECORD_LABELS.get(e.hs_national_id or "", ""), 10, True),
+    ("HS - Sơ yếu lý lịch", lambda e: RECORD_LABELS.get(e.hs_resume or "", ""), 12, True),
+    ("HS - Giấy khám sức khỏe", lambda e: RECORD_LABELS.get(e.hs_health_certificate or "", ""), 14, True),
+    ("HS - Bằng cấp/chứng chỉ", lambda e: RECORD_LABELS.get(e.hs_degree or "", ""), 14, True),
+    ("HS - Giấy khai sinh", lambda e: RECORD_LABELS.get(e.hs_birth_certificate or "", ""), 12, True),
+    ("HS - Xác nhận cư trú", lambda e: RECORD_LABELS.get(e.hs_residence or "", ""), 12, True),
+    ("HS - Đơn xin việc", lambda e: RECORD_LABELS.get(e.hs_job_application or "", ""), 12, True),
+    ("Note", lambda e: e.records_note, 30, True),
+    # Không có trong file gốc, user yêu cầu giữ
+    ("Email", lambda e: e.email, 30, True),
 ]
 
 
 def employees_to_xlsx(employees: Sequence[Employee], *, include_sensitive: bool) -> bytes:
-    columns = BASIC_COLUMNS + (SENSITIVE_COLUMNS if include_sensitive else [])
+    columns = [c for c in COLUMNS if include_sensitive or not c[3]]
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = "Nhân sự"
 
-    sheet.append(["STT"] + [title for title, _, _ in columns])
+    sheet.append(["STT"] + [title for title, *_ in columns])
     header_fill = PatternFill("solid", fgColor="21408F")  # navy thương hiệu (brand-700)
     for cell in sheet[1]:
         cell.font = Font(bold=True, color="FFFFFF")
@@ -77,12 +92,12 @@ def employees_to_xlsx(employees: Sequence[Employee], *, include_sensitive: bool)
 
     for index, employee in enumerate(employees, start=1):
         # Ép kiểu chuỗi cho số CCCD, tài khoản... để Excel không đổi thành số khoa học / mất số 0 đầu
-        sheet.append([index] + [_cell(getter(employee)) for _, getter, _ in columns])
+        sheet.append([index] + [_cell(getter(employee)) for _, getter, *_ in columns])
 
     sheet.column_dimensions["A"].width = 6
-    for i, (_, _, width) in enumerate(columns, start=2):
+    for i, (_, _, width, _) in enumerate(columns, start=2):
         sheet.column_dimensions[get_column_letter(i)].width = width
-    sheet.freeze_panes = "C2"
+    sheet.freeze_panes = "E2"
     sheet.auto_filter.ref = sheet.dimensions
 
     output = io.BytesIO()

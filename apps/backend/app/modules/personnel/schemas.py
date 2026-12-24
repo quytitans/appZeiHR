@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.personnel import ApprovalLevel, EmployeeStatus, Gender
 from app.models.user import Role
@@ -35,24 +35,53 @@ class PositionOut(PositionCreate):
     id: int
 
 
-# Phải khớp MARITAL_STATUS_LABELS ở frontend (src/types/personnel.ts)
-MaritalStatus = Literal["single", "married", "divorced", "widowed"]
+# Vai trò gán được cho nhân viên; system_admin chỉ cấp tay
+AssignableRole = Literal[Role.EMPLOYEE, Role.LINE_MANAGER, Role.HR_ADMIN]
+
+# Phải khớp các bảng nhãn cùng tên ở frontend (src/types/personnel.ts)
+ProbationStatus = Literal["in_progress", "passed", "failed"]
+SignedStatus = Literal["signed", "unsigned"]
+SocialInsuranceStatus = Literal["active", "inactive"]
+RecordStatus = Literal["complete", "missing"]  # Đủ / Thiếu
 
 
 class EmployeeProfileFields(BaseModel):
-    """Trường hồ sơ chuẩn ở Việt Nam - dùng chung cho tạo, sửa và trả về. Tất cả không bắt buộc."""
+    """Trường hồ sơ dùng chung cho tạo, sửa và trả về - theo file danh sách nhân sự của công ty.
+    Tất cả không bắt buộc."""
 
+    # Email liên hệ, không dùng để đăng nhập. Chỉ kiểm tra dạng x@y.z
+    email: str | None = Field(default=None, max_length=255, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     permanent_address: str | None = None
     id_issue_date: date | None = None
     id_issue_place: str | None = Field(default=None, max_length=255)
-    tax_code: str | None = Field(default=None, max_length=20)
-    social_insurance_number: str | None = Field(default=None, max_length=20)
     bank_account_number: str | None = Field(default=None, max_length=30)
     bank_name: str | None = Field(default=None, max_length=255)
-    education_level: str | None = Field(default=None, max_length=100)
     major: str | None = Field(default=None, max_length=255)
-    marital_status: MaritalStatus | None = None
-    dependents_count: int | None = Field(default=None, ge=0, le=50)
+    facebook_url: str | None = Field(default=None, max_length=500)
+
+    probation_days: int | None = Field(default=None, ge=0, le=3650)
+    probation_end_date: date | None = None
+    probation_status: ProbationStatus | None = None
+    probation_contract_status: SignedStatus | None = None
+
+    contract_signed_date: date | None = None
+    contract_number: str | None = Field(default=None, max_length=50)
+    contract_renewal_date: date | None = None
+    last_salary_raise_date: date | None = None
+    current_salary: int | None = Field(default=None, ge=0, le=1_000_000_000_000)
+    social_insurance_status: SocialInsuranceStatus | None = None
+    social_insurance_start_date: date | None = None
+
+    hs_national_id: RecordStatus | None = None
+    hs_resume: RecordStatus | None = None
+    hs_health_certificate: RecordStatus | None = None
+    hs_degree: RecordStatus | None = None
+    hs_birth_certificate: RecordStatus | None = None
+    hs_residence: RecordStatus | None = None
+    hs_job_application: RecordStatus | None = None
+
+    notes: str | None = Field(default=None, max_length=5000)
+    records_note: str | None = Field(default=None, max_length=5000)
 
 
 class EmployeeCreate(EmployeeProfileFields):
@@ -60,64 +89,60 @@ class EmployeeCreate(EmployeeProfileFields):
 
     Không nhận employee_code từ client: mã được backend tự sinh từ họ tên NGAY LÚC TẠO
     (form chỉ hiển thị bản xem trước) để tránh 2 người tạo cùng lúc bị cấp trùng mã - xem
-    service.create_employee(). Tạm thời chỉ bắt buộc full_name; các trường còn lại (kể cả
-    email, CCCD) chưa bắt buộc ở giai đoạn này.
+    service.create_employee(). Hiện KHÔNG trường nào bắt buộc, kể cả họ tên (trống thì lưu "",
+    mã sinh theo EMPLOYEE_CODE_FALLBACK) - user sẽ chốt trường bắt buộc sau.
     """
 
-    full_name: str = Field(min_length=1, max_length=255)
-    company_email: EmailStr | None = None
+    full_name: str = Field(default="", max_length=255)
     national_id: str | None = Field(default=None, max_length=50)
 
     gender: Gender | None = None
     date_of_birth: date | None = None
     phone: str | None = None
-    personal_email: str | None = None
-    address: str | None = None
-    emergency_contact_name: str | None = None
-    emergency_contact_phone: str | None = None
     department_id: int | None = None
     position_id: int | None = None
     manager_id: int | None = None
     start_date: date | None = None
+    status: EmployeeStatus = EmployeeStatus.ACTIVE
+    # Chỉ lưu khi status = terminated
+    termination_date: date | None = None
+    termination_reason: str | None = Field(default=None, max_length=2000)
 
-    # Chỉ dùng khi tạo tài khoản đăng nhập (company_email có giá trị) - xem
-    # service.create_employee(). Không cho chọn SYSTEM_ADMIN qua form này.
-    role: Role = Role.EMPLOYEE
+    # Vai trò của tài khoản đăng nhập tự tạo kèm hồ sơ (xem service.create_employee)
+    role: AssignableRole = Role.EMPLOYEE
+
+    @field_validator("full_name")
+    @classmethod
+    def _strip_name(cls, value: str) -> str:
+        return value.strip()
 
 
 class EmployeeUpdate(EmployeeProfileFields):
     """Sửa hồ sơ (chỉ admin). CHỈ cập nhật các trường client gửi lên (service dùng exclude_unset):
     sửa trên dòng chỉ gửi vài cột, không được xóa trắng các trường còn lại (quản lý trực tiếp,
-    địa chỉ...). Gửi null = xóa giá trị trường đó (trừ họ tên, trạng thái)."""
+    địa chỉ...). Gửi null = xóa giá trị trường đó (họ tên thành "", trừ trạng thái)."""
 
     full_name: str | None = Field(default=None, max_length=255)
-    company_email: EmailStr | None = None
     national_id: str | None = Field(default=None, max_length=50)
     gender: Gender | None = None
     date_of_birth: date | None = None
     phone: str | None = None
-    personal_email: str | None = None
-    address: str | None = None
-    emergency_contact_name: str | None = None
-    emergency_contact_phone: str | None = None
     department_id: int | None = None
     position_id: int | None = None
     manager_id: int | None = None
     start_date: date | None = None
     status: EmployeeStatus | None = None
-    # Bắt buộc khi status = terminated (kiểm tra ở router vì phụ thuộc giá trị đang lưu)
+    # Chỉ lưu khi status = terminated (router xóa khi quay lại làm việc)
     termination_date: date | None = None
     termination_reason: str | None = Field(default=None, max_length=2000)
 
     @field_validator("full_name")
     @classmethod
     def _strip_name(cls, value: str | None) -> str | None:
-        return value.strip() if value is not None else None
+        return (value or "").strip()
 
     @model_validator(mode="after")
     def _required_when_sent(self) -> "EmployeeUpdate":
-        if "full_name" in self.model_fields_set and not self.full_name:
-            raise ValueError("Họ tên không được để trống")
         if "status" in self.model_fields_set and self.status is None:
             raise ValueError("Trạng thái không được để trống")
         return self
@@ -136,7 +161,14 @@ class PositionBrief(BaseModel):
 
 
 # Phải khớp DOCUMENT_TYPE_LABELS ở frontend (src/types/personnel.ts)
-EmployeeDocumentType = Literal["employment_contract", "contract_appendix", "other"]
+EmployeeDocumentType = Literal[
+    "probation_contract",  # HĐ thử việc
+    "employment_contract",  # HĐLĐ
+    "confidentiality",  # Cam kết/bảo mật
+    "profile",  # Link hồ sơ
+    "contract_appendix",
+    "other",
+]
 
 
 class EmployeeDocumentOut(BaseModel):
@@ -154,15 +186,10 @@ class EmployeeOut(EmployeeProfileFields):
     id: int
     employee_code: str
     full_name: str
-    company_email: str | None
-    personal_email: str | None
     phone: str | None
     national_id: str | None
     gender: Gender | None
     date_of_birth: date | None
-    address: str | None
-    emergency_contact_name: str | None
-    emergency_contact_phone: str | None
     department_id: int | None
     position_id: int | None
     manager_id: int | None
@@ -170,6 +197,8 @@ class EmployeeOut(EmployeeProfileFields):
     status: EmployeeStatus
     termination_date: date | None = None
     termination_reason: str | None = None
+    # Tài khoản đăng nhập (= mã NV); None = chưa có tài khoản
+    username: str | None = None
     # None = chưa có tài khoản đăng nhập liên kết - frontend dùng để hiện nút "Tạo tài khoản"
     user_id: int | None
     # Tài khoản còn mở không (None = chưa có tài khoản); tự khóa khi nghỉ việc
@@ -203,9 +232,9 @@ class AdminSetPasswordIn(BaseModel):
 
 class CreateAccountPayload(BaseModel):
     """Tạo tài khoản đăng nhập cho nhân viên đã tồn tại nhưng chưa có account (vd nhân
-    viên tạo trước khi tính năng này có). Yêu cầu nhân viên đã có company_email."""
+    viên tạo trước khi tính năng này có)."""
 
-    role: Role = Role.EMPLOYEE
+    role: AssignableRole = Role.EMPLOYEE
 
 
 class EmployeeCodePreviewOut(BaseModel):
@@ -220,7 +249,7 @@ class EmployeeOptionOut(BaseModel):
     id: int
     employee_code: str
     full_name: str
-    account_email: str | None = None
+    username: str | None = None
     position_title: str | None = None
 
 

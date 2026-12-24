@@ -831,7 +831,7 @@ def bulk_delete_documents(
 def _user_label(user: User | None) -> str | None:
     if user is None:
         return None
-    return user.employee.full_name if user.employee else user.email
+    return user.employee.full_name if user.employee else user.username
 
 
 def require_archive_access(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> User:

@@ -18,7 +18,7 @@ class AccessPositionOption(BaseModel):
 
 class AccessAccountOption(BaseModel):
     id: int
-    email: str
+    username: str
     full_name: str | None
     position_title: str | None
 
@@ -67,7 +67,7 @@ class OverviewDocumentItem(BaseModel):
 class OverviewAccount(BaseModel):
     id: int
     label: str
-    email: str
+    username: str
     is_active: bool
 
 

@@ -29,6 +29,9 @@ from app.modules.personnel.schemas import (
 # (role thuộc về User, không phải Employee) - phải loại trước khi Employee(**data).
 _NON_EMPLOYEE_FIELDS = {"role"}
 
+# Ghi chú nội bộ: chỉ người có quyền xem chi tiết hồ sơ thấy, kể cả chính nhân viên cũng không thấy
+INTERNAL_FIELDS = ("notes", "records_note")
+
 # Dùng khi họ tên không còn chữ cái nào sau khi bỏ dấu/ký tự đặc biệt
 EMPLOYEE_CODE_FALLBACK = "nv"
 
@@ -37,7 +40,6 @@ EMPLOYEE_CODE_FALLBACK = "nv"
 SORTABLE_FIELDS = {
     "full_name": Employee.full_name,
     "employee_code": Employee.employee_code,
-    "company_email": Employee.company_email,
     "phone": Employee.phone,
     "department": Department.name,
     "status": Employee.status,
@@ -158,7 +160,7 @@ def filter_employees(
             or_(
                 func.lower(Employee.employee_code).like(pattern),
                 func.lower(Employee.full_name).like(pattern),
-                func.lower(Employee.company_email).like(pattern),
+                func.lower(Employee.email).like(pattern),
                 func.lower(Employee.national_id).like(pattern),
             )
         )
@@ -259,6 +261,8 @@ def generate_employee_code(db: Session, full_name: str) -> str:
         .filter(EmployeeCodeRegistry.code.like(f"{base}%"))
         .all()
     )
+    # Mã NV cũng là tài khoản đăng nhập -> tránh cả tài khoản hệ thống đặt tay trùng dạng
+    used_codes += db.query(User.username).filter(User.username.like(f"{base}%")).all()
     max_suffix = -1
     for (code,) in used_codes:
         suffix = code[len(base) :]
@@ -277,17 +281,8 @@ def national_id_exists(db: Session, national_id: str, exclude_id: int | None = N
     return db.query(query.exists()).scalar()
 
 
-def company_email_exists(db: Session, email: str, exclude_id: int | None = None) -> bool:
-    query = db.query(Employee).filter(Employee.company_email == email)
-    if exclude_id:
-        query = query.filter(Employee.id != exclude_id)
-    return db.query(query.exists()).scalar()
-
-
-def login_email_exists(db: Session, email: str) -> bool:
-    """company_email dùng làm email đăng nhập (User.email) - kiểm tra riêng bảng users vì
-    đây là 2 cột unique độc lập (Employee.company_email và User.email)."""
-    return db.query(db.query(User).filter(User.email == email).exists()).scalar()
+def username_exists(db: Session, username: str) -> bool:
+    return db.query(db.query(User).filter(User.username == username).exists()).scalar()
 
 
 def generate_temp_password() -> str:
@@ -299,16 +294,18 @@ def generate_temp_password() -> str:
 MAX_EMPLOYEE_CODE_RETRIES = 5
 
 
-def create_employee(db: Session, payload: EmployeeCreate) -> tuple[Employee, str | None]:
+def create_employee(db: Session, payload: EmployeeCreate) -> tuple[Employee, str]:
     """Sinh employee_code và tạo nhân viên trong cùng 1 bước. Mã hiển thị trên form chỉ
     là bản xem trước (GET /employees/code-preview), mã thật được chốt ở đây. Nếu 2 request
     tạo cùng lúc tính ra trùng mã (đụng độ hiếm gặp), PK của EmployeeCodeRegistry sẽ chặn -
     retry sinh mã mới vài lần thay vì báo lỗi ngay.
 
-    Nếu payload có company_email, tự tạo luôn tài khoản đăng nhập (User) gắn với nhân viên -
-    trả về (employee, temp_password); không có email thì (employee, None)."""
+    Luôn tạo kèm tài khoản đăng nhập (User) với username = mã nhân viên - trả về (employee, temp_password)."""
 
     data = payload.model_dump(exclude=_NON_EMPLOYEE_FIELDS)
+    terminated = payload.status == EmployeeStatus.TERMINATED
+    if not terminated:
+        data.update(termination_date=None, termination_reason=None)
     last_error: IntegrityError | None = None
 
     for _ in range(MAX_EMPLOYEE_CODE_RETRIES):
@@ -317,17 +314,14 @@ def create_employee(db: Session, payload: EmployeeCreate) -> tuple[Employee, str
         db.add(EmployeeCodeRegistry(code=code))
         employee = Employee(**data, employee_code=code)
 
-        temp_password: str | None = None
-        if payload.company_email:
-            temp_password = generate_temp_password()
-            user = User(
-                email=payload.company_email,
-                hashed_password=hash_password(temp_password),
-                role=payload.role,
-                is_active=True,
-                must_change_password=True,
-            )
-            employee.user = user
+        temp_password = generate_temp_password()
+        employee.user = User(
+            username=code,
+            hashed_password=hash_password(temp_password),
+            role=payload.role,
+            is_active=not terminated,  # nhập hồ sơ người đã nghỉ việc: tài khoản tạo ra ở trạng thái khóa
+            must_change_password=True,
+        )
 
         db.add(employee)
         try:
@@ -357,10 +351,10 @@ def create_account_for_employee(db: Session, employee: Employee, role: Role) -> 
 
     temp_password = generate_temp_password()
     user = User(
-        email=employee.company_email,
+        username=employee.employee_code,
         hashed_password=hash_password(temp_password),
         role=role,
-        is_active=True,
+        is_active=employee.status != EmployeeStatus.TERMINATED,
         must_change_password=True,
     )
     employee.user = user

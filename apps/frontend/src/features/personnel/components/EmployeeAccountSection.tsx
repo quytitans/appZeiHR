@@ -6,15 +6,13 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { AccountCredentialsCard } from "@/features/personnel/components/AccountCredentialsCard";
 import { getErrorDetail } from "@/lib/errors";
-import { ROLE_LABELS, type Role } from "@/types/auth";
+import { ASSIGNABLE_ROLES, ROLE_LABELS, type Role } from "@/types/auth";
 import type { Employee } from "@/types/personnel";
 
 interface EmployeeAccountSectionProps {
   employee: Employee;
   canManage: boolean;
 }
-
-const ASSIGNABLE_ROLES: Role[] = ["employee", "line_manager", "hr_admin"];
 
 export function EmployeeAccountSection({ employee, canManage }: EmployeeAccountSectionProps) {
   const queryClient = useQueryClient();
@@ -35,14 +33,14 @@ export function EmployeeAccountSection({ employee, canManage }: EmployeeAccountS
     },
   });
 
-  if (tempPassword && employee.company_email) {
+  if (tempPassword && employee.username) {
     return (
       <div>
         <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">
           Tài khoản đăng nhập
         </h3>
         <AccountCredentialsCard
-          email={employee.company_email}
+          username={employee.username}
           tempPassword={tempPassword}
           onDone={() => setTempPassword(null)}
         />
@@ -59,18 +57,14 @@ export function EmployeeAccountSection({ employee, canManage }: EmployeeAccountS
       {employee.user_id ? (
         <p className="inline-flex items-center gap-1.5 text-sm text-slate-600">
           <Icon name="check" className="h-4 w-4 text-brand-700" />
-          Đã có tài khoản đăng nhập ({employee.company_email})
+          Đã có tài khoản đăng nhập: <span className="font-semibold text-slate-900">{employee.username}</span>
         </p>
       ) : !canManage ? (
         <p className="text-sm text-slate-400">Nhân viên chưa có tài khoản đăng nhập.</p>
-      ) : !employee.company_email ? (
-        <p className="text-sm text-slate-400">
-          Nhập Email ở trên và lưu lại trước khi tạo tài khoản đăng nhập.
-        </p>
       ) : (
         <div className="space-y-3">
           {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
-          <p className="text-sm text-slate-500">Chưa có tài khoản đăng nhập.</p>
+          <p className="text-sm text-slate-500">Chưa có tài khoản đăng nhập. Tài khoản tạo ra là mã NV: <span className="font-semibold text-slate-700">{employee.employee_code}</span></p>
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={role}

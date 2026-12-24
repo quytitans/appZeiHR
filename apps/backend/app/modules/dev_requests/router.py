@@ -52,7 +52,7 @@ def _out(item: DevRequest, user: User) -> DevRequestOut:
     return DevRequestOut.model_validate(item).model_copy(
         update={
             "created_by_name": author.employee.full_name if author and author.employee else None,
-            "created_by_email": author.email if author else None,
+            "created_by_username": author.username if author else None,
             "can_edit": _can_edit(item, user),
             "can_delete": _can_delete(item, user),
         }
@@ -138,7 +138,7 @@ def list_dev_requests(
                 or_(
                     DevRequest.title.like(pattern),
                     DevRequest.description.like(pattern),
-                    User.email.like(pattern),
+                    User.username.like(pattern),
                     Employee.full_name.like(pattern),
                 )
             )
@@ -173,7 +173,7 @@ def list_dev_requests(
         "created_at": DevRequest.created_at,
         "updated_at": DevRequest.updated_at,
         "title": DevRequest.title,
-        "sender": func.coalesce(Employee.full_name, User.email),
+        "sender": func.coalesce(Employee.full_name, User.username),
         "priority": priority_rank,
         "status": status_rank,
     }[sort_by]

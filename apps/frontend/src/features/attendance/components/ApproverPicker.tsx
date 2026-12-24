@@ -93,7 +93,6 @@ export function ApproverPicker({ id, level, value, onChange }: ApproverPickerPro
                 <span className="text-xs text-slate-500">
                   {c.employee_code}
                   {c.department_name && ` · ${c.department_name}`}
-                  {c.company_email && ` · ${c.company_email}`}
                 </span>
               </button>
             </li>

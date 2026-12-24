@@ -1,4 +1,4 @@
-import type { ApprovalLevel, Role } from "@/types/auth";
+import type { ApprovalLevel } from "@/types/auth";
 
 export type Gender = "male" | "female" | "other";
 export type EmployeeStatus = "active" | "on_leave" | "terminated";
@@ -28,13 +28,26 @@ export interface Position {
 }
 
 // Phải khớp EmployeeDocumentType ở backend (app/modules/personnel/schemas.py)
-export type DocumentType = "employment_contract" | "contract_appendix" | "other";
+export type DocumentType =
+  | "probation_contract"
+  | "employment_contract"
+  | "confidentiality"
+  | "profile"
+  // 2 loại cũ: không còn cho tải lên mới, chỉ để hiện file đã có
+  | "contract_appendix"
+  | "other";
 
 export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
-  employment_contract: "Hợp đồng lao động",
+  probation_contract: "HĐ thử việc",
+  employment_contract: "HĐLĐ",
+  confidentiality: "Cam kết/bảo mật",
+  profile: "Link hồ sơ",
   contract_appendix: "Phụ lục hợp đồng",
   other: "Tài liệu khác",
 };
+
+/** Các loại file tải lên được, theo cột trong file nhân sự */
+export const UPLOAD_DOCUMENT_TYPES: DocumentType[] = ["probation_contract", "employment_contract", "confidentiality", "profile"];
 
 /** File lưu riêng tư trên Google Drive - xem/tải qua API có kiểm tra quyền (không có link công khai) */
 export interface EmployeeDocument {
@@ -45,29 +58,71 @@ export interface EmployeeDocument {
   uploaded_at: string;
 }
 
-// Phải khớp MaritalStatus ở backend (app/modules/personnel/schemas.py)
-export type MaritalStatus = "single" | "married" | "divorced" | "widowed";
-
-export const MARITAL_STATUS_LABELS: Record<MaritalStatus, string> = {
-  single: "Độc thân",
-  married: "Đã kết hôn",
-  divorced: "Ly hôn",
-  widowed: "Góa",
+// Các kiểu dưới đây phải khớp kiểu cùng tên ở backend (app/modules/personnel/schemas.py)
+export type ProbationStatus = "in_progress" | "passed" | "failed";
+export const PROBATION_STATUS_LABELS: Record<ProbationStatus, string> = {
+  in_progress: "Đang thử việc",
+  passed: "Đạt",
+  failed: "Không đạt",
 };
 
-/** Trường hồ sơ chuẩn Việt Nam - không bắt buộc */
+export type SignedStatus = "signed" | "unsigned";
+export const SIGNED_STATUS_LABELS: Record<SignedStatus, string> = { signed: "Đã ký", unsigned: "Chưa ký" };
+
+export type SocialInsuranceStatus = "active" | "inactive";
+export const SOCIAL_INSURANCE_STATUS_LABELS: Record<SocialInsuranceStatus, string> = {
+  active: "Đang đóng",
+  inactive: "Chưa đóng",
+};
+
+/** Bảng kiểm hồ sơ giấy (các cột "HS - ..." trong file nhân sự) */
+export type RecordStatus = "complete" | "missing";
+export const RECORD_STATUS_LABELS: Record<RecordStatus, string> = { complete: "Đủ", missing: "Thiếu" };
+
+export const EMPLOYEE_RECORD_LABELS = {
+  hs_national_id: "HS - CCCD",
+  hs_resume: "HS - Sơ yếu lý lịch",
+  hs_health_certificate: "HS - Giấy khám sức khỏe",
+  hs_degree: "HS - Bằng cấp/chứng chỉ",
+  hs_birth_certificate: "HS - Giấy khai sinh",
+  hs_residence: "HS - Xác nhận cư trú",
+  hs_job_application: "HS - Đơn xin việc",
+} as const;
+export type EmployeeRecordKey = keyof typeof EMPLOYEE_RECORD_LABELS;
+
+/** Trường hồ sơ theo file danh sách nhân sự của công ty - không bắt buộc */
 export interface EmployeeProfileFields {
+  /** Email liên hệ (gmail...), không dùng để đăng nhập */
+  email: string | null;
   permanent_address: string | null;
   id_issue_date: string | null;
   id_issue_place: string | null;
-  tax_code: string | null;
-  social_insurance_number: string | null;
   bank_account_number: string | null;
   bank_name: string | null;
-  education_level: string | null;
   major: string | null;
-  marital_status: MaritalStatus | null;
-  dependents_count: number | null;
+  facebook_url: string | null;
+  probation_days: number | null;
+  probation_end_date: string | null;
+  probation_status: ProbationStatus | null;
+  probation_contract_status: SignedStatus | null;
+  contract_signed_date: string | null;
+  contract_number: string | null;
+  contract_renewal_date: string | null;
+  last_salary_raise_date: string | null;
+  /** VND */
+  current_salary: number | null;
+  social_insurance_status: SocialInsuranceStatus | null;
+  social_insurance_start_date: string | null;
+  hs_national_id: RecordStatus | null;
+  hs_resume: RecordStatus | null;
+  hs_health_certificate: RecordStatus | null;
+  hs_degree: RecordStatus | null;
+  hs_birth_certificate: RecordStatus | null;
+  hs_residence: RecordStatus | null;
+  hs_job_application: RecordStatus | null;
+  /** Ghi chú nội bộ - null nếu người xem không có quyền xem chi tiết (kể cả chính nhân viên) */
+  notes: string | null;
+  records_note: string | null;
 }
 
 /** Quyền của người đang đăng nhập trong Hồ sơ nhân sự */
@@ -95,18 +150,14 @@ export interface Employee extends EmployeeProfileFields {
   id: number;
   employee_code: string;
   full_name: string;
-  company_email: string | null;
-  personal_email: string | null;
+  /** Tài khoản đăng nhập = mã NV; null = chưa có tài khoản */
+  username: string | null;
   phone: string | null;
   national_id: string | null;
   gender: Gender | null;
   date_of_birth: string | null;
-  address: string | null;
-  emergency_contact_name: string | null;
-  emergency_contact_phone: string | null;
   department_id: number | null;
   position_id: number | null;
-  manager_id: number | null;
   start_date: string | null;
   status: EmployeeStatus;
   termination_date: string | null;
@@ -130,15 +181,6 @@ export interface EmployeeCreateResult extends Employee {
   temp_password: string | null;
 }
 
-/** 1 dòng trong ô chọn nhân sự (Quản lý trực tiếp) */
-export interface EmployeeOption {
-  id: number;
-  employee_code: string;
-  full_name: string;
-  account_email: string | null;
-  position_title: string | null;
-}
-
 export interface EmployeePage {
   items: Employee[];
   total: number;
@@ -147,44 +189,52 @@ export interface EmployeePage {
 }
 
 export interface EmployeeFormValues {
+  email: string;
   full_name: string;
-  company_email: string;
   national_id: string;
   gender: Gender | "";
   date_of_birth: string;
   phone: string;
-  personal_email: string;
-  address: string;
-  emergency_contact_name: string;
-  emergency_contact_phone: string;
   department_id: string;
   position_id: string;
-  /** id quản lý trực tiếp dạng chuỗi, "" = không có */
-  manager_id: string;
   start_date: string;
   permanent_address: string;
   id_issue_date: string;
   id_issue_place: string;
-  tax_code: string;
-  social_insurance_number: string;
   bank_account_number: string;
   bank_name: string;
-  education_level: string;
   major: string;
-  marital_status: MaritalStatus | "";
-  dependents_count: string;
+  facebook_url: string;
+  probation_days: string;
+  probation_end_date: string;
+  probation_status: ProbationStatus | "";
+  probation_contract_status: SignedStatus | "";
+  contract_signed_date: string;
+  contract_number: string;
+  contract_renewal_date: string;
+  last_salary_raise_date: string;
+  /** Chỉ gồm chữ số (VND) */
+  current_salary: string;
+  social_insurance_status: SocialInsuranceStatus | "";
+  social_insurance_start_date: string;
+  hs_national_id: RecordStatus | "";
+  hs_resume: RecordStatus | "";
+  hs_health_certificate: RecordStatus | "";
+  hs_degree: RecordStatus | "";
+  hs_birth_certificate: RecordStatus | "";
+  hs_residence: RecordStatus | "";
+  hs_job_application: RecordStatus | "";
+  notes: string;
+  records_note: string;
   termination_date: string;
   termination_reason: string;
-  /** Trạng thái làm việc - chỉ sửa ở form sửa hồ sơ, tạo mới luôn là Đang làm việc */
+  /** Trạng thái NS */
   status: EmployeeStatus;
-  /** Vai trò tài khoản - chỉ áp dụng khi có company_email */
-  role: Role;
 }
 
 export type SortBy =
   | "full_name"
   | "employee_code"
-  | "company_email"
   | "phone"
   | "department"
   | "status"
@@ -193,12 +243,11 @@ export type SortBy =
 
 /** Các cột của bảng Hồ sơ nhân sự sắp xếp được, theo thứ tự hiển thị */
 export const SORT_LABELS: Partial<Record<SortBy, string>> = {
-  full_name: "Họ tên",
+  full_name: "Họ và tên",
   employee_code: "Mã NV",
-  company_email: "Email",
-  phone: "Điện thoại",
-  department: "Phòng ban",
-  status: "Trạng thái",
+  phone: "Số điện thoại",
+  department: "Phòng ban / Team",
+  status: "Trạng thái NS",
   document_count: "Tài liệu",
 };
 export type SortDir = "asc" | "desc";

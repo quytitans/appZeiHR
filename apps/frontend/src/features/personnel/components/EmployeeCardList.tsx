@@ -46,7 +46,6 @@ export function EmployeeCardList({
               <StatusBadge status={employee.status} />
             </div>
             <dl className="mt-2 space-y-1 text-xs text-slate-500">
-              {employee.company_email && <dd className="truncate">{employee.company_email}</dd>}
               {employee.phone && <dd>{employee.phone}</dd>}
               {employee.department?.name && <dd>{employee.department.name}</dd>}
             </dl>

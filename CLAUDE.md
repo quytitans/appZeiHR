@@ -61,8 +61,8 @@ curl http://localhost:8000/health         # (hoặc BACKEND_PORT đã đổi) ->
 ```
 Mở trình duyệt: frontend ở `http://localhost:5173` (hoặc `FRONTEND_PORT` đã đổi). Đăng nhập bằng tài khoản seed mặc định:
 ```
-Email:    admin@hrm.local
-Mật khẩu: Admin@123
+Tài khoản: admin
+Mật khẩu:  Admin@123
 ```
 
 ## Lỗi đã từng gặp khi setup — đừng debug lại từ đầu, kiểm tra các fix này còn nguyên vẹn không

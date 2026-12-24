@@ -17,22 +17,22 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { AvatarEditor } from "@/features/personnel/components/AvatarEditor";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
+import { EmployeeDocumentsModal } from "@/features/personnel/components/EmployeeDocumentsModal";
+import { EmployeeDocumentsSection } from "@/features/personnel/components/EmployeeDocumentsSection";
 import {
   EmployeeFormFields,
   employeeToFormValues,
-  formToEmployeeUpdatePayload,
-  validateEmployeeForm,
+  formToEmployeePayload,
 } from "@/features/personnel/components/EmployeeFormFields";
 import { PasswordChecklist, PasswordInput } from "@/features/profile/ChangePasswordForm";
 import { getErrorDetail } from "@/lib/errors";
 import { isStrongPassword } from "@/lib/passwordPolicy";
-import type { Employee, EmployeeFormValues } from "@/types/personnel";
+import type { Employee, EmployeeDocument, EmployeeFormValues } from "@/types/personnel";
 
 /**
  * Popup sửa hồ sơ nhân viên (chỉ System Admin) - mở từ nút sửa ở bảng Hồ sơ nhân sự.
  * Dùng chung bộ trường với form Thêm mới. Không cho sửa:
  *  - Mã nhân viên: hệ thống tự sinh, là khóa tham chiếu (chấm công, đơn từ, tên đăng nhập gợi ý).
- *  - Email công ty khi đã có tài khoản: đó là email đăng nhập, đổi sẽ lệch với tài khoản.
  *  - Vai trò tài khoản: quản lý riêng ở phần Tài khoản trang chi tiết.
  * Có thêm phần đặt mật khẩu mới cho tài khoản của nhân viên, không cần mật khẩu cũ.
  */
@@ -48,7 +48,7 @@ export function EmployeeEditModal({ employee: initial, onClose }: { employee: Em
 
   const [form, setForm] = useState<EmployeeFormValues>(() => employeeToFormValues(initial));
   const [error, setError] = useState<string | null>(null);
-  const lockCompanyEmail = employee.user_id !== null;
+  const [viewingDocument, setViewingDocument] = useState<EmployeeDocument | null>(null);
 
   function update<K extends keyof EmployeeFormValues>(key: K, value: EmployeeFormValues[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -56,12 +56,11 @@ export function EmployeeEditModal({ employee: initial, onClose }: { employee: Em
   }
 
   const mutation = useMutation({
-    mutationFn: () => updateEmployee(employee.id, formToEmployeeUpdatePayload(form, lockCompanyEmail)),
+    mutationFn: () => updateEmployee(employee.id, formToEmployeePayload(form)),
     onSuccess: (updated) => {
       queryClient.setQueryData(["employee", updated.id], updated);
       queryClient.invalidateQueries({ queryKey: ["employees"] });
       queryClient.invalidateQueries({ queryKey: ["employee-stats"] });
-      queryClient.invalidateQueries({ queryKey: ["employee-options"] });
       queryClient.invalidateQueries({ queryKey: ["my-profile"] });
       onClose();
     },
@@ -71,17 +70,12 @@ export function EmployeeEditModal({ employee: initial, onClose }: { employee: Em
   function submit(e: FormEvent) {
     e.preventDefault();
     if (mutation.isPending) return;
-    const invalid = validateEmployeeForm(form);
-    if (invalid) {
-      setError(invalid);
-      return;
-    }
     mutation.mutate();
   }
 
   return (
     <Modal
-      title={`Sửa hồ sơ · ${employee.full_name}`}
+      title={`Sửa hồ sơ · ${employee.full_name || employee.employee_code}`}
       onClose={() => !mutation.isPending && onClose()}
       size="xl"
       footer={
@@ -113,11 +107,11 @@ export function EmployeeEditModal({ employee: initial, onClose }: { employee: Em
           />
           <div className="text-sm">
             <p className="text-slate-500">
-              Mã nhân viên: <span className="font-semibold text-slate-800">{employee.employee_code}</span>
+              Mã NV: <span className="font-semibold text-slate-800">{employee.employee_code}</span>
             </p>
             <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-400">
               <Icon name="lock" className="h-3.5 w-3.5" />
-              Mã nhân viên và email đăng nhập không sửa được.
+              Mã NV không sửa được.
             </p>
           </div>
         </div>
@@ -130,12 +124,22 @@ export function EmployeeEditModal({ employee: initial, onClose }: { employee: Em
           departments={departments}
           positions={positions}
           disabled={mutation.isPending}
-          employeeId={employee.id}
-          lockCompanyEmail={lockCompanyEmail}
         />
       </form>
 
+      <div className="mt-6">
+        <EmployeeDocumentsSection employee={employee} canManage onViewDocument={setViewingDocument} />
+      </div>
+
       <AdminPasswordSection employee={employee} />
+
+      {viewingDocument && (
+        <EmployeeDocumentsModal
+          employee={employee}
+          initialDocument={viewingDocument}
+          onClose={() => setViewingDocument(null)}
+        />
+      )}
     </Modal>
   );
 }
@@ -209,7 +213,7 @@ function AdminPasswordSection({ employee }: { employee: Employee }) {
             )}
           </h3>
           <p className="truncate text-xs text-slate-400">
-            {employee.user_id !== null ? employee.company_email : "Nhân viên chưa có tài khoản đăng nhập"}
+            {employee.user_id !== null ? employee.username : "Chưa có tài khoản - tạo ở trang chi tiết nhân viên"}
           </p>
         </div>
         {employee.user_id !== null && (

@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/Icon";
 export interface SearchSelectOption {
   value: string;
   label: string;
-  /** Dòng phụ dưới nhãn (vd email tài khoản, chức danh) */
+  /** Dòng phụ dưới nhãn (vd tài khoản, chức danh) */
   description?: string;
   /** Chuỗi thêm để tìm (ngoài label + description) */
   keywords?: string;

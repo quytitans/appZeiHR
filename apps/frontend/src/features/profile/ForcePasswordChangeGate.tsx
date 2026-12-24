@@ -32,7 +32,7 @@ export function ForcePasswordChangeGate({ children }: { children: ReactNode }) {
           <div>
             <h1 className="text-lg font-bold text-slate-900">Đổi mật khẩu để tiếp tục</h1>
             <p className="mt-1 text-sm text-slate-500">
-              Tài khoản <span className="font-medium text-slate-700">{user.email}</span> đang dùng mật khẩu mặc định.
+              Tài khoản <span className="font-medium text-slate-700">{me?.username ?? user.username}</span> đang dùng mật khẩu mặc định.
               Vì an toàn, bạn cần đặt mật khẩu mới trước khi sử dụng hệ thống.
             </p>
           </div>

@@ -16,7 +16,7 @@ const TEST_PASSWORD = "Test@123";
 interface TestAccount {
   group: string;
   name: string;
-  email: string;
+  username: string;
   note?: string;
   password?: string;
 }
@@ -24,17 +24,17 @@ interface TestAccount {
 /** Mỗi vai trò 1 tài khoản. Nhân viên -> Trưởng phòng -> Giám đốc là 1 chuỗi quản lý trực tiếp
  *  (lanvt -> ducpm -> hangvt) để đổi lần lượt test được trọn luồng duyệt nghỉ phép. */
 const ACCOUNTS: TestAccount[] = [
-  { group: "Nhân viên", name: "Vũ Thị Lan", email: "lanvt@zeigroup.test", note: "IT" },
-  { group: "Trưởng phòng", name: "Phạm Minh Đức", email: "ducpm@zeigroup.test", note: "IT · quản lý Lan" },
-  { group: "Giám đốc", name: "Vũ Thị Hằng", email: "hangvt@zeigroup.test", note: "Vận hành · quản lý Đức" },
-  { group: "CEO", name: "Trương Minh Khải", email: "khaitm@zeigroup.test" },
-  { group: "HR", name: "Trần Thị Bình", email: "binhtt@zeigroup.test" },
-  { group: "Admin", name: "System Admin", email: "admin@hrm.local", password: "Admin@123" },
+  { group: "Nhân viên", name: "Vũ Thị Lan", username: "lanvt", note: "IT" },
+  { group: "Trưởng phòng", name: "Phạm Minh Đức", username: "ducpm", note: "IT · quản lý Lan" },
+  { group: "Giám đốc", name: "Vũ Thị Hằng", username: "hangvt", note: "Vận hành · quản lý Đức" },
+  { group: "CEO", name: "Trương Minh Khải", username: "khaitm" },
+  { group: "HR", name: "Trần Thị Bình", username: "binhtt" },
+  { group: "Admin", name: "System Admin", username: "admin", password: "Admin@123" },
 ];
 
 export function DevRoleSwitcher() {
   const queryClient = useQueryClient();
-  const currentEmail = useAuthStore((state) => state.user?.email);
+  const currentUsername = useAuthStore((state) => state.user?.username);
   const setAuth = useAuthStore((state) => state.setAuth);
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
@@ -59,18 +59,18 @@ export function DevRoleSwitcher() {
 
   if (!import.meta.env.DEV) return null;
 
-  const current = ACCOUNTS.find((a) => a.email === currentEmail);
+  const current = ACCOUNTS.find((a) => a.username === currentUsername);
 
   async function switchTo(account: TestAccount) {
-    setPending(account.email);
+    setPending(account.username);
     setError(null);
     try {
-      const { token, user } = await login(account.email, account.password ?? TEST_PASSWORD);
+      const { token, user } = await login(account.username, account.password ?? TEST_PASSWORD);
       queryClient.clear();
       setAuth(token, user);
       setOpen(false);
     } catch {
-      setError(`Không đăng nhập được ${account.email} - đã chạy scripts/seed_test_data.py chưa?`);
+      setError(`Không đăng nhập được ${account.username} - đã chạy scripts/seed_test_data.py chưa?`);
     } finally {
       setPending(null);
     }
@@ -86,7 +86,7 @@ export function DevRoleSwitcher() {
       >
         <span className="font-semibold uppercase tracking-wide text-amber-700">Dev · đổi tài khoản</span>
         <span className="truncate text-slate-600">
-          {current ? `${current.group}: ${current.name}` : currentEmail ?? "Chưa đăng nhập"}
+          {current ? `${current.group}: ${current.name}` : currentUsername ?? "Chưa đăng nhập"}
           <span className="ml-1 text-slate-400">{open ? "▴" : "▾"}</span>
         </span>
       </button>
@@ -94,10 +94,10 @@ export function DevRoleSwitcher() {
       {open && (
         <div className="absolute bottom-full left-0 z-40 mb-2 w-full overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
           {ACCOUNTS.map((acc) => {
-            const active = acc.email === currentEmail;
+            const active = acc.username === currentUsername;
             return (
               <button
-                key={acc.email}
+                key={acc.username}
                 type="button"
                 disabled={pending !== null}
                 onClick={() => switchTo(acc)}
@@ -111,12 +111,12 @@ export function DevRoleSwitcher() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{acc.name}</span>
                   <span className="block truncate text-xs text-slate-400">
-                    {acc.email}
+                    {acc.username}
                     {acc.note && ` · ${acc.note}`}
                   </span>
                 </span>
                 <span className="shrink-0 text-xs">
-                  {pending === acc.email ? "..." : active ? "Đang dùng" : ""}
+                  {pending === acc.username ? "..." : active ? "Đang dùng" : ""}
                 </span>
               </button>
             );

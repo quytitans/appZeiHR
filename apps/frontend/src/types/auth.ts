@@ -20,14 +20,18 @@ export interface MyEmployee {
 
 export interface AuthUser {
   id: number;
-  email: string;
+  /** Tài khoản đăng nhập: mã NV (vd "tambt"); tài khoản hệ thống đặt tay */
+  username: string;
   role: Role;
   is_active: boolean;
   /** Còn dùng mật khẩu mặc định -> bắt buộc đổi trước khi dùng app */
   must_change_password: boolean;
-  /** Hồ sơ nhân viên gắn với tài khoản; null với tài khoản hệ thống (vd admin@hrm.local) */
+  /** Hồ sơ nhân viên gắn với tài khoản; null với tài khoản hệ thống (vd admin) */
   employee: MyEmployee | null;
 }
+
+/** Vai trò gán được cho nhân viên; system_admin chỉ cấp tay (khớp AssignableRole ở backend) */
+export const ASSIGNABLE_ROLES: Role[] = ["employee", "line_manager", "hr_admin"];
 
 export const ROLE_LABELS: Record<Role, string> = {
   employee: "Nhân viên",

@@ -16,8 +16,7 @@ import {
   EMPTY_EMPLOYEE_FORM,
   EmployeeFormFields,
   employeeToFormValues,
-  formToEmployeeUpdatePayload,
-  validateEmployeeForm,
+  formToEmployeePayload,
 } from "@/features/personnel/components/EmployeeFormFields";
 import { StatusBadge } from "@/features/personnel/components/StatusBadge";
 import { getErrorDetail } from "@/lib/errors";
@@ -63,10 +62,12 @@ export function EmployeeDetailPage() {
   const { data: departments = [] } = useQuery({ queryKey: ["departments"], queryFn: listDepartments });
   const { data: positions = [] } = useQuery({ queryKey: ["positions"], queryFn: listPositions });
 
-  // Đồng bộ form với dữ liệu mới nhất mỗi khi employee được (re)fetch thành công.
+  // Đồng bộ form khi thông tin hồ sơ trên server đổi. So theo giá trị form chứ không theo object employee:
+  // tải file lên / tạo tài khoản cũng làm mới employee, không được xóa phần đang sửa dở chưa lưu.
+  const serverForm = employee ? JSON.stringify(toFormValues(employee)) : null;
   useEffect(() => {
-    if (employee) setForm(toFormValues(employee));
-  }, [employee]);
+    if (serverForm) setForm(JSON.parse(serverForm) as EmployeeFormValues);
+  }, [serverForm]);
 
   function update<K extends keyof EmployeeFormValues>(key: K, value: EmployeeFormValues[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -74,13 +75,12 @@ export function EmployeeDetailPage() {
 
   const mutation = useMutation({
     mutationFn: () =>
-      updateEmployee(employeeId, formToEmployeeUpdatePayload(form, !!employee?.user_id)),
+      updateEmployee(employeeId, formToEmployeePayload(form)),
     onSuccess: (updated) => {
       queryClient.setQueryData(["employee", employeeId], updated);
       queryClient.invalidateQueries({ queryKey: ["employees"] });
       queryClient.invalidateQueries({ queryKey: ["employee-stats"] });
       queryClient.invalidateQueries({ queryKey: ["my-profile"] });
-      queryClient.invalidateQueries({ queryKey: ["employee-options"] });
       setSavedAt(Date.now());
       setError(null);
     },
@@ -93,11 +93,6 @@ export function EmployeeDetailPage() {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSavedAt(null);
-    const invalid = validateEmployeeForm(form);
-    if (invalid) {
-      setError(invalid);
-      return;
-    }
     mutation.mutate();
   }
 
@@ -170,9 +165,9 @@ export function EmployeeDetailPage() {
                 avatarVersion={employee.avatar_version}
               />
               <div className="min-w-0 flex-1">
-                <h1 className="truncate text-xl font-bold text-slate-900">{employee.full_name}</h1>
+                <h1 className="truncate text-xl font-bold text-slate-900">{employee.full_name || "(Chưa có họ tên)"}</h1>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
-                  <span>{employee.employee_code}</span>
+                  <span>Mã NV: {employee.employee_code}</span>
                   <StatusBadge status={employee.status} />
                 </div>
               </div>
@@ -200,8 +195,6 @@ export function EmployeeDetailPage() {
                 departments={departments}
                 positions={positions}
                 disabled={!canEdit}
-                employeeId={employeeId}
-                lockCompanyEmail={!!employee?.user_id}
               />
 
               {canEdit && (

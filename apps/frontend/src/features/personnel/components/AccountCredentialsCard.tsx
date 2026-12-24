@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 
 interface AccountCredentialsCardProps {
-  email: string;
+  username: string;
   tempPassword: string;
   onDone: () => void;
 }
@@ -42,7 +42,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function AccountCredentialsCard({ email, tempPassword, onDone }: AccountCredentialsCardProps) {
+export function AccountCredentialsCard({ username, tempPassword, onDone }: AccountCredentialsCardProps) {
   return (
     <div className="space-y-4">
       <div className="flex items-start gap-3 rounded-lg bg-brand-50 px-4 py-3">
@@ -53,7 +53,7 @@ export function AccountCredentialsCard({ email, tempPassword, onDone }: AccountC
         </p>
       </div>
 
-      <CopyField label="Email đăng nhập" value={email} />
+      <CopyField label="Tài khoản đăng nhập" value={username} />
       <CopyField label="Mật khẩu mặc định" value={tempPassword} />
 
       <div className="flex justify-end border-t border-slate-200 pt-4">

@@ -48,8 +48,8 @@ docker compose up -d --build
 Backend tự chạy `alembic upgrade head` rồi seed tài khoản System Admin mặc định khi khởi động:
 
 ```
-Email:    admin@hrm.local
-Mật khẩu: Admin@123   (đổi ngay nếu đây không phải môi trường demo)
+Tài khoản: admin
+Mật khẩu:  Admin@123   (đổi ngay nếu đây không phải môi trường demo)
 ```
 
 Mặc định các cổng là `FRONTEND_PORT=5173`, `BACKEND_PORT=8000`, `MYSQL_PORT=3306` — nếu máy bạn đã có project khác chiếm cổng này, đổi trong `.env` (nhớ sửa `VITE_API_URL` cho khớp `BACKEND_PORT` mới).
@@ -65,14 +65,14 @@ docker compose exec backend python scripts/seed_test_data.py
 ```
 
 Lệnh này seed các dữ liệu sau:
-- Phòng ban, chức vụ (đã gán cấp duyệt) và 17 nhân viên kèm tài khoản: 10 nhân viên, 3 trưởng phòng, 2 giám đốc, 1 CEO, 1 HR. Cộng thêm `admin@hrm.local` là đủ 18 tài khoản.
+- Phòng ban, chức vụ (đã gán cấp duyệt) và 17 nhân viên kèm tài khoản: 10 nhân viên, 3 trưởng phòng, 2 giám đốc, 1 CEO, 1 HR. Cộng thêm `admin` là đủ 18 tài khoản.
 - Chuỗi quản lý: nhân viên → trưởng phòng → Giám đốc → CEO.
 - Hợp đồng, phúc lợi, chấm công 2 tuần gần nhất, và đơn nghỉ ở đủ các trạng thái của workflow.
 
 Phân quyền mặc định: **mọi chỗ có nút Phân quyền = System Admin + chức danh CEO**, tự seed khi tạo DB mới (`scripts/seed.py` gọi `scripts/seed_access_defaults.py`). Vì vậy tài khoản test không phải CEO sẽ không thấy chức năng nào cho tới khi admin cấp quyền (nút Phân quyền hoặc trang Quản lý phân quyền). DB đã có dữ liệu: `docker compose exec backend python scripts/seed_access_defaults.py` chỉ điền chỗ chưa cấu hình; thêm `--reset-all` để đưa tất cả về mặc định.
 
 Thông tin tài khoản:
-- Email: `<mã NV>@zeigroup.test`.
+- Tài khoản: mã NV, ví dụ `tambt`.
 - Mật khẩu chung: `Test@123`.
 
 Tài liệu văn bản ban hành (9 nhóm nghiệp vụ, mỗi nhóm 6 danh mục + "Khác", 30 tài liệu kèm file PDF mẫu sinh tự động - đẩy lên Google Drive nếu máy đã cấu hình `GOOGLE_*`, chưa cấu hình thì chỉ tạo bản ghi, không có file):

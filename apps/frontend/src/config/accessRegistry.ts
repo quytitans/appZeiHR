@@ -32,7 +32,7 @@ export const PERSONNEL_ACCESS_ITEMS: AccessKeyItem[] = [
     key: "personnel",
     icon: "personnel",
     title: "Xem trang Hồ sơ nhân sự",
-    description: "Vào được trang này và xem danh sách cơ bản (họ tên, mã NV, email, SĐT, phòng ban, trạng thái).",
+    description: "Vào được trang này và xem danh sách cơ bản (họ tên, mã NV, SĐT, phòng ban, trạng thái).",
     adminOnlyByDefault: true,
     action: "xem",
     path: "/personnel",

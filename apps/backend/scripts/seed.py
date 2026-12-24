@@ -18,27 +18,27 @@ from app.db.session import SessionLocal
 from app.models.user import Role, User
 from scripts.seed_access_defaults import apply_access_defaults
 
-DEFAULT_ADMIN_EMAIL = "admin@hrm.local"
+DEFAULT_ADMIN_USERNAME = "admin"
 DEFAULT_ADMIN_PASSWORD = "Admin@123"
 
 
 def main() -> None:
     db = SessionLocal()
     try:
-        existing = db.query(User).filter(User.email == DEFAULT_ADMIN_EMAIL).first()
+        existing = db.query(User).filter(User.username == DEFAULT_ADMIN_USERNAME).first()
         if existing:
-            print(f"System Admin đã tồn tại: {DEFAULT_ADMIN_EMAIL}")
+            print(f"System Admin đã tồn tại: {DEFAULT_ADMIN_USERNAME}")
             return
 
         admin = User(
-            email=DEFAULT_ADMIN_EMAIL,
+            username=DEFAULT_ADMIN_USERNAME,
             hashed_password=hash_password(DEFAULT_ADMIN_PASSWORD),
             role=Role.SYSTEM_ADMIN,
             is_active=True,
         )
         db.add(admin)
         db.commit()
-        print(f"Đã tạo System Admin mặc định: {DEFAULT_ADMIN_EMAIL} / {DEFAULT_ADMIN_PASSWORD}")
+        print(f"Đã tạo System Admin mặc định: {DEFAULT_ADMIN_USERNAME} / {DEFAULT_ADMIN_PASSWORD}")
 
         # DB mới (vừa tạo admin lần đầu): mọi chỗ có nút Phân quyền mặc định = System Admin + CEO
         keys_done, groups_done = apply_access_defaults(db)

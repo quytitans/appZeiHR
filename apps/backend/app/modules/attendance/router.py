@@ -134,7 +134,7 @@ def my_leave_workflow(employee: Employee = Depends(get_current_employee)):
 @router.get("/approvers", response_model=list[ApproverOut])
 def search_approvers(
     level: ApprovalLevel = Query(..., description="Chỉ trả người giữ đúng cấp duyệt này"),
-    search: str | None = Query(None, description="Tìm theo họ tên / mã NV / email"),
+    search: str | None = Query(None, description="Tìm theo họ tên / tài khoản (mã NV)"),
     employee: Employee = Depends(get_current_employee),
     db: Session = Depends(get_db),
 ):

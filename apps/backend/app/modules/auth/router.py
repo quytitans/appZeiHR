@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
+from app.common.access import can_view_personnel_detail
 from app.common.deps import get_current_user
 from app.core.security import (
     DEFAULT_ACCOUNT_PASSWORD,
@@ -23,10 +24,10 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/login", response_model=Token)
 def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == form_data.username).first()
+    user = db.query(User).filter(User.username == form_data.username.strip()).first()
     if not user or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Email hoặc mật khẩu không đúng"
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Tài khoản hoặc mật khẩu không đúng"
         )
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tài khoản đã bị khóa")
@@ -44,10 +45,13 @@ def read_me(current_user: User = Depends(get_current_user)):
 def read_my_profile(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """Hồ sơ của chính mình - không cần quyền chức năng "Hồ sơ nhân sự"."""
     employee = personnel_service.get_employee(db, current_user.employee.id) if current_user.employee else None
+    profile = EmployeeOut.model_validate(employee) if employee else None
+    if profile and not can_view_personnel_detail(db, current_user):
+        profile = profile.model_copy(update={field: None for field in personnel_service.INTERNAL_FIELDS})
     return MyProfileOut(
-        email=current_user.email,
+        username=current_user.username,
         role=current_user.role,
-        employee=EmployeeOut.model_validate(employee) if employee else None,
+        employee=profile,
         manager=PersonBriefOut.model_validate(employee.manager) if employee and employee.manager else None,
         approval_level=approval_level_of(employee) if employee else None,
     )

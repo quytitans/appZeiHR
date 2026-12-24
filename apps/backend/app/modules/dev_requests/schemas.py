@@ -42,7 +42,7 @@ class DevRequestOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     created_by_name: str | None = None
-    created_by_email: str | None = None
+    created_by_username: str | None = None
     # Sửa nội dung: chỉ người gửi, khi còn "Mới" (admin không sửa)
     can_edit: bool = False
     # Xóa: cùng quy tắc với sửa (admin không xóa)

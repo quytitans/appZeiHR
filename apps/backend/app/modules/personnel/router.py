@@ -157,10 +157,13 @@ def delete_position(position_id: int, db: Session = Depends(get_db)):
 
 # Trường chỉ hiện với người có quyền xem chi tiết; người khác nhận null (danh sách vẫn đủ cột cơ bản)
 SENSITIVE_FIELDS = (
-    "national_id", "id_issue_date", "id_issue_place", "date_of_birth", "gender", "personal_email",
-    "address", "permanent_address", "emergency_contact_name", "emergency_contact_phone", "tax_code",
-    "social_insurance_number", "bank_account_number", "bank_name", "education_level", "major",
-    "marital_status", "dependents_count", "termination_reason",
+    "email", "national_id", "id_issue_date", "id_issue_place", "date_of_birth", "gender",
+    "permanent_address", "bank_account_number", "bank_name", "major", "termination_reason",
+    "facebook_url", "probation_days",
+    "probation_end_date", "probation_status", "probation_contract_status", "contract_signed_date",
+    "contract_number", "contract_renewal_date", "last_salary_raise_date", "current_salary",
+    "social_insurance_status", "social_insurance_start_date", "hs_national_id", "hs_resume",
+    "hs_health_certificate", "hs_degree", "hs_birth_certificate", "hs_residence", "hs_job_application",
 )
 
 
@@ -189,6 +192,8 @@ def _out(employee: Employee, perms: _Perms, user: User) -> EmployeeOut:
     update: dict = {}
     if not (perms.detail or own):
         update.update({field: None for field in SENSITIVE_FIELDS})
+    if not perms.detail:
+        update.update({field: None for field in service.INTERNAL_FIELDS})
     if not (perms.files or own):
         update.update(documents=[], contract_document=None)
     return result.model_copy(update=update) if update else result
@@ -217,7 +222,7 @@ def my_personnel_permissions(db: Session = Depends(get_db), current_user: User =
 # ---------- Danh sách, thống kê, xuất Excel ----------
 
 SortField = Literal[
-    "full_name", "employee_code", "company_email", "phone", "department", "status", "document_count", "start_date"
+    "full_name", "employee_code", "phone", "department", "status", "document_count", "start_date"
 ]
 Period = Literal["joined_month", "left_month"]
 
@@ -287,7 +292,7 @@ def export_employees(
     dependencies=[Depends(require_roles(*MANAGE_ROLES))],
 )
 def preview_employee_code(
-    full_name: str = Query(..., min_length=1, max_length=255), db: Session = Depends(get_db)
+    full_name: str = Query("", max_length=255), db: Session = Depends(get_db)
 ):
     """Mã nhân viên dự kiến cho form thêm mới. Chỉ để xem trước, không giữ chỗ - mã thật
     được chốt lúc POST /employees và có thể tăng số đuôi nếu có người tạo trước."""
@@ -345,19 +350,6 @@ def _assert_manager_valid(db: Session, manager_id: int | None, employee_id: int 
         current = db.get(Employee, current.manager_id) if current.manager_id else None
 
 
-def _assert_company_email_not_duplicate(
-    db: Session, email: str | None, exclude_id: int | None = None
-) -> None:
-    if not email:
-        return
-    if service.company_email_exists(db, email, exclude_id):
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email đã được sử dụng")
-    if service.login_email_exists(db, email):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="Email này đã là tài khoản đăng nhập của người khác"
-        )
-
-
 @router.post(
     "/employees",
     response_model=EmployeeCreateResult,
@@ -366,10 +358,9 @@ def _assert_company_email_not_duplicate(
 )
 def create_employee(payload: EmployeeCreate, db: Session = Depends(get_db)):
     """employee_code KHÔNG nhận từ client - service.create_employee tự sinh mã từ họ tên
-    ngay lúc tạo để tránh đụng độ giữa nhiều người dùng cùng thao tác. Nếu có company_email,
-    tự tạo kèm tài khoản đăng nhập - response.temp_password chỉ xuất hiện đúng lần này."""
+    ngay lúc tạo để tránh đụng độ giữa nhiều người dùng cùng thao tác. Luôn tạo kèm tài khoản
+    đăng nhập (tài khoản = mã NV) - response.temp_password chỉ xuất hiện đúng lần này."""
     _assert_national_id_not_duplicate(db, payload.national_id)
-    _assert_company_email_not_duplicate(db, payload.company_email)
     _assert_manager_valid(db, payload.manager_id)
     employee, temp_password = service.create_employee(db, payload)
     result = EmployeeCreateResult.model_validate(employee)
@@ -391,32 +382,14 @@ def update_employee(
 ):
     employee = _get_or_404(db, employee_id)
     _assert_national_id_not_duplicate(db, payload.national_id, exclude_id=employee_id)
-    _assert_company_email_not_duplicate(db, payload.company_email, exclude_id=employee_id)
-    # Email công ty đã là email đăng nhập -> khóa, đổi sẽ lệch với users.email (đăng nhập không được)
-    if (
-        "company_email" in payload.model_fields_set
-        and employee.user is not None
-        and (payload.company_email or None) != employee.company_email
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email công ty đang là email đăng nhập của nhân viên, không thể sửa",
-        )
     if "manager_id" in payload.model_fields_set:
         _assert_manager_valid(db, payload.manager_id, employee_id)
 
-    # Nghỉ việc: bắt buộc ngày nghỉ + lý do, tự khóa tài khoản. Quay lại làm việc: xóa 2 trường này
+    # Nghỉ việc: tự khóa tài khoản (ngày nghỉ, lý do hiện không bắt buộc). Quay lại làm việc: xóa 2 trường này
     # (tài khoản KHÔNG tự mở lại - admin mở bằng nút Mở khóa sau khi xác nhận).
     fields = payload.model_fields_set
     new_status = payload.status if "status" in fields and payload.status else employee.status
     if new_status == EmployeeStatus.TERMINATED:
-        end_date = payload.termination_date if "termination_date" in fields else employee.termination_date
-        reason = payload.termination_reason if "termination_reason" in fields else employee.termination_reason
-        if end_date is None or not (reason or "").strip():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Nhân viên nghỉ việc cần có ngày nghỉ và lý do nghỉ",
-            )
         if employee.user is not None and employee.user.id == current_user.id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail="Không thể chuyển chính mình sang nghỉ việc"
@@ -507,27 +480,25 @@ def set_account_active(
     dependencies=[Depends(require_roles(*MANAGE_ROLES))],
 )
 def create_employee_account(
-    employee_id: int, payload: CreateAccountPayload, db: Session = Depends(get_db)
+    employee_id: int,
+    payload: CreateAccountPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Tạo tài khoản đăng nhập cho nhân viên đã có sẵn nhưng chưa được gắn account (vd nhân
     viên tạo trước khi tính năng tự-tạo-tài-khoản-lúc-thêm-mới có)."""
     employee = _get_or_404(db, employee_id)
     if employee.user_id is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Nhân viên đã có tài khoản")
-    if not employee.company_email:
+    if service.username_exists(db, employee.employee_code):
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Nhân viên cần có Email trước khi tạo tài khoản - cập nhật hồ sơ trước",
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Tài khoản {employee.employee_code} đã được dùng cho người khác",
         )
-    if service.login_email_exists(db, employee.company_email):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="Email này đã là tài khoản đăng nhập của người khác"
-        )
-
     temp_password = service.create_account_for_employee(db, employee, payload.role)
-    result = EmployeeCreateResult.model_validate(employee)
-    result.temp_password = temp_password
-    return result
+    # Qua _out: người tạo tài khoản (HR) có thể không có quyền xem lương, CCCD... của nhân viên
+    out = _out(_get_or_404(db, employee_id), _perms(db, current_user), current_user)
+    return EmployeeCreateResult(**out.model_dump(), temp_password=temp_password)
 
 
 # ---------- File đính kèm (lưu riêng tư trên Google Drive, cùng nơi với Tài liệu văn bản ban hành) ----------
@@ -577,7 +548,7 @@ def upload_document(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Tải lên tài liệu (hợp đồng, phụ lục, tài liệu khác) cho nhân viên - SRS 3.1.2.A/D. Cùng loại file
+    """Tải lên tài liệu (HĐ thử việc, HĐLĐ, cam kết/bảo mật, hồ sơ...) cho nhân viên - SRS 3.1.2.A/D. Cùng loại file
     và giới hạn dung lượng với Tài liệu văn bản ban hành. Luôn thêm mới, giữ nguyên các tài liệu đã có."""
     perms = _perms(db, current_user)
     _require(perms.files, "Bạn không được phân quyền xem file đính kèm nên không upload được")

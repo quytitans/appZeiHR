@@ -15,7 +15,12 @@ import { StatusBadge } from "@/features/personnel/components/StatusBadge";
 import { formatDate } from "@/lib/format";
 import { useAuthStore } from "@/store/authStore";
 import { APPROVAL_LEVEL_LABELS, ROLE_LABELS } from "@/types/auth";
-import { GENDER_LABELS, MARITAL_STATUS_LABELS, type EmployeeDocument } from "@/types/personnel";
+import {
+  GENDER_LABELS,
+  PROBATION_STATUS_LABELS,
+  SOCIAL_INSURANCE_STATUS_LABELS,
+  type EmployeeDocument,
+} from "@/types/personnel";
 import { ChangePasswordForm } from "@/features/profile/ChangePasswordForm";
 
 /** "2 năm 3 tháng" tính từ ngày vào làm đến hôm nay */
@@ -124,7 +129,7 @@ export function ProfilePage() {
   }
 
   const employee = profile?.employee ?? null;
-  const displayName = employee?.full_name ?? profile?.email ?? user.email;
+  const displayName = employee?.full_name || (profile?.username ?? user.username);
   const tenure = formatTenure(employee?.start_date ?? null);
 
   return (
@@ -200,75 +205,70 @@ export function ProfilePage() {
             {employee ? (
               <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <Card title="Công việc" icon="personnel">
-                  <Field label="Phòng ban" value={employee.department?.name} />
-                  <Field label="Chức vụ" value={employee.position?.title} />
+                  <Field label="Phòng ban / Team" value={employee.department?.name} />
+                  <Field label="Chức danh" value={employee.position?.title} />
                   <Field
                     label="Cấp duyệt"
                     value={profile.approval_level ? APPROVAL_LEVEL_LABELS[profile.approval_level] : null}
                   />
                   <Field
-                    label="Quản lý trực tiếp"
-                    value={profile.manager && `${profile.manager.full_name}`}
-                    hint={profile.manager && `(${profile.manager.employee_code})`}
-                  />
-                  <Field
-                    label="Ngày vào làm"
+                    label="Ngày nhận việc"
                     value={employee.start_date && formatDate(employee.start_date)}
                     hint={tenure && `· ${tenure}`}
                   />
+                  <Field
+                    label="Thử việc"
+                    value={employee.probation_status && PROBATION_STATUS_LABELS[employee.probation_status]}
+                    hint={employee.probation_end_date && `· đến ${formatDate(employee.probation_end_date)}`}
+                  />
+                  <Field
+                    label="Số HĐLĐ"
+                    value={employee.contract_number}
+                    hint={employee.contract_signed_date && `· ký ${formatDate(employee.contract_signed_date)}`}
+                  />
+                  <Field label="Ngày tái ký HĐLĐ" value={employee.contract_renewal_date && formatDate(employee.contract_renewal_date)} />
                   {employee.status === "terminated" && (
                     <>
                       <Field label="Ngày nghỉ việc" value={employee.termination_date && formatDate(employee.termination_date)} />
-                      <Field label="Lý do nghỉ" value={employee.termination_reason} />
+                      <Field label="Lý do nghỉ việc" value={employee.termination_reason} />
                     </>
                   )}
                 </Card>
 
                 <Card title="Liên hệ" icon="users">
-                  <Field label="Email công ty" value={employee.company_email} />
-                  <Field label="Email cá nhân" value={employee.personal_email} />
-                  <Field label="Điện thoại" value={employee.phone} />
-                  <Field label="Thường trú" value={employee.permanent_address} />
-                  <Field label="Chỗ ở hiện tại" value={employee.address} />
-                  <Field
-                    label="Liên hệ khẩn cấp"
-                    value={employee.emergency_contact_name}
-                    hint={employee.emergency_contact_phone && `· ${employee.emergency_contact_phone}`}
-                  />
+                  <Field label="Số điện thoại" value={employee.phone} />
+                  <Field label="Email" value={employee.email} />
+                  <Field label="Quê quán/Địa chỉ" value={employee.permanent_address} />
+                  <Field label="Link Facebook" value={employee.facebook_url} />
                 </Card>
 
                 <Card title="Thông tin cá nhân" icon="shield">
                   <Field label="Giới tính" value={employee.gender && GENDER_LABELS[employee.gender]} />
                   <Field label="Ngày sinh" value={employee.date_of_birth && formatDate(employee.date_of_birth)} />
-                  <Field label="CCCD/CMND" value={employee.national_id && <MaskedId value={employee.national_id} />} />
+                  <Field label="CCCD" value={employee.national_id && <MaskedId value={employee.national_id} />} />
                   <Field
-                    label="Ngày cấp"
+                    label="Ngày cấp CCCD"
                     value={employee.id_issue_date && formatDate(employee.id_issue_date)}
                     hint={employee.id_issue_place && `· ${employee.id_issue_place}`}
                   />
-                  <Field
-                    label="Hôn nhân"
-                    value={employee.marital_status && MARITAL_STATUS_LABELS[employee.marital_status]}
-                  />
-                  <Field
-                    label="Người phụ thuộc"
-                    value={employee.dependents_count !== null && employee.dependents_count !== undefined ? String(employee.dependents_count) : null}
-                  />
-                  <Field label="Trình độ" value={employee.education_level} hint={employee.major && `· ${employee.major}`} />
+                  <Field label="Chuyên môn nghiệp vụ" value={employee.major} />
                 </Card>
 
-                <Card title="Thuế, bảo hiểm & ngân hàng" icon="database">
-                  <Field label="Mã số thuế" value={employee.tax_code} />
-                  <Field label="Số sổ BHXH" value={employee.social_insurance_number} />
+                <Card title="Bảo hiểm & ngân hàng" icon="database">
                   <Field
-                    label="Tài khoản NH"
+                    label="Trạng thái BHXH"
+                    value={employee.social_insurance_status && SOCIAL_INSURANCE_STATUS_LABELS[employee.social_insurance_status]}
+                    hint={employee.social_insurance_start_date && `· từ ${formatDate(employee.social_insurance_start_date)}`}
+                  />
+                  <Field
+                    label="Số tài khoản ngân hàng"
                     value={employee.bank_account_number && <MaskedId value={employee.bank_account_number} />}
                     hint={employee.bank_name && `· ${employee.bank_name}`}
                   />
                 </Card>
 
                 <Card title="Tài khoản" icon="key">
-                  <Field label="Email đăng nhập" value={profile.email} />
+                  <Field label="Tài khoản đăng nhập" value={profile.username} />
                   <Field label="Vai trò" value={ROLE_LABELS[profile.role]} />
                 </Card>
 
@@ -292,7 +292,7 @@ export function ProfilePage() {
             ) : (
               <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <Card title="Tài khoản" icon="key">
-                  <Field label="Email đăng nhập" value={profile.email} />
+                  <Field label="Tài khoản đăng nhập" value={profile.username} />
                   <Field label="Vai trò" value={ROLE_LABELS[profile.role]} />
                 </Card>
                 <p className="self-start rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-500">

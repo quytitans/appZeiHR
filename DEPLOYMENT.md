@@ -51,7 +51,7 @@ Schema được quản lý bằng Alembic (`apps/backend/alembic/versions/`). Qu
 
 1. Trước khi start server mới, chạy `alembic upgrade head` (một lần, không chạy song song nhiều instance cùng lúc để tránh migration lock conflict).
 2. Nhiều hosting có khái niệm "release command"/"pre-deploy command" riêng biệt với "start command" — đặt `alembic upgrade head` vào đó, `uvicorn app.main:app` vào start command. Không nhét cả hai vào chung 1 lệnh như `docker-compose.yml` local đang làm (cách đó chỉ hợp lý khi chạy 1 instance duy nhất).
-3. `scripts/seed.py` chỉ tạo 1 tài khoản System Admin mặc định (`admin@hrm.local` / `Admin@123`) — **phải sửa `DEFAULT_ADMIN_EMAIL`/`DEFAULT_ADMIN_PASSWORD` trong script trước khi chạy seed trên production**, vì tài khoản seed này không bị bắt đổi mật khẩu ở lần đăng nhập đầu (đổi được sau ở Trang cá nhân). Script in mật khẩu ra log và tạo lại tài khoản mặc định nếu không tìm thấy email đó, nên chỉ chạy seed một lần, không đặt vào start command. Không commit mật khẩu thật.
+3. `scripts/seed.py` chỉ tạo 1 tài khoản System Admin mặc định (`admin` / `Admin@123`) — **phải sửa `DEFAULT_ADMIN_USERNAME`/`DEFAULT_ADMIN_PASSWORD` trong script trước khi chạy seed trên production**, vì tài khoản seed này không bị bắt đổi mật khẩu ở lần đăng nhập đầu (đổi được sau ở Trang cá nhân). Script in mật khẩu ra log và tạo lại tài khoản mặc định nếu không tìm thấy email đó, nên chỉ chạy seed một lần, không đặt vào start command. Không commit mật khẩu thật.
 4. Khi thay đổi model (`apps/backend/app/models/`), luôn sinh migration mới bằng `alembic revision --autogenerate -m "..."` và review file sinh ra trước khi commit — không sửa schema production bằng tay.
 
 ## 5. Checklist trước khi deploy lần đầu
@@ -62,9 +62,9 @@ Schema được quản lý bằng Alembic (`apps/backend/alembic/versions/`). Qu
 - [ ] Frontend build với đúng `VITE_API_URL` production (build-arg, không phải env runtime).
 - [ ] Google Drive production đã cấu hình (mục 6) - mọi file đính kèm lưu ở đó; mount volume bền vững cho `AVATAR_DIR` (mục 3).
 - [ ] Chạy `alembic upgrade head` trước khi start server mới.
-- [ ] Đặt email/mật khẩu admin riêng trong `scripts/seed.py` trước khi seed (không dùng `Admin@123`, không commit), chỉ seed một lần.
+- [ ] Đặt tài khoản/mật khẩu admin riêng trong `scripts/seed.py` trước khi seed (không dùng `Admin@123`, không commit), chỉ seed một lần.
 - [ ] Google Drive: làm hết mục 6, `scripts/google_drive.py check` báo OK cả 3 dòng trên server production.
-- [ ] Không có tài khoản test `@zeigroup.test` (mục 8).
+- [ ] Không có tài khoản test của `seed_test_data.py` (email `@zeigroup.test`) (mục 8).
 - [ ] Frontend chạy bằng bản build (`apps/frontend/Dockerfile`), không chạy `npm run dev`: bản dev có nút "đổi tài khoản" đăng nhập nhanh không cần mật khẩu.
 - [ ] Không mở Adminer (8080) và MySQL (3306) ra internet; không dùng `docker-compose.yml` của dev để chạy production (đang bật `--reload` và mount code).
 - [ ] Có cơ chế backup định kỳ cho MySQL (yêu cầu phi chức năng 4.2 trong SRS).
@@ -104,7 +104,7 @@ Cách lấy từng giá trị: README mục "Cấu hình Google Drive". Phần d
 
 - Không cần chép file: mọi file nằm trên Google Drive. Bản ghi cũ trỏ tới `apps/backend/uploads/` (trước khi chuyển sang Drive) không còn mở được, cần upload lại. Ảnh đại diện (`apps/backend/avatars/`) không đi theo database - người dùng tải lại.
 - Dữ liệu ở máy dev là dữ liệu mẫu. Nếu bắt đầu sạch: chạy `alembic upgrade head`, seed admin, rồi tạo nhóm nghiệp vụ trong app. Nhóm mới có sẵn danh mục "Khác"; admin thêm danh mục khác bằng nút **Danh mục** trong trang của nhóm.
-- **Không chạy `seed_test_data.py` trên production:** script tạo các tài khoản test có mật khẩu chung đã công khai trong README. Nếu chuyển database từ dev lên thì phải xóa hoặc khóa các tài khoản `@zeigroup.test` và đổi mật khẩu `admin@hrm.local`.
+- **Không chạy `seed_test_data.py` trên production:** script tạo các tài khoản test có mật khẩu chung đã công khai trong README. Nếu chuyển database từ dev lên thì phải xóa hoặc khóa các tài khoản `@zeigroup.test` và đổi mật khẩu `admin`.
 - Migration `bcc0e0297882`, `a64c26265eae` và `e6a6c0bbbb05` (tách danh mục theo từng nhóm: mỗi nhóm được chép đủ danh mục dùng chung cũ + "Khác") chạy tự động cùng `alembic upgrade head`. Backup database trước khi chạy trên database đã có dữ liệu.
 
 ## 9. Cấu hình phân quyền mặc định (đã seed sẵn, không phải làm tay)

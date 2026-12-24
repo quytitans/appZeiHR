@@ -64,13 +64,13 @@ def build_access_options(db: Session) -> AccessOptions:
         .outerjoin(Employee, Employee.user_id == User.id)
         .outerjoin(Position, Position.id == Employee.position_id)
         .filter(User.is_active.is_(True))
-        .order_by(func.coalesce(Employee.full_name, User.email))
+        .order_by(func.coalesce(Employee.full_name, User.username))
         .all()
     )
     return AccessOptions(
         positions=[AccessPositionOption(id=p.id, title=p.title) for p in positions],
         accounts=[
-            AccessAccountOption(id=u.id, email=u.email, full_name=name, position_title=title)
+            AccessAccountOption(id=u.id, username=u.username, full_name=name, position_title=title)
             for u, name, title in rows
         ],
     )
@@ -95,7 +95,7 @@ def _overview_rule(position_ids, user_ids, is_blocked: bool, default_ids: list[i
 def _user_label(user: User | None) -> str | None:
     if user is None:
         return None
-    return user.employee.full_name if user.employee else user.email
+    return user.employee.full_name if user.employee else user.username
 
 
 @router.get("/overview", response_model=AccessOverviewOut, dependencies=admin_only)
@@ -163,7 +163,7 @@ def get_access_overview(db: Session = Depends(get_db)):
     accounts = (
         db.query(User, Employee.full_name)
         .outerjoin(Employee, Employee.user_id == User.id)
-        .order_by(func.coalesce(Employee.full_name, User.email))
+        .order_by(func.coalesce(Employee.full_name, User.username))
         .all()
     )
     return AccessOverviewOut(
@@ -172,7 +172,7 @@ def get_access_overview(db: Session = Depends(get_db)):
         documents=documents,
         positions=[AccessPositionOption(id=p.id, title=p.title) for p in db.query(Position).order_by(Position.title)],
         accounts=[
-            OverviewAccount(id=u.id, label=name or u.email, email=u.email, is_active=u.is_active)
+            OverviewAccount(id=u.id, label=name or u.username, username=u.username, is_active=u.is_active)
             for u, name in accounts
         ],
     )

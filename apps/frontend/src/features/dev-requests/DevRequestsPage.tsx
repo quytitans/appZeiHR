@@ -471,7 +471,7 @@ export function DevRequestsPage() {
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder={
-                  isAdmin ? "Tìm theo tiêu đề, mô tả, tên hoặc email người gửi..." : "Tìm theo tiêu đề, mô tả..."
+                  isAdmin ? "Tìm theo tiêu đề, mô tả, tên hoặc tài khoản người gửi..." : "Tìm theo tiêu đề, mô tả..."
                 }
                 aria-label="Tìm đề xuất"
                 className="w-full rounded-lg border border-slate-300 py-1.5 pl-9 pr-9 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 [&::-webkit-search-cancel-button]:hidden"
@@ -649,10 +649,10 @@ export function DevRequestsPage() {
                         {isAdmin && (
                           <td className="px-3 py-2.5">
                             <span className="block font-medium text-slate-800">
-                              {req.created_by_name ?? req.created_by_email ?? "—"}
+                              {req.created_by_name ?? req.created_by_username ?? "—"}
                             </span>
                             {req.created_by_name && (
-                              <span className="block text-xs text-slate-400">{req.created_by_email}</span>
+                              <span className="block text-xs text-slate-400">{req.created_by_username}</span>
                             )}
                           </td>
                         )}
@@ -691,7 +691,7 @@ export function DevRequestsPage() {
                     {req.reject_reason && <RejectReason reason={req.reject_reason} />}
                     {isAdmin && (
                       <p className="text-xs text-slate-500">
-                        Người gửi: {req.created_by_name ?? req.created_by_email ?? "—"}
+                        Người gửi: {req.created_by_name ?? req.created_by_username ?? "—"}
                       </p>
                     )}
                     <div className="flex items-center justify-between gap-3">
@@ -780,7 +780,7 @@ export function DevRequestsPage() {
                   <dt>Người gửi</dt>
                   <dd className="text-slate-800">
                     {viewing.created_by_name ?? "—"}
-                    {viewing.created_by_email && <span className="text-slate-400"> · {viewing.created_by_email}</span>}
+                    {viewing.created_by_username && <span className="text-slate-400"> · {viewing.created_by_username}</span>}
                   </dd>
                 </>
               )}

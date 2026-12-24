@@ -19,11 +19,11 @@ def list_users(db: Session = Depends(get_db)):
 
 @router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def create_user(payload: UserCreate, db: Session = Depends(get_db)):
-    if db.query(User).filter(User.email == payload.email).first():
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email đã tồn tại")
+    if db.query(User).filter(User.username == payload.username).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Tài khoản đã tồn tại")
 
     user = User(
-        email=payload.email,
+        username=payload.username,
         hashed_password=hash_password(payload.password),
         role=payload.role,
         must_change_password=True,

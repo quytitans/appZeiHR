@@ -46,7 +46,6 @@ export interface ApproverCandidate {
   id: number;
   employee_code: string;
   full_name: string;
-  company_email: string | null;
   department_name: string | null;
 }
 

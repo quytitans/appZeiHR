@@ -12,15 +12,10 @@ class Token(BaseModel):
 
 
 class UserOut(BaseModel):
-    """Lưu ý: email khai báo `str` (không phải `EmailStr`) vì đây là schema OUTPUT -
-    dữ liệu đã tồn tại trong DB không cần re-validate định dạng. `EmailStr` (qua
-    email-validator) từ chối domain đặc biệt như `.local`/`.internal` ngay cả khi chỉ
-    dùng để hiển thị lại - từng khiến tài khoản seed admin@hrm.local vỡ 500 ở /auth/me."""
-
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    email: str
+    username: str
     role: Role
     is_active: bool
     must_change_password: bool = False
@@ -72,7 +67,7 @@ class PersonBriefOut(BaseModel):
 class MyProfileOut(BaseModel):
     """Trang cá nhân: tài khoản + hồ sơ nhân viên của chính người đăng nhập."""
 
-    email: str
+    username: str
     role: Role
     # None với tài khoản hệ thống không gắn hồ sơ nhân viên (vd admin seed)
     employee: EmployeeOut | None = None

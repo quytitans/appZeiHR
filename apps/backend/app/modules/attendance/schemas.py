@@ -59,7 +59,6 @@ class ApproverOut(BaseModel):
     id: int
     employee_code: str
     full_name: str
-    company_email: str | None
     department_name: str | None = None
 
     @model_validator(mode="before")
@@ -70,7 +69,6 @@ class ApproverOut(BaseModel):
                 "id": data.id,
                 "employee_code": data.employee_code,
                 "full_name": data.full_name,
-                "company_email": data.company_email,
                 "department_name": data.department.name if data.department else None,
             }
         return data

@@ -111,8 +111,8 @@ export function AccessControlModal({
   }));
   const accountOptions: MultiSelectOption[] = (optionsQuery.data?.accounts ?? []).map((a) => ({
     id: a.id,
-    label: a.full_name ?? a.email,
-    hint: [a.full_name ? a.email : null, a.position_title].filter(Boolean).join(" · ") || undefined,
+    label: a.full_name || a.username,
+    hint: [a.full_name ? a.username : null, a.position_title].filter(Boolean).join(" · ") || undefined,
   }));
 
   const loading = optionsQuery.isLoading || accessQuery.isLoading || defaultQuery.isLoading;
@@ -121,7 +121,7 @@ export function AccessControlModal({
     ...defaultRule.position_ids.map((id) => optionsQuery.data?.positions.find((p) => p.id === id)?.title ?? `chức danh #${id}`),
     ...defaultRule.user_ids.map((id) => {
       const a = optionsQuery.data?.accounts.find((acc) => acc.id === id);
-      return a ? (a.full_name ?? a.email) : `tài khoản #${id}`;
+      return a ? (a.full_name || a.username) : `tài khoản #${id}`;
     }),
   ];
   const defaultSummary = defaultHasItems
@@ -226,7 +226,7 @@ export function AccessControlModal({
               options={accountOptions}
               selected={userIds}
               onChange={setUserIds}
-              placeholder="Lọc theo tên, email, chức danh..."
+              placeholder="Lọc theo tên, tài khoản, chức danh..."
             />
           </div>
         )}

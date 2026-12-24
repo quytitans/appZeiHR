@@ -12,7 +12,7 @@ export interface AccessRule {
 
 export interface AccessOptions {
   positions: { id: number; title: string }[];
-  accounts: { id: number; email: string; full_name: string | null; position_title: string | null }[];
+  accounts: { id: number; username: string; full_name: string | null; position_title: string | null }[];
 }
 
 export interface VisibleModule {
@@ -66,7 +66,7 @@ export interface AccessOverview {
     uploaded_by_name: string | null;
   }[];
   positions: { id: number; title: string }[];
-  accounts: { id: number; label: string; email: string; is_active: boolean }[];
+  accounts: { id: number; label: string; username: string; is_active: boolean }[];
 }
 
 /** Query key dùng chung: mọi chỗ sửa phân quyền đều làm mới key này (xem AccessControlModal) */

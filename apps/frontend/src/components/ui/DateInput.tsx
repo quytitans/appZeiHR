@@ -48,6 +48,9 @@ export function DateInput({
   min,
   max,
   className = "",
+  id,
+  disabled = false,
+  inputClassName = "py-1.5",
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -58,6 +61,11 @@ export function DateInput({
   min?: string;
   max?: string;
   className?: string;
+  /** id của ô nhập, để gắn <label htmlFor> */
+  id?: string;
+  disabled?: boolean;
+  /** Đệm dọc của ô nhập - đổi để cao bằng các ô khác trong form */
+  inputClassName?: string;
 }) {
   const [text, setText] = useState(formatViDate(value));
   const [open, setOpen] = useState(false);
@@ -129,13 +137,15 @@ export function DateInput({
   return (
     <div ref={rootRef} className={`relative ${className}`}>
       <div
-        className={`flex items-center rounded-lg border bg-white focus-within:ring-2 ${
+        className={`flex items-center rounded-lg border focus-within:ring-2 ${disabled ? "bg-slate-50" : "bg-white"} ${
           invalid
             ? "border-red-400 focus-within:border-red-500 focus-within:ring-red-500/30"
             : "border-slate-300 focus-within:border-brand-500 focus-within:ring-brand-500/30"
         }`}
       >
         <input
+          id={id}
+          disabled={disabled}
           value={text}
           onChange={(e) => {
             setText(e.target.value);
@@ -153,15 +163,16 @@ export function DateInput({
           aria-invalid={invalid}
           title={invalid ? "Ngày không hợp lệ, nhập theo dạng ngày/tháng/năm" : undefined}
           inputMode="numeric"
-          className="w-full min-w-0 rounded-lg bg-transparent py-1.5 pl-3 text-sm focus:outline-none"
+          className={`w-full min-w-0 rounded-lg bg-transparent pl-3 text-sm focus:outline-none disabled:cursor-not-allowed disabled:text-slate-400 ${inputClassName}`}
         />
         <button
           type="button"
+          disabled={disabled}
           onClick={() => setOpen((o) => !o)}
           aria-label={`Mở lịch chọn ${label.toLowerCase()}`}
           aria-expanded={open}
           aria-controls={popupId}
-          className="mr-1 rounded p-1 text-slate-400 hover:bg-brand-50 hover:text-brand-700"
+          className="mr-1 rounded p-1 text-slate-400 hover:bg-brand-50 hover:text-brand-700 disabled:pointer-events-none disabled:opacity-40"
         >
           <Icon name="calendar" className="h-4 w-4" />
         </button>

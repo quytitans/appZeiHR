@@ -1,5 +1,5 @@
 """Seed dữ liệu TEST cho môi trường dev: phòng ban, chức danh, 17 nhân viên kèm tài khoản
-đăng nhập (10 nhân viên, 3 trưởng phòng, 2 giám đốc, 1 CEO, 1 HR - cùng admin@hrm.local
+đăng nhập (10 nhân viên, 3 trưởng phòng, 2 giám đốc, 1 CEO, 1 HR - cùng admin
 của scripts/seed.py là đủ 18 tài khoản), hợp đồng, phúc lợi, chấm công 2 tuần gần nhất,
 số phép và đơn nghỉ phép ở đủ trạng thái của workflow duyệt.
 
@@ -11,8 +11,8 @@ chạy tay khi cần:
     docker compose exec backend python scripts/seed_test_data.py
 
 Idempotent: nếu đã có phòng ban mã "BOD" (marker của bộ data này) thì bỏ qua.
-Mã nhân viên sinh bằng service.generate_employee_code (vd longdv, longdv1); email đăng
-nhập = <mã>@zeigroup.test. Mọi tài khoản test dùng chung mật khẩu TEST_PASSWORD.
+Mã nhân viên sinh bằng service.generate_employee_code (vd longdv, longdv1); tài khoản
+đăng nhập = chính mã đó. Mọi tài khoản test dùng chung mật khẩu TEST_PASSWORD.
 Không seed EmployeeDocument vì cần file PDF thật trong uploads/.
 """
 
@@ -163,7 +163,7 @@ def main() -> None:
             db.flush()
             email = f"{code}@{EMAIL_DOMAIN}"
 
-            user = User(email=email, hashed_password=hashed, role=role, is_active=status != EmployeeStatus.TERMINATED)
+            user = User(username=code, hashed_password=hashed, role=role, is_active=status != EmployeeStatus.TERMINATED)
             emp = Employee(
                 user=user,
                 employee_code=code,
@@ -171,8 +171,7 @@ def main() -> None:
                 gender=gender,
                 date_of_birth=date(rnd.randint(1980, 2003), rnd.randint(1, 12), rnd.randint(1, 28)),
                 phone=f"09{rnd.randint(10_000_000, 99_999_999)}",
-                personal_email=email.replace(EMAIL_DOMAIN, "gmail.test"),
-                company_email=email,
+                email=email,
                 address=rnd.choice(["Cầu Giấy, Hà Nội", "Đống Đa, Hà Nội", "Quận 1, TP.HCM", "Thủ Đức, TP.HCM", "Hải Châu, Đà Nẵng"]),
                 national_id=f"0{rnd.randint(1, 96):02d}{rnd.randint(100_000_000, 999_999_999)}",
                 emergency_contact_name=f"Người thân của {name.split()[-1]}",
@@ -295,7 +294,7 @@ def main() -> None:
               f"{len(employees)} nhân viên, {len(benefit_plans)} gói phúc lợi.")
         print(f"Tài khoản test (mật khẩu chung {TEST_PASSWORD}):")
         for emp, (*_, role, _h, _s, _d) in zip(employees, EMPLOYEES):
-            print(f"  {role.value:<13} {emp.company_email:<28} {emp.full_name} ({emp.employee_code})")
+            print(f"  {role.value:<13} {emp.employee_code:<12} {emp.full_name}")
     finally:
         db.close()
 

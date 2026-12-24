@@ -142,8 +142,8 @@ export function BulkDocumentAccessModal({
   const positionOptions: MultiSelectOption[] = (optionsQuery.data?.positions ?? []).map((p) => ({ id: p.id, label: p.title }));
   const accountOptions: MultiSelectOption[] = (optionsQuery.data?.accounts ?? []).map((a) => ({
     id: a.id,
-    label: a.full_name ?? a.email,
-    hint: [a.full_name ? a.email : null, a.position_title].filter(Boolean).join(" · ") || undefined,
+    label: a.full_name || a.username,
+    hint: [a.full_name ? a.username : null, a.position_title].filter(Boolean).join(" · ") || undefined,
   }));
 
   const summary =
@@ -228,7 +228,7 @@ export function BulkDocumentAccessModal({
             options={accountOptions}
             selected={userIds}
             onChange={setUserIds}
-            placeholder="Lọc theo tên, email, chức danh..."
+            placeholder="Lọc theo tên, tài khoản, chức danh..."
           />
         </div>
       )}

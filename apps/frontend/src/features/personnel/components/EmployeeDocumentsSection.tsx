@@ -1,20 +1,19 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
 
 import { deleteEmployeeDocument, uploadEmployeeDocument } from "@/api/personnel";
-import { Button } from "@/components/ui/Button";
-import { Icon } from "@/components/ui/Icon";
 import { DocumentList } from "@/features/personnel/components/DocumentList";
+import { ACCEPTED_FILES_HINT, FilePickButton } from "@/features/personnel/components/FilePickButton";
 import { getErrorDetail } from "@/lib/errors";
+import { toast } from "@/lib/toast";
 import {
   DOCUMENT_TYPE_LABELS,
+  UPLOAD_DOCUMENT_TYPES,
   type DocumentType,
   type Employee,
   type EmployeeDocument,
 } from "@/types/personnel";
 
-// Cùng loại file với Tài liệu văn bản ban hành (MIME_TYPES ở backend app/modules/documents/files.py)
-const ACCEPTED_EXTENSIONS = ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png";
+const DOCUMENT_TYPES = Object.keys(DOCUMENT_TYPE_LABELS) as DocumentType[];
 
 interface EmployeeDocumentsSectionProps {
   employee: Employee;
@@ -22,108 +21,83 @@ interface EmployeeDocumentsSectionProps {
   onViewDocument: (document: EmployeeDocument) => void;
 }
 
-export function EmployeeDocumentsSection({
-  employee,
-  canManage,
-  onViewDocument,
-}: EmployeeDocumentsSectionProps) {
+/** File đính kèm của nhân viên, chia theo loại (HĐ thử việc, HĐLĐ...). Tải lên / xóa có hiệu lực ngay
+ * (lưu trên Google Drive), không phụ thuộc nút Lưu của form hồ sơ. */
+export function EmployeeDocumentsSection({ employee, canManage, onViewDocument }: EmployeeDocumentsSectionProps) {
   const queryClient = useQueryClient();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
-  const [docType, setDocType] = useState<DocumentType>("employment_contract");
-  const [error, setError] = useState<string | null>(null);
 
   function applyUpdated(updated: Employee) {
     queryClient.setQueryData(["employee", employee.id], updated);
     queryClient.invalidateQueries({ queryKey: ["employees"] });
-    setError(null);
+    queryClient.invalidateQueries({ queryKey: ["my-profile"] });
   }
 
   const uploadMutation = useMutation({
-    mutationFn: () => uploadEmployeeDocument(employee.id, pendingFile!, docType),
-    onSuccess: (updated) => {
-      applyUpdated(updated);
-      setPendingFile(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+    mutationFn: async ({ docType, files }: { docType: DocumentType; files: File[] }) => {
+      // Lần lượt từng file: file sau lỗi thì file trước vẫn đã lưu
+      for (const file of files) {
+        try {
+          applyUpdated(await uploadEmployeeDocument(employee.id, file, docType));
+        } catch (err) {
+          throw new Error(`${file.name}: ${getErrorDetail(err) ?? "không tải lên được. Vui lòng thử lại."}`);
+        }
+      }
     },
-    onError: (err) => {
-      setError(getErrorDetail(err) ?? "Không thể tải lên tài liệu. Vui lòng thử lại.");
-    },
+    onSuccess: (_, { docType, files }) => toast.success(`Đã tải lên ${files.length} file ${DOCUMENT_TYPE_LABELS[docType]}`),
+    onError: (err) => toast.error(err.message),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (doc: EmployeeDocument) => deleteEmployeeDocument(employee.id, doc.id),
-    onSuccess: applyUpdated,
-    onError: (err) => {
-      setError(getErrorDetail(err) ?? "Không thể xóa tài liệu. Vui lòng thử lại.");
+    onSuccess: (updated) => {
+      applyUpdated(updated);
+      toast.success("Đã xóa file");
     },
+    onError: (err) => toast.error(getErrorDetail(err) ?? "Không thể xóa file. Vui lòng thử lại."),
   });
 
   return (
     <div>
-      <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">
-        Hợp đồng & tài liệu ({employee.documents.length})
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+        File hợp đồng & hồ sơ ({employee.documents.length})
       </h3>
+      {canManage && <p className="mt-1 text-xs text-slate-400">{ACCEPTED_FILES_HINT}. File được lưu ngay khi tải lên.</p>}
 
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
-
-      <DocumentList
-        documents={employee.documents}
-        onSelect={onViewDocument}
-        onDelete={canManage ? (doc) => deleteMutation.mutate(doc) : undefined}
-        employeeId={employee.id}
-        deletingId={deleteMutation.isPending ? deleteMutation.variables?.id : null}
-      />
-
-      {canManage && (
-        <div className="mt-4 space-y-3">
-          <label
-            htmlFor="document_file"
-            className="flex cursor-pointer items-center justify-between rounded-lg border border-dashed border-slate-300 px-3 py-3 text-sm text-slate-500 hover:border-brand-400 hover:bg-brand-50/40"
-          >
-            <span className="truncate">
-              {pendingFile ? pendingFile.name : "Chọn file (PDF, Word, Excel, PowerPoint, ảnh - tối đa 25MB)"}
-            </span>
-            <span className="shrink-0 font-medium text-brand-700">Chọn file</span>
-          </label>
-          <input
-            ref={fileInputRef}
-            id="document_file"
-            type="file"
-            accept={ACCEPTED_EXTENSIONS}
-            className="hidden"
-            onChange={(e) => {
-              setError(null);
-              setPendingFile(e.target.files?.[0] ?? null);
-            }}
-          />
-
-          {pendingFile && (
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={docType}
-                onChange={(e) => setDocType(e.target.value as DocumentType)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
-                aria-label="Loại tài liệu"
-              >
-                {Object.entries(DOCUMENT_TYPE_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <Button
-                type="button"
-                onClick={() => uploadMutation.mutate()}
-                disabled={uploadMutation.isPending}
-              >
-                <Icon name="upload" className="h-4 w-4" />
-                {uploadMutation.isPending ? "Đang tải lên..." : "Tải lên"}
-              </Button>
+      <div className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200">
+        {DOCUMENT_TYPES.map((docType) => {
+          const documents = employee.documents.filter((d) => d.doc_type === docType);
+          const canUpload = UPLOAD_DOCUMENT_TYPES.includes(docType);
+          if (!canUpload && documents.length === 0) return null; // loại cũ: chỉ hiện khi còn file
+          return (
+            <div key={docType} className="px-3 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm font-medium text-slate-700">{DOCUMENT_TYPE_LABELS[docType]}</span>
+                {canManage && canUpload ? (
+                  <FilePickButton
+                    label={DOCUMENT_TYPE_LABELS[docType]}
+                    disabled={uploadMutation.isPending}
+                    loading={uploadMutation.isPending && uploadMutation.variables?.docType === docType}
+                    onPick={(files) => uploadMutation.mutate({ docType, files })}
+                  />
+                ) : (
+                  documents.length === 0 && <span className="text-sm text-slate-300">Chưa có file</span>
+                )}
+              </div>
+              {documents.length > 0 && (
+                <div className="mt-2">
+                  <DocumentList
+                    documents={documents}
+                    onSelect={onViewDocument}
+                    onDelete={canManage ? (doc) => deleteMutation.mutate(doc) : undefined}
+                    employeeId={employee.id}
+                    deletingId={deleteMutation.isPending ? deleteMutation.variables?.id : null}
+                  />
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      )}
+          );
+        })}
+      </div>
     </div>
   );
 }

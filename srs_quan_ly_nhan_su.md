@@ -51,7 +51,7 @@ Mỗi tài khoản có **đúng 1 vai trò**. Vai trò quyết định *được
 **Quyền duyệt ticket nghỉ** được xác định bởi **cấp duyệt** của người đó trong tổ chức, *không* phụ thuộc vai trò RBAC. Hai yếu tố tạo nên cấp duyệt:
 
 - **Cấp duyệt gắn theo Chức vụ** (cấu hình ở Hồ sơ nhân sự › Phòng ban & chức vụ, mục 3.5). Có 4 cấp: `Nhân viên` < `Trưởng phòng` < `Giám đốc` < `CEO`.
-- **Chuỗi quản lý trực tiếp:** mỗi hồ sơ nhân viên có trường *Quản lý trực tiếp*, tạo thành chuỗi nhân viên → trưởng phòng → giám đốc → CEO. Hệ thống dùng chuỗi này để điền sẵn người duyệt mặc định.
+- **Chuỗi quản lý trực tiếp:** mỗi hồ sơ nhân viên có dữ liệu *Quản lý trực tiếp* (cột `manager_id`; đã bỏ khỏi form vì không có trong file nhân sự, giá trị cũ vẫn được dùng), tạo thành chuỗi nhân viên → trưởng phòng → giám đốc → CEO. Hệ thống dùng chuỗi này để điền sẵn người duyệt mặc định.
 
 **Ví dụ:** một kế toán viên có vai trò `employee` và cấp duyệt `Nhân viên`. Trưởng phòng Kế toán có vai trò `line_manager` và cấp duyệt `Trưởng phòng`, vì chức vụ của họ là "Trưởng phòng".
 
@@ -81,23 +81,28 @@ HR có thể thêm mới, tra cứu nhanh và quản lý hồ sơ nhân viên, k
 
 #### A. Thêm mới hồ sơ nhân sự
 - **Quyền:** chỉ HR Admin / System Admin.
-- **Các nhóm trường trên form:**
-  - *Thông tin định danh:* Họ và tên, Giới tính, Ngày sinh, Số CCCD/CMND.
-  - *Thông tin liên hệ:* Email công ty, Số điện thoại.
-  - *Thông tin công việc:* Phòng ban, Chức vụ, Ngày vào làm.
-  - *Tài liệu đính kèm:* có thể tải ngay file hợp đồng lao động PDF.
+- **Các nhóm trường trên form** (tên trường theo đúng dòng tiêu đề file danh sách nhân sự của công ty; form tạo mới, popup sửa và trang chi tiết dùng chung một bộ trường)
+  - *Thông tin nhân sự:* Phòng ban / Team, Họ và tên, Giới tính, Chức danh, Ngày sinh, Số điện thoại, Chuyên môn nghiệp vụ, CCCD, Ngày cấp CCCD, Nơi cấp CCCD, Quê quán/Địa chỉ.
+  - *Nhận việc, thử việc:* Ngày nhận việc, Số ngày thử việc, Ngày hết thử việc, Trạng thái thử việc, Đã ký HĐ thử việc?
+  - *HĐLĐ, lương, BHXH:* Ngày ký HĐLĐ, Số HĐLĐ, Ngày tái ký HĐLĐ, Ngày được tăng lương gần nhất, Mức lương hiện tại, Trạng thái BHXH, Ngày bắt đầu đóng BHXH.
+  - *Trạng thái nhân sự:* Trạng thái NS, Ngày nghỉ việc, Lý do nghỉ việc, Ghi chú.
+  - *Ngân hàng, Facebook:* Số tài khoản ngân hàng, Ngân hàng, Link Facebook.
+  - *Hồ sơ giấy tờ:* bảng chọn Đủ / Thiếu cho 7 loại (CCCD, Sơ yếu lý lịch, Giấy khám sức khỏe, Bằng cấp/chứng chỉ, Giấy khai sinh, Xác nhận cư trú, Đơn xin việc) và Note.
+  - *File (Google Drive):* HĐ thử việc, HĐLĐ, Cam kết/bảo mật, Link hồ sơ; mỗi loại nhiều file.
+- **Tài khoản đăng nhập** = mã nhân viên tự sinh (vd `tambt`, cột `users.username`), tạo cùng hồ sơ với mật khẩu mặc định. Tài khoản hệ thống (`admin`) đặt tay.
+- **Email** là email liên hệ (gmail...), không bắt buộc, không dùng để đăng nhập (không có trong file gốc, user yêu cầu giữ).
+- **Ghi chú** và **Note** là ghi chú nội bộ: chỉ người có quyền xem chi tiết hồ sơ thấy, chính nhân viên không thấy.
 - **Mã nhân viên (`employee_code`) được hệ thống tự sinh, không cho nhập tay:**
   - **Công thức:** *tên* + *chữ cái đầu của họ và tên đệm*, bỏ dấu, viết thường. Ví dụ: Đặng Văn Long → `longdv`.
   - **Trùng mã:** nếu mã đã **từng được cấp** cho bất kỳ ai, kể cả nhân viên đã nghỉ hoặc đã bị xóa, thì thêm số tăng dần phía sau: `longdv1`, `longdv2`… Mọi mã đã cấp được lưu vĩnh viễn trong sổ đăng ký mã nên không bao giờ bị cấp lại.
   - **Xem trước:** form hiển thị rõ mã dự kiến, cập nhật ngay khi gõ họ tên.
   - **Chốt mã:** mã thật được chốt lúc bấm *Lưu*. Nếu có người khác vừa tạo trùng mã thì số đuôi tự tăng, không báo lỗi.
 - **Kiểm tra hợp lệ:**
-  - Hiện chỉ bắt buộc *Họ và tên*.
-  - Kiểm tra trùng *Số CCCD*.
-  - *Email công ty* phải là duy nhất.
+  - Hiện không trường nào bắt buộc (sẽ chốt sau). Họ và tên trống thì mã sinh là `nv`, `nv1`…
+  - Kiểm tra trùng *CCCD*.
 
 #### B. Danh sách nhân sự
-- **Desktop:** dạng bảng gồm các cột Ảnh đại diện (chữ viết tắt), Mã NV, Họ tên, Email, Số điện thoại, Phòng ban, Trạng thái, Tài liệu.
+- **Desktop:** dạng bảng gồm các cột Ảnh đại diện (chữ viết tắt), Họ và tên, Mã NV, Số điện thoại, Phòng ban / Team, Trạng thái NS.
 - **Mobile:** dạng thẻ rút gọn.
 - **Phân trang:** chọn 10 / 20 / 50 bản ghi mỗi trang.
 - **Sắp xếp:** theo họ tên hoặc ngày vào làm.
@@ -107,11 +112,11 @@ HR có thể thêm mới, tra cứu nhanh và quản lý hồ sơ nhân viên, k
 #### C. Tìm kiếm real-time đa trường
 - **Cách lọc:** một ô tìm kiếm chung, tự lọc khi gõ (có debounce 300ms), không cần bấm nút.
 - **Cách khớp:** không phân biệt hoa/thường, khớp một phần chuỗi.
-- **Các trường được tìm:** Mã nhân viên, Họ và tên, Email công ty, Số CCCD.
+- **Các trường được tìm:** Mã nhân viên, Họ và tên, Email, Số CCCD.
 
 #### D. Tài liệu đính kèm & Trình xem PDF
-- **Nhiều tài liệu cho một nhân viên:** mỗi nhân viên có **nhiều tài liệu**, mỗi tài liệu thuộc một loại: *Hợp đồng lao động*, *Phụ lục hợp đồng*, *Tài liệu khác*.
-- **Tải lên:** chỉ nhận PDF, tối đa 10MB. Mỗi lần tải lên là **thêm mới**, giữ nguyên tài liệu cũ, kể cả khi nhân viên đã có hợp đồng.
+- **Nhiều tài liệu cho một nhân viên:** mỗi nhân viên có **nhiều tài liệu**, mỗi tài liệu thuộc một loại: *HĐ thử việc*, *HĐLĐ*, *Cam kết/bảo mật*, *Link hồ sơ*. File thuộc 2 loại cũ (*Phụ lục hợp đồng*, *Tài liệu khác*) vẫn hiện nếu còn, không tải lên mới.
+- **Tải lên:** nhận PDF, Word, Excel, PowerPoint, ảnh, tối đa 25MB mỗi file. Mỗi lần tải lên là **thêm mới**, giữ nguyên tài liệu cũ, kể cả khi nhân viên đã có hợp đồng.
 - **Xóa:** HR xóa từng tài liệu, có bước xác nhận ngay trên dòng. Xóa là xóa hẳn cả bản ghi lẫn file.
 - **Trang chi tiết nhân viên:** phần "Hợp đồng & tài liệu (n)" liệt kê mọi tài liệu (mới nhất lên đầu) với tên file, loại và ngày tải lên. Bấm một tài liệu để mở popup xem PDF.
 - **Danh sách nhân viên:** cột *Tài liệu* hiển thị "Xem tài liệu (n)".
@@ -181,7 +186,7 @@ Nhân viên tạo ticket ──► Trưởng phòng xác nhận ──► Giám 
 **Chọn người duyệt khi tạo ticket:**
 - **Bắt buộc chọn đủ:** form liệt kê các bước theo bảng trên. Người tạo **bắt buộc chọn người duyệt cho mọi bước**; nhân viên không được tự bỏ qua bước Trưởng phòng.
 - **Ô tìm kiếm của mỗi bước chỉ trả về người giữ đúng cấp của bước đó.** Ví dụ với nhân viên, bước 2 chỉ ra các Trưởng phòng và bước 3 chỉ ra các Giám đốc. Tương tự cho Trưởng phòng và Giám đốc.
-- **Tìm theo** họ tên hoặc tài khoản (mã NV / email công ty / email đăng nhập). Kết quả không gồm nhân viên đã nghỉ việc và không gồm chính người tạo.
+- **Tìm theo** họ tên hoặc tài khoản (mã NV). Kết quả không gồm nhân viên đã nghỉ việc và không gồm chính người tạo.
 - **Người duyệt mặc định:** mỗi bước được điền sẵn người đầu tiên giữ đúng cấp khi đi ngược chuỗi quản lý trực tiếp của người tạo. Người tạo có thể đổi sang người khác cùng cấp.
 - **Kiểm tra phía backend:** backend kiểm tra lại cấp duyệt, số bước và trạng thái làm việc của từng người được chọn.
 
@@ -238,7 +243,7 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
 ## 3.7. Quản trị hệ thống (System Administration)
 - Quản lý tài khoản đăng nhập: tạo, khóa, gán vai trò.
 - Cấu hình chung và bảo mật truy cập.
-- Mỗi tài khoản có thể liên kết với **một** hồ sơ nhân viên. Tài khoản hệ thống không liên kết (ví dụ `admin@hrm.local`) **không tạo được ticket nghỉ**.
+- Mỗi tài khoản có thể liên kết với **một** hồ sơ nhân viên. Tài khoản hệ thống không liên kết (ví dụ `admin`) **không tạo được ticket nghỉ**.
 
 ---
 
@@ -299,12 +304,13 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
 ### 3.1 Hồ sơ nhân sự — ĐÃ TRIỂN KHAI theo mục 3.1
 - **Sinh mã nhân viên:** `employee_code_base()` và `generate_employee_code()` trong `app/modules/personnel/service.py`. Bảng `employee_code_registry` lưu mọi mã đã cấp (chỉ ghi thêm, không xóa).
 - **Tài liệu:** bảng `employee_documents`.
-  - Loại tài liệu: `employment_contract` / `contract_appendix` / `other`.
+  - Loại tài liệu: `probation_contract` / `employment_contract` / `confidentiality` / `profile` (2 loại cũ: `contract_appendix`, `other`).
   - File lưu riêng tư trên Google Drive, tải/xem qua API có kiểm tra quyền. Bản ghi cũ từng lưu trên đĩa (`uploads/`) không còn mở được, cần upload lại.
 - **API** (`/api/v1/personnel`):
   - `GET|POST /employees`, `GET|PUT /employees/{id}`, `GET /employees/code-preview?full_name=`
   - `POST /employees/{id}/documents?doc_type=`, `DELETE /employees/{id}/documents/{doc_id}`
-- **Sửa hồ sơ:** chỉ System Admin (`PUT /employees/{id}`, cập nhật đúng các trường gửi lên — trường không gửi giữ nguyên). Sửa ngay trên dòng ở bảng danh sách (họ tên, email, điện thoại, phòng ban, trạng thái) hoặc đầy đủ ở trang chi tiết. HR Admin vẫn thêm nhân viên, quản lý tài liệu, tạo tài khoản.
+- **Cột không còn dùng:** `personal_email`, `address`, `emergency_contact_*`, `tax_code`, `social_insurance_number`, `education_level`, `marital_status`, `dependents_count` đã gỡ khỏi form, API và Excel, còn giữ trong bảng `employees` để không mất dữ liệu cũ.
+- **Sửa hồ sơ:** chỉ System Admin (`PUT /employees/{id}`, cập nhật đúng các trường gửi lên — trường không gửi giữ nguyên). Sửa ngay trên dòng ở bảng danh sách (họ tên, điện thoại, phòng ban, trạng thái) hoặc đầy đủ ở trang chi tiết. HR Admin vẫn thêm nhân viên, quản lý tài liệu, tạo tài khoản.
 - **Trang cá nhân `/me`:** mở từ ảnh đại diện + tên ở header; mọi tài khoản xem hồ sơ của chính mình qua `GET /auth/me/profile` (không cần quyền chức năng Hồ sơ nhân sự), chỉ xem. Avatar mặc định dùng chung (`EmployeeAvatar`), chưa có tải ảnh riêng.
 
 ### 3.4 Chấm công & Nghỉ phép
@@ -349,14 +355,14 @@ Theo thứ tự trong `apps/backend/alembic/versions/`:
 docker compose exec backend python scripts/seed_test_data.py
 ```
 
-| Nhóm | Số lượng | Tài khoản (`<mã>@zeigroup.test`, mật khẩu `Test@123`) |
+| Nhóm | Số lượng | Tài khoản (tài khoản = mã NV, mật khẩu `Test@123`) |
 |---|---|---|
 | Nhân viên | 10 | IT: `huyhq1`, `lanvt`, `longdv`, `khoakv` · Kế toán: `sonmv`, `thaoct`, `tambt` · Kinh doanh: `namnv`, `oanhdt`, `longdv1` |
 | Trưởng phòng | 3 | `ducpm` (IT), `quyentt` (Kế toán), `maidt` (Kinh doanh) |
 | Giám đốc | 2 | `annv` (Kinh doanh → quản lý `maidt`), `hangvt` (Vận hành → quản lý `ducpm`, `quyentt`, HR) |
 | CEO | 1 | `khaitm` |
 | HR | 1 | `binhtt` (role `hr_admin`, cấp duyệt Nhân viên, báo cáo thẳng GĐ `hangvt`) |
-| Admin | 1 | `admin@hrm.local` / `Admin@123` (tạo bởi `scripts/seed.py`) |
+| Admin | 1 | `admin` / `Admin@123` (tạo bởi `scripts/seed.py`) |
 
 **Các dữ liệu khác trong seed:**
 - 15 ticket nghỉ ở đủ trạng thái của workflow.

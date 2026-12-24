@@ -75,7 +75,7 @@ def search_approvers(
     db: Session, level: ApprovalLevel, search: str | None, exclude_id: int, limit: int = 20
 ) -> list[Employee]:
     """Ứng viên duyệt cho 1 bước: nhân viên đang làm việc, giữ đúng cấp `level`, tìm theo
-    họ tên hoặc tài khoản (mã NV / email công ty / email đăng nhập)."""
+    họ tên hoặc tài khoản (mã NV)."""
     query = (
         db.query(Employee)
         .join(Position, Employee.position_id == Position.id)
@@ -93,8 +93,7 @@ def search_approvers(
             or_(
                 func.lower(Employee.full_name).like(pattern),
                 func.lower(Employee.employee_code).like(pattern),
-                func.lower(Employee.company_email).like(pattern),
-                func.lower(User.email).like(pattern),
+                func.lower(User.username).like(pattern),
             )
         )
     return query.order_by(Employee.full_name).limit(limit).all()
