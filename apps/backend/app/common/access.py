@@ -31,13 +31,11 @@ ACCESS_ADMIN_ROLES = (Role.SYSTEM_ADMIN,)
 DEFAULT_DOCUMENT_POSITION_TITLE = "CEO"
 # Khóa của "nhóm nghiệp vụ" trong bảng mặc định dưới (không phải 1 module, dùng chung cho mọi nhóm)
 DOCUMENT_GROUP_DEFAULT_KEY = "document-group"
-# Giá trị MẶC ĐỊNH của từng đối tượng phân quyền: dùng khi tạo mới và khi bấm "Reset về mặc định".
-# Không có trong bảng = mặc định là 2 danh sách trống (tất cả, hoặc chỉ admin với ADMIN_DEFAULT_KEYS).
-# Nhớ cập nhật bảng ở DEPLOYMENT.md mục 9 khi đổi.
-DEFAULT_POSITION_TITLES: dict[str, tuple[str, ...]] = {
-    DOCUMENT_GROUP_DEFAULT_KEY: (DEFAULT_DOCUMENT_POSITION_TITLE,),
-    "documents-upload": (DEFAULT_DOCUMENT_POSITION_TITLE,),
-}
+# Giá trị MẶC ĐỊNH của từng đối tượng phân quyền: dùng khi tạo mới, khi bấm "Reset về mặc định" và khi seed
+# DB mới (scripts/seed_access_defaults.py). User chốt: MỌI chỗ có nút Phân quyền mặc định = System Admin (vốn
+# luôn có quyền) + chức danh CEO. Riêng từng tài liệu mặc định "theo nhóm" (không nằm trong bảng này).
+# Bảng được điền đủ mọi khóa ở cuối file (sau MODULE_KEYS / SUB_PERMISSION_KEYS). Nhớ cập nhật DEPLOYMENT.md mục 9.
+DEFAULT_POSITION_TITLES: dict[str, tuple[str, ...]] = {}
 
 
 def default_positions(db: Session, key: str) -> list[Position]:
@@ -78,6 +76,11 @@ ADMIN_DEFAULT_KEYS = (
     PERSONNEL_EXPORT_KEY,
 )
 SUB_PERMISSION_KEYS = ADMIN_DEFAULT_KEYS
+
+# Mọi chỗ có nút Phân quyền (chức năng chính, quyền phụ, nhóm nghiệp vụ tài liệu) -> mặc định CEO
+DEFAULT_POSITION_TITLES.update(
+    {key: (DEFAULT_DOCUMENT_POSITION_TITLE,) for key in (*MODULE_KEYS, *SUB_PERMISSION_KEYS, DOCUMENT_GROUP_DEFAULT_KEY)}
+)
 # Chức năng chính có mặc định "chỉ admin" (chưa chọn ai = chỉ System Admin), thay vì "tất cả".
 # Hồ sơ nhân sự chứa thông tin cá nhân của toàn công ty -> admin phải chủ động cấp quyền.
 # Phải khớp `adminOnlyByDefault` trong apps/frontend/src/config/modules.ts.

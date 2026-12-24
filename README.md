@@ -69,6 +69,8 @@ Lệnh này seed các dữ liệu sau:
 - Chuỗi quản lý: nhân viên → trưởng phòng → Giám đốc → CEO.
 - Hợp đồng, phúc lợi, chấm công 2 tuần gần nhất, và đơn nghỉ ở đủ các trạng thái của workflow.
 
+Phân quyền mặc định: **mọi chỗ có nút Phân quyền = System Admin + chức danh CEO**, tự seed khi tạo DB mới (`scripts/seed.py` gọi `scripts/seed_access_defaults.py`). Vì vậy tài khoản test không phải CEO sẽ không thấy chức năng nào cho tới khi admin cấp quyền (nút Phân quyền hoặc trang Quản lý phân quyền). DB đã có dữ liệu: `docker compose exec backend python scripts/seed_access_defaults.py` chỉ điền chỗ chưa cấu hình; thêm `--reset-all` để đưa tất cả về mặc định.
+
 Thông tin tài khoản:
 - Email: `<mã NV>@zeigroup.test`.
 - Mật khẩu chung: `Test@123`.
@@ -81,7 +83,7 @@ docker compose exec backend python scripts/seed_documents.py
 
 Script chạy lại nhiều lần vẫn an toàn: nếu đã có dữ liệu thì tự bỏ qua. Muốn làm lại từ đầu: `docker compose down -v` rồi `up -d`, sau đó chạy lại lệnh trên.
 
-Khi chạy dev, chân trang có nút **"Dev · đổi tài khoản"** (TẠM THỜI). Bấm vào sẽ mở dropdown liệt kê 18 tài khoản test, nhóm theo Nhân viên / Trưởng phòng / Giám đốc / CEO / HR / Admin; chọn tài khoản nào thì đăng nhập ngay bằng tài khoản đó. Danh sách nằm ở [`DevRoleSwitcher.tsx`](apps/frontend/src/components/layout/DevRoleSwitcher.tsx) và phải khớp với seed. Khi hoàn thiện app thì xóa file này và dòng `<DevRoleSwitcher />` trong `PageShell.tsx`.
+Khi chạy dev, chân trang có nút **"Dev · đổi tài khoản"** (TẠM THỜI). Bấm vào sẽ mở dropdown gồm mỗi vai trò 1 tài khoản (Nhân viên `lanvt` → Trưởng phòng `ducpm` → Giám đốc `hangvt` là 1 chuỗi duyệt, cộng CEO, HR, Admin); chọn tài khoản nào thì đăng nhập ngay bằng tài khoản đó. Các tài khoản test khác vẫn đăng nhập tay được. Danh sách nằm ở [`DevRoleSwitcher.tsx`](apps/frontend/src/components/layout/DevRoleSwitcher.tsx) và phải khớp với seed. Khi hoàn thiện app thì xóa file này và dòng `<DevRoleSwitcher />` trong `PageShell.tsx`.
 
 ## Cấu hình Google Drive (upload Tài liệu văn bản ban hành)
 

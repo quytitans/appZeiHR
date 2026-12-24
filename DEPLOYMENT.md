@@ -109,22 +109,24 @@ Cách lấy từng giá trị: README mục "Cấu hình Google Drive". Phần d
 
 ## 9. Cấu hình phân quyền mặc định (đã seed sẵn, không phải làm tay)
 
-Các mặc định dưới đây **tự áp dụng khi chạy `alembic upgrade head`** hoặc nằm trong code — production không cần cấu hình tay. Sau khi chạy thật, System Admin đổi được tất cả bằng các nút **Phân quyền** trong app. Đổi mặc định thì sửa đúng chỗ ghi ở cột cuối, và thêm migration mới nếu cần áp cho dữ liệu đã có.
+**Quy tắc chung (user chốt): mọi chỗ có nút Phân quyền mặc định = System Admin + chức danh CEO.** System Admin vốn luôn có mọi quyền; mọi người khác (kể cả HR) phải được admin cấp thêm bằng nút **Phân quyền** ở từng trang hoặc ở trang **Quản lý phân quyền** (`/admin/access`).
 
 | Đối tượng | Mặc định | Seed / định nghĩa ở đâu |
 |---|---|---|
-| Mọi nhóm nghiệp vụ của Tài liệu văn bản ban hành | Chỉ **System Admin + chức danh CEO** xem được | Nhóm đã có: migration `3bf8d380c260`. Nhóm tạo mới + nút Reset: `DEFAULT_POSITION_TITLES["document-group"]` (`app/common/access.py`) |
-| Upload tài liệu (`documents-upload`) | Chỉ **System Admin + CEO** | Migration `3bf8d380c260`; nút Reset: `DEFAULT_POSITION_TITLES["documents-upload"]` |
-| Chức danh **CEO** | Được tạo nếu DB chưa có (cấp duyệt CEO) | Migration `3bf8d380c260` |
-| Xem Lưu trữ tài liệu (`documents-archive`) | Chỉ System Admin | `ADMIN_DEFAULT_KEYS` (`app/common/access.py`) |
+| Mọi chức năng chính ở trang chủ (`MODULE_KEYS`: hồ sơ nhân sự, phúc lợi, chấm công, tài sản, tài liệu, đào tạo, quản trị, gửi yêu cầu phát triển) | **System Admin + CEO** | `scripts/seed_access_defaults.py` |
+| Quyền phụ (`SUB_PERMISSION_KEYS`): upload / xem Lưu trữ tài liệu; xem chi tiết / file đính kèm / xuất Excel hồ sơ nhân sự | **System Admin + CEO** | `scripts/seed_access_defaults.py` |
+| Mọi nhóm nghiệp vụ Tài liệu văn bản ban hành (cả nhóm tạo mới) | **System Admin + CEO** | Seed: `scripts/seed_access_defaults.py`; nhóm tạo mới: `create_group` |
 | Từng tài liệu trong nhóm | Theo nhóm (không giới hạn thêm), không khóa | Mặc định của bảng `issued_document_positions` / `issued_document_users` |
-| Trang Hồ sơ nhân sự (`personnel`) | Chỉ System Admin | `ADMIN_DEFAULT_MODULE_KEYS` (`app/common/access.py`) + `adminOnlyByDefault` (`apps/frontend/src/config/modules.ts`) |
-| Xem chi tiết hồ sơ / file đính kèm / xuất Excel nhân sự | Chỉ System Admin | `ADMIN_DEFAULT_KEYS` (`personnel-detail`, `personnel-files`, `personnel-export`) |
-| Gửi yêu cầu phát triển (`dev-requests`) | Tất cả tài khoản gửi được và chỉ thấy đề xuất của mình; System Admin thấy tất cả và đổi trạng thái | `MODULE_KEYS` (`app/common/access.py`); quy tắc xem/sửa trong `app/modules/dev_requests/router.py` |
-| Các chức năng chính khác ở trang chủ | Tất cả tài khoản | `MODULE_KEYS` (`app/common/access.py`) |
+| Chức danh **CEO** | Tự tạo nếu DB chưa có (cấp duyệt CEO) | `scripts/seed_access_defaults.py` (và migration `3bf8d380c260` cũ) |
 | Mật khẩu tài khoản mới tạo | `Hkmedi@123`, bắt đổi ở lần đăng nhập đầu | `DEFAULT_ACCOUNT_PASSWORD` (`app/core/security.py`) |
 
+Bảng mặc định duy nhất: `DEFAULT_POSITION_TITLES` (`app/common/access.py`) - nút **Reset về mặc định** ở mọi popup và file seed cùng đọc bảng này.
+
+**Seed:**
+- DB mới: `scripts/seed.py` (backend tự chạy khi khởi động) lần đầu tạo tài khoản admin sẽ gọi `seed_access_defaults` - không phải chạy tay.
+- DB đã có dữ liệu: `docker compose exec backend python scripts/seed_access_defaults.py` chỉ điền chỗ **chưa** cấu hình (không đè cấu hình admin đã đặt); thêm `--reset-all` để đưa **tất cả** về mặc định (ghi đè cả Chặn tất cả - backup DB trước).
+
 Lưu ý:
-- Migration `3bf8d380c260` **chỉ áp cho nhóm / quyền upload chưa được phân quyền gì**, không đè cấu hình admin đã đặt. Chạy 1 lần duy nhất (Alembic ghi nhớ); downgrade không gỡ dữ liệu.
-- Mặc định gắn theo **chức danh** CEO, không theo tài khoản: nhân sự nào được gán chức danh CEO trong Hồ sơ nhân sự (tài khoản đã liên kết hồ sơ) thì có quyền. Đổi tên chức danh CEO thì quyền vẫn giữ (gắn theo id), nhưng nhóm tạo mới sau đó sẽ không tự gán nữa vì code tìm theo tên.
-- Nút **Reset về mặc định** trong popup Phân quyền đưa về đúng giá trị ở bảng trên (nhóm nghiệp vụ, upload: về CEO; các mục khác: về danh sách trống). Giá trị lấy từ backend: `DEFAULT_POSITION_TITLES` (`app/common/access.py`), qua `GET /access/modules/{key}/default` và `GET /documents/group-access-default`.
+- Danh sách **trống** vẫn mang nghĩa cũ: tất cả mọi người (riêng `ADMIN_DEFAULT_KEYS` và `personnel`: chỉ System Admin). Trống chỉ xảy ra khi admin chủ động bỏ hết lựa chọn rồi lưu.
+- Mặc định gắn theo **chức danh** CEO, không theo tài khoản: nhân sự được gán chức danh CEO (tài khoản đã liên kết hồ sơ) thì có quyền. Đổi tên chức danh CEO thì quyền đã gán vẫn giữ (gắn theo id), nhưng Reset / nhóm mới / seed sẽ tìm theo tên "CEO" (seed tạo chức danh mới nếu không thấy).
+
