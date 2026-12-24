@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import delete, func, insert
+from sqlalchemy import delete, exists, func, insert, or_
 from sqlalchemy.orm import Session
 
 from app.common.access import (
     ACCESS_ADMIN_ROLES,
+    DOCUMENT_GROUP_DEFAULT_KEY,
     SUB_PERMISSION_KEYS,
     MODULE_KEYS,
     default_positions,
@@ -16,13 +17,20 @@ from app.common.access import (
 from app.common.deps import get_current_user, require_roles
 from app.db.session import get_db
 from app.models.access import module_access_positions, module_access_users, module_blocks
+from app.models.document import DocumentGroup, IssuedDocument, issued_document_positions, issued_document_users
 from app.models.personnel import Employee, Position
 from app.models.user import User
 from app.modules.access.schemas import (
     AccessAccountOption,
     AccessOptions,
+    AccessOverviewOut,
     AccessPositionOption,
     AccessRule,
+    OverviewAccount,
+    OverviewDocumentItem,
+    OverviewGroupItem,
+    OverviewKeyItem,
+    OverviewRule,
     VisibleModuleOut,
 )
 
@@ -64,6 +72,108 @@ def build_access_options(db: Session) -> AccessOptions:
         accounts=[
             AccessAccountOption(id=u.id, email=u.email, full_name=name, position_title=title)
             for u, name, title in rows
+        ],
+    )
+
+
+# ---------- Trang "Quản lý phân quyền" (tổng hợp mọi chỗ có nút Phân quyền) ----------
+# Chỉ ĐỌC hiện trạng từ DB. Sửa thì giao diện gọi lại đúng API ghi của từng chỗ (PUT /access/modules/{key},
+# PUT /documents/groups/{id}/access, PUT /documents/{id}/access, khóa/mở khóa) -> 1 nguồn dữ liệu duy nhất,
+# trang tổng hợp và từng trang lẻ không thể lệch nhau.
+
+
+def _overview_rule(position_ids, user_ids, is_blocked: bool, default_ids: list[int]) -> OverviewRule:
+    position_ids, user_ids = sorted(position_ids), sorted(user_ids)
+    return OverviewRule(
+        position_ids=position_ids,
+        user_ids=user_ids,
+        is_blocked=is_blocked,
+        is_default=not is_blocked and not user_ids and position_ids == sorted(default_ids),
+    )
+
+
+def _user_label(user: User | None) -> str | None:
+    if user is None:
+        return None
+    return user.employee.full_name if user.employee else user.email
+
+
+@router.get("/overview", response_model=AccessOverviewOut, dependencies=admin_only)
+def get_access_overview(db: Session = Depends(get_db)):
+    access = get_all_module_access(db)  # gồm cả quyền phụ có dữ liệu (cùng bảng module_access_*)
+    blocked = get_blocked_modules(db)
+    modules = [
+        OverviewKeyItem(
+            key=key,
+            rule=_overview_rule(
+                *access.get(key, (set(), set())), key in blocked, [p.id for p in default_positions(db, key)]
+            ),
+        )
+        for key in (*MODULE_KEYS, *SUB_PERMISSION_KEYS)
+    ]
+
+    group_default = [p.id for p in default_positions(db, DOCUMENT_GROUP_DEFAULT_KEY)]
+    counts = dict(
+        db.query(IssuedDocument.group_id, func.count(IssuedDocument.id))
+        .filter(IssuedDocument.deleted_at.is_(None))
+        .group_by(IssuedDocument.group_id)
+        .all()
+    )
+    groups = [
+        OverviewGroupItem(
+            id=g.id,
+            name=g.name,
+            document_count=counts.get(g.id, 0),
+            rule=_overview_rule(
+                (p.id for p in g.allowed_positions), (u.id for u in g.allowed_users), g.is_blocked, group_default
+            ),
+        )
+        for g in db.query(DocumentGroup)
+        .filter(DocumentGroup.deleted_at.is_(None))
+        .order_by(DocumentGroup.sort_order, DocumentGroup.id)
+    ]
+
+    has_rule = or_(
+        exists().where(issued_document_positions.c.document_id == IssuedDocument.id),
+        exists().where(issued_document_users.c.document_id == IssuedDocument.id),
+    )
+    documents = [
+        OverviewDocumentItem(
+            id=d.id,
+            title=d.title,
+            group_id=d.group_id,
+            group_name=d.group.name if d.group else None,
+            position_ids=sorted(p.id for p in d.allowed_positions),
+            user_ids=sorted(u.id for u in d.allowed_users),
+            is_locked=d.locked_at is not None,
+            lock_reason=d.lock_reason,
+            locked_by_name=_user_label(d.locked_by),
+            uploaded_by_name=_user_label(d.uploaded_by),
+        )
+        for d in db.query(IssuedDocument)
+        .outerjoin(DocumentGroup, DocumentGroup.id == IssuedDocument.group_id)
+        .filter(
+            IssuedDocument.deleted_at.is_(None),
+            DocumentGroup.deleted_at.is_(None),
+            or_(IssuedDocument.locked_at.is_not(None), has_rule),
+        )
+        .order_by(DocumentGroup.sort_order, IssuedDocument.title)
+    ]
+
+    accounts = (
+        db.query(User, Employee.full_name)
+        .outerjoin(Employee, Employee.user_id == User.id)
+        .order_by(func.coalesce(Employee.full_name, User.email))
+        .all()
+    )
+    return AccessOverviewOut(
+        modules=modules,
+        groups=groups,
+        documents=documents,
+        positions=[AccessPositionOption(id=p.id, title=p.title) for p in db.query(Position).order_by(Position.title)],
+        accounts=[
+            OverviewAccount(id=u.id, label=name or u.email, email=u.email, is_active=u.is_active)
+            for u, name in accounts
         ],
     )
 

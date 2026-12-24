@@ -14,7 +14,7 @@ export function useVisibleModules() {
     queryKey: ["visible-modules", token],
     queryFn: listVisibleModules,
     enabled: !!token,
-    staleTime: 60_000,
+    // Không cache: phân quyền đổi ở trang khác (hoặc admin khác) phải phản ánh ngay khi quay lại trang
   });
 
   const byKey: Map<string, VisibleModule> | null = query.data

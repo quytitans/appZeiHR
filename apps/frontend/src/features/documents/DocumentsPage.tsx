@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { ACCESS_ADMIN_ROLES, getModuleAccess, getModuleAccessDefault, updateModuleAccess } from "@/api/access";
+import { ACCESS_ADMIN_ROLES } from "@/api/access";
 import {
   DOCUMENT_ARCHIVE_ACCESS_KEY,
   DOCUMENT_UPLOAD_ACCESS_KEY,
@@ -12,7 +12,8 @@ import {
 } from "@/api/documents";
 import { PageShell } from "@/components/layout/PageShell";
 import { AccessButton } from "@/components/ui/AccessButton";
-import { AccessControlModal } from "@/components/ui/AccessControlModal";
+import { KeyAccessModal } from "@/components/ui/KeyAccessModal";
+import { findAccessItem } from "@/config/accessRegistry";
 import { Button } from "@/components/ui/Button";
 import { FeatureCard } from "@/components/ui/FeatureCard";
 import { Icon } from "@/components/ui/Icon";
@@ -192,27 +193,12 @@ export function DocumentsPage() {
         />
       )}
       {uploadAccessOpen && (
-        <AccessControlModal
-          subjectName="Upload tài liệu"
-          action="upload"
-          adminOnlyByDefault
-          accessQueryKey={["module-access", DOCUMENT_UPLOAD_ACCESS_KEY]}
-          loadAccess={() => getModuleAccess(DOCUMENT_UPLOAD_ACCESS_KEY)}
-          saveAccess={(rule) => updateModuleAccess(DOCUMENT_UPLOAD_ACCESS_KEY, rule)}
-          loadDefault={() => getModuleAccessDefault(DOCUMENT_UPLOAD_ACCESS_KEY)}
-          invalidateKeys={[["document-upload-config"]]}
-          onClose={() => setUploadAccessOpen(false)}
-        />
+        <KeyAccessModal item={findAccessItem(DOCUMENT_UPLOAD_ACCESS_KEY)!} onClose={() => setUploadAccessOpen(false)} />
       )}
       {archiveAccessOpen && (
-        <AccessControlModal
+        <KeyAccessModal
+          item={findAccessItem(DOCUMENT_ARCHIVE_ACCESS_KEY)!}
           subjectName="Lưu trữ"
-          adminOnlyByDefault
-          accessQueryKey={["module-access", DOCUMENT_ARCHIVE_ACCESS_KEY]}
-          loadAccess={() => getModuleAccess(DOCUMENT_ARCHIVE_ACCESS_KEY)}
-          saveAccess={(rule) => updateModuleAccess(DOCUMENT_ARCHIVE_ACCESS_KEY, rule)}
-          loadDefault={() => getModuleAccessDefault(DOCUMENT_ARCHIVE_ACCESS_KEY)}
-          invalidateKeys={[["document-archive"]]}
           onClose={() => setArchiveAccessOpen(false)}
         />
       )}

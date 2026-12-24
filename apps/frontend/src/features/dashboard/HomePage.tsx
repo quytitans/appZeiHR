@@ -1,11 +1,12 @@
 import { useState } from "react";
 
-import { ACCESS_ADMIN_ROLES, getModuleAccess, getModuleAccessDefault, updateModuleAccess } from "@/api/access";
+import { ACCESS_ADMIN_ROLES } from "@/api/access";
 import { PageShell } from "@/components/layout/PageShell";
 import { AccessButton } from "@/components/ui/AccessButton";
-import { AccessControlModal } from "@/components/ui/AccessControlModal";
 import { FeatureCard } from "@/components/ui/FeatureCard";
 import { Icon } from "@/components/ui/Icon";
+import { KeyAccessModal } from "@/components/ui/KeyAccessModal";
+import { findAccessItem } from "@/config/accessRegistry";
 import { MODULES, type ModuleConfig } from "@/config/modules";
 import { useVisibleModules } from "@/hooks/useVisibleModules";
 import { useAuthStore } from "@/store/authStore";
@@ -94,6 +95,27 @@ export function HomePage() {
         </section>
       )}
 
+      {canManageAccess && (
+        <section className="mx-auto max-w-7xl px-4 pt-12 sm:px-6 lg:px-8">
+          <div className="mb-6 flex items-baseline justify-between">
+            <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+              <Icon name="shield" className="h-5 w-5 text-brand-700" />
+              Quản trị
+            </h2>
+            <span className="text-sm text-slate-400">Chỉ Quản trị hệ thống</span>
+          </div>
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {/* Không thuộc MODULE_KEYS: phân quyền là quyền tối cao của admin, không cấu hình cho người khác */}
+            <FeatureCard
+              icon="shield"
+              title="Quản lý phân quyền"
+              description="Xem và sửa hiện trạng phân quyền của mọi chức năng, nhóm và tài liệu ở cùng một nơi."
+              to="/admin/access"
+            />
+          </div>
+        </section>
+      )}
+
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="mb-6 flex items-baseline justify-between">
           <h2 className="text-lg font-semibold text-slate-900">Chức năng chính</h2>
@@ -110,15 +132,10 @@ export function HomePage() {
         )}
       </section>
 
-      {accessModule && (
-        <AccessControlModal
+      {accessModule && findAccessItem(accessModule.key) && (
+        <KeyAccessModal
+          item={findAccessItem(accessModule.key)!}
           subjectName={accessModule.title}
-          adminOnlyByDefault={accessModule.adminOnlyByDefault}
-          accessQueryKey={["module-access", accessModule.key]}
-          loadAccess={() => getModuleAccess(accessModule.key)}
-          saveAccess={(rule) => updateModuleAccess(accessModule.key, rule)}
-          loadDefault={() => getModuleAccessDefault(accessModule.key)}
-          invalidateKeys={[["visible-modules"]]}
           onClose={() => setAccessModule(null)}
         />
       )}

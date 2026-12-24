@@ -4,6 +4,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { ModuleGuard } from "@/components/layout/ModuleGuard";
 import { UsersPage } from "@/features/admin/UsersPage";
 import { DevRequestsPage } from "@/features/dev-requests/DevRequestsPage";
+import { AccessOverviewPage } from "@/features/access-overview/AccessOverviewPage";
 import { AssetsPage } from "@/features/assets/AssetsPage";
 import { AttendancePage } from "@/features/attendance/AttendancePage";
 import { LoginPage } from "@/features/auth/LoginPage";
@@ -45,6 +46,8 @@ export default function App() {
         <Route path="/documents/:groupId/upload" element={guarded("documents", <DocumentUploadPage />)} />
         <Route path="/training" element={guarded("training", <TrainingPage />)} />
         <Route path="/admin/users" element={guarded("users", <UsersPage />)} />
+        {/* Chỉ System Admin (trang tự kiểm tra + API trả 403) - không phải chức năng phân quyền được */}
+        <Route path="/admin/access" element={<AccessOverviewPage />} />
         <Route path="/dev-requests" element={guarded("dev-requests", <DevRequestsPage />)} />
         {/* Master Data đã gộp vào Hồ sơ nhân sự (nút "Phòng ban & chức vụ", chỉ admin) - giữ link cũ */}
         <Route path="/master-data" element={<Navigate to="/personnel" replace />} />

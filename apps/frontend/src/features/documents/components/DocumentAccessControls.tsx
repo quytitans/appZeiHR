@@ -21,6 +21,10 @@ import { MultiSelectList, type MultiSelectOption } from "@/components/ui/MultiSe
 import { formatDateTime } from "@/features/documents/format";
 import { getErrorDetail } from "@/lib/errors";
 import type { IssuedDocument } from "@/types/documents";
+import { ACCESS_OVERVIEW_KEY } from "@/api/access";
+
+/** Đủ để mở popup phân quyền / khóa - trang Quản lý phân quyền chỉ có id + tên tài liệu */
+export type DocumentRef = Pick<IssuedDocument, "id" | "title">;
 
 /*
  * Phân quyền xem & khóa từng tài liệu bên trong 1 nhóm nghiệp vụ. Chỉ System Admin và người upload tài
@@ -38,7 +42,7 @@ const RESTRICTED_TEXT =
 function useRefreshDocuments() {
   const queryClient = useQueryClient();
   return () => {
-    for (const key of [["documents"], ["document"], ["document-categories"], ["document-group"], ["document-groups"], ["document-shortcuts"]]) {
+    for (const key of [["documents"], ["document"], ["document-categories"], ["document-group"], ["document-groups"], ["document-shortcuts"], ACCESS_OVERVIEW_KEY]) {
       queryClient.invalidateQueries({ queryKey: key });
     }
   };
@@ -83,14 +87,14 @@ export function DocumentStateBadges({ doc }: { doc: IssuedDocument }) {
 }
 
 /** Popup phân quyền xem 1 tài liệu (dùng lại AccessControlModal chung, không có "Chặn tất cả") */
-export function DocumentAccessModal({ doc, onClose }: { doc: IssuedDocument; onClose: () => void }) {
+export function DocumentAccessModal({ doc, onClose }: { doc: DocumentRef; onClose: () => void }) {
   return (
     <AccessControlModal
       subjectName={doc.title}
       accessQueryKey={["document-access", doc.id]}
       loadAccess={() => getDocumentAccess(doc.id)}
       saveAccess={(rule) => updateDocumentAccess(doc.id, rule)}
-      invalidateKeys={[["documents"], ["document-categories"], ["document-group"], ["document-groups"], ["document-shortcuts"]]}
+      invalidateKeys={[["documents"], ["document"], ["document-categories"], ["document-group"], ["document-groups"], ["document-shortcuts"]]}
       loadOptions={getDocumentAccessOptions}
       optionsQueryKey={OPTIONS_KEY}
       allowBlock={false}
@@ -239,7 +243,7 @@ export function LockDocumentsDialog({
   onDone,
   onClose,
 }: {
-  docs: IssuedDocument[];
+  docs: DocumentRef[];
   onDone: (message: string) => void;
   onClose: () => void;
 }) {
@@ -334,7 +338,7 @@ export function UnlockDocumentsDialog({
   onDone,
   onClose,
 }: {
-  docs: IssuedDocument[];
+  docs: DocumentRef[];
   onDone: (message: string) => void;
   onClose: () => void;
 }) {

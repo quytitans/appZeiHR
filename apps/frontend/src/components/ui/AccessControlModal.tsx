@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import { getAccessOptions, type AccessOptions, type AccessRule } from "@/api/access";
+import { ACCESS_OVERVIEW_KEY, getAccessOptions, type AccessOptions, type AccessRule } from "@/api/access";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/Icon";
@@ -94,7 +94,8 @@ export function AccessControlModal({
     mutationFn: saveAccess,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: accessQueryKey });
-      invalidateKeys.forEach((key) => queryClient.invalidateQueries({ queryKey: key }));
+      // Trang Quản lý phân quyền luôn phản ánh mọi thay đổi, dù lưu từ trang nào
+      for (const key of [...invalidateKeys, ACCESS_OVERVIEW_KEY]) queryClient.invalidateQueries({ queryKey: key });
       onClose();
     },
     onError: (err) => {
