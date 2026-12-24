@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
 
 import { fetchEmployeeAvatar } from "@/api/personnel";
+import { useObjectUrl } from "@/hooks/useObjectUrl";
 
 /**
  * Ảnh đại diện nhân viên. Có ảnh (avatarVersion) thì tải qua API có đăng nhập rồi hiển thị bằng object
@@ -26,16 +26,13 @@ export function EmployeeAvatar({
   const enabled = employeeId !== undefined && !!avatarVersion;
   const { data } = useQuery({
     queryKey: ["avatar", employeeId, avatarVersion],
-    queryFn: () => fetchEmployeeAvatar(employeeId!),
+    queryFn: () => fetchEmployeeAvatar(employeeId!, avatarVersion!),
     enabled,
     staleTime: Infinity,
     gcTime: 30 * 60_000,
     retry: false,
   });
-  const url = useMemo(() => (enabled && data ? URL.createObjectURL(data) : null), [data, enabled]);
-  useEffect(() => () => {
-    if (url) URL.revokeObjectURL(url);
-  }, [url]);
+  const url = useObjectUrl(enabled ? data : null);
 
   return (
     <span

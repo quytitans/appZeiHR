@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { fetchDocumentPreview } from "@/api/documents";
 import { Icon } from "@/components/ui/Icon";
 import { DownloadButton } from "@/features/documents/components/FileActions";
 import { PdfViewer } from "@/features/documents/components/PdfViewer";
+import { useObjectUrl } from "@/hooks/useObjectUrl";
 import { getFileKind, KIND_NAMES, needsConversion } from "@/features/documents/fileTypes";
 
 /**
@@ -37,17 +38,14 @@ export function DocumentViewer({
     gcTime: 60_000,
   });
 
-  const url = useMemo(() => (data ? URL.createObjectURL(data) : null), [data]);
-  useEffect(() => () => {
-    if (url) URL.revokeObjectURL(url);
-  }, [url]);
+  const url = useObjectUrl(data);
 
   // Mở xem cũng tính là đã xem -> cập nhật mục Xem gần đây
   useEffect(() => {
     if (data && isIssuedDocument) queryClient.invalidateQueries({ queryKey: ["document-shortcuts"] });
   }, [data, isIssuedDocument, queryClient]);
 
-  if (isLoading) {
+  if (isLoading || (data && !url)) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
         <span className="relative h-12 w-12">

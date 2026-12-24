@@ -1,0 +1,8 @@
+[
+  { "title": "CEO", "approval_level": "ceo" },
+  { "title": "Admin", "approval_level": "ceo" },
+  { "title": "Bác sĩ trưởng", "approval_level": "ceo" },
+  { "title": "Bác sĩ", "approval_level": "ceo" },
+  { "title": "KTV trưởng", "approval_level": "ceo" },
+  { "title": "KTV", "approval_level": "ceo" }
+]

@@ -80,7 +80,7 @@ EMPLOYEES = [
     # Nhân viên (10)
     ("Hoàng Quốc Huy", Gender.MALE, "IT", "Kỹ sư phần mềm", Role.EMPLOYEE, "Phạm Minh Đức", EmployeeStatus.ACTIVE, date(2021, 9, 13)),
     ("Vũ Thị Lan", Gender.FEMALE, "IT", "Kỹ sư phần mềm", Role.EMPLOYEE, "Phạm Minh Đức", EmployeeStatus.ACTIVE, date(2023, 2, 20)),
-    ("Đặng Văn Long", Gender.MALE, "IT", "Kỹ sư kiểm thử", Role.EMPLOYEE, "Phạm Minh Đức", EmployeeStatus.ON_LEAVE, date(2022, 11, 1)),
+    ("Đặng Văn Long", Gender.MALE, "IT", "Kỹ sư kiểm thử", Role.EMPLOYEE, "Phạm Minh Đức", EmployeeStatus.PROBATION, date(2022, 11, 1)),
     ("Kiều Văn Khoa", Gender.MALE, "IT", "Kỹ sư phần mềm", Role.EMPLOYEE, "Phạm Minh Đức", EmployeeStatus.ACTIVE, date(2024, 12, 2)),
     ("Mai Văn Sơn", Gender.MALE, "ACC", "Kế toán viên", Role.EMPLOYEE, "Trịnh Thị Quyên", EmployeeStatus.ACTIVE, date(2022, 3, 7)),
     ("Cao Thị Thảo", Gender.FEMALE, "ACC", "Kế toán viên", Role.EMPLOYEE, "Trịnh Thị Quyên", EmployeeStatus.ACTIVE, date(2025, 1, 13)),

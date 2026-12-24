@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.personnel import ApprovalLevel, EmployeeStatus, Gender
 from app.models.user import Role
@@ -103,6 +103,7 @@ class EmployeeCreate(EmployeeProfileFields):
     position_id: int | None = None
     manager_id: int | None = None
     start_date: date | None = None
+    # Chỉ phân biệt nghỉ việc / còn làm; "đang thử việc" tự tính (Employee.work_status), gửi lên coi như còn làm
     status: EmployeeStatus = EmployeeStatus.ACTIVE
     # Chỉ lưu khi status = terminated
     termination_date: date | None = None
@@ -194,7 +195,9 @@ class EmployeeOut(EmployeeProfileFields):
     position_id: int | None
     manager_id: int | None
     start_date: date | None
-    status: EmployeeStatus
+    # Trạng thái hiển thị (đã tính thử việc), không phải cột status thô
+    status: EmployeeStatus = Field(validation_alias=AliasChoices("work_status", "status"))
+    probation_overdue: bool = False
     termination_date: date | None = None
     termination_reason: str | None = None
     # Tài khoản đăng nhập (= mã NV); None = chưa có tài khoản
@@ -274,7 +277,9 @@ class PersonnelPermissionsOut(BaseModel):
 class EmployeeStatsOut(BaseModel):
     total: int
     active: int
-    on_leave: int
+    probation: int
+    # Trong số đang thử việc: đã qua ngày hết thử việc mà chưa có kết quả
+    probation_overdue: int
     joined_this_month: int
     left_this_month: int
 

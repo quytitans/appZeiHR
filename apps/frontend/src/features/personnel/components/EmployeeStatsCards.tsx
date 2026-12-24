@@ -2,11 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 
 import { getEmployeeStats } from "@/api/personnel";
 import { Icon, type IconName } from "@/components/ui/Icon";
-import type { EmployeePeriod, EmployeeStats, EmployeeStatus } from "@/types/personnel";
+import type { EmployeePeriod, EmployeeStats, EmployeeStatusFilter } from "@/types/personnel";
 
-/** Bộ lọc nhanh tương ứng 1 thẻ; thẻ "Tổng" = bỏ lọc */
+/** Bộ lọc nhanh tương ứng 1 thẻ; bộ lọc rỗng = xem tất cả */
 export interface QuickFilter {
-  status?: EmployeeStatus;
+  status?: EmployeeStatusFilter;
   period?: EmployeePeriod;
 }
 
@@ -19,9 +19,9 @@ interface Card {
 }
 
 const CARDS: Card[] = [
-  { key: "total", label: "Tổng nhân sự", icon: "personnel", filter: {}, tone: "brand" },
+  { key: "total", label: "Tổng nhân sự", icon: "personnel", filter: { status: "employed" }, tone: "brand" },
   { key: "active", label: "Đang làm việc", icon: "check", filter: { status: "active" }, tone: "brand" },
-  { key: "on_leave", label: "Đang nghỉ", icon: "history", filter: { status: "on_leave" }, tone: "amber" },
+  { key: "probation", label: "Đang thử việc", icon: "history", filter: { status: "probation" }, tone: "amber" },
   { key: "joined_this_month", label: "Mới vào tháng này", icon: "plus", filter: { period: "joined_month" }, tone: "brand" },
   { key: "left_this_month", label: "Nghỉ việc tháng này", icon: "arrow-right", filter: { period: "left_month" }, tone: "red" },
 ];
@@ -32,7 +32,8 @@ const TONES = {
   red: "bg-red-50 text-red-600",
 };
 
-/** Thẻ thống kê nhanh đầu trang; bấm thẻ để lọc danh sách theo thẻ đó, bấm lại để bỏ lọc. */
+/** Thẻ thống kê nhanh đầu trang; bấm thẻ để lọc danh sách theo thẻ đó, bấm lại để bỏ lọc.
+ *  "Tổng nhân sự" = đang làm việc + đang thử việc, không gồm người đã nghỉ việc. */
 export function EmployeeStatsCards({ active, onSelect }: { active: QuickFilter; onSelect: (filter: QuickFilter) => void }) {
   const { data } = useQuery({ queryKey: ["employee-stats"], queryFn: getEmployeeStats });
   const isActive = (filter: QuickFilter) => filter.status === active.status && filter.period === active.period;
@@ -57,6 +58,9 @@ export function EmployeeStatsCards({ active, onSelect }: { active: QuickFilter; 
             <span className="min-w-0">
               <span className="block text-2xl font-bold tabular-nums text-slate-900">{data ? data[card.key] : "–"}</span>
               <span className="block truncate text-xs text-slate-500">{card.label}</span>
+              {card.key === "probation" && !!data?.probation_overdue && (
+                <span className="block truncate text-xs text-amber-700">{data.probation_overdue} người quá hạn</span>
+              )}
             </span>
           </button>
         );

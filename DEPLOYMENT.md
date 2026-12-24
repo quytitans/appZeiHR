@@ -130,3 +130,17 @@ Lưu ý:
 - Danh sách **trống** vẫn mang nghĩa cũ: tất cả mọi người (riêng `ADMIN_DEFAULT_KEYS` và `personnel`: chỉ System Admin). Trống chỉ xảy ra khi admin chủ động bỏ hết lựa chọn rồi lưu.
 - Mặc định gắn theo **chức danh** CEO, không theo tài khoản: nhân sự được gán chức danh CEO (tài khoản đã liên kết hồ sơ) thì có quyền. Đổi tên chức danh CEO thì quyền đã gán vẫn giữ (gắn theo id), nhưng Reset / nhóm mới / seed sẽ tìm theo tên "CEO" (seed tạo chức danh mới nếu không thấy).
 
+
+## Seed dữ liệu thật của công ty
+
+`apps/backend/seed_data/` dựng từ Google Sheet danh sách nhân sự: `departments.json`, `positions.json`, `document_groups.json` (có trong git) và `employees.json` (hồ sơ + danh sách file đính kèm). `employees.json` chứa CCCD, số tài khoản, địa chỉ nên **không có trong git và image**: chép tay vào máy cần seed qua kênh riêng tư.
+
+```bash
+docker compose exec backend python scripts/seed_company_data.py               # phòng ban, chức danh, nhân sự, nhóm tài liệu, file
+docker compose exec backend python scripts/seed_company_data.py --skip-files  # không đụng Google Drive
+```
+
+- Chạy sau khi backend đã khởi động lần đầu (migration + `scripts/seed.py`). Chạy lại được: phòng ban được đổi tên theo file seed (khớp theo mã), các dữ liệu khác đã có thì không ghi đè.
+- File đính kèm được sao chép từ Drive của HR sang thư mục riêng tư của app; tài khoản Drive của app phải đọc được file gốc.
+- Hai DB dùng chung 1 `GOOGLE_DRIVE_FOLDER_ID` sẽ dùng chung file: xóa file ở DB này thì DB kia mất theo. Production nên có thư mục Drive riêng.
+- Tài khoản của nhân viên dùng mật khẩu mặc định chung, bắt buộc đổi ở lần đăng nhập đầu.

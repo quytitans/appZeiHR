@@ -1,0 +1,16 @@
+[
+  {"code": "CHUNG", "name": "Chung", "description": "Văn bản áp dụng cho toàn công ty: quy chế, nội quy, thông báo chung.", "sort_order": 1, "categories": ["Quy chế", "Quy định", "Quyết định", "Thông báo", "Biểu mẫu", "Hướng dẫn"]},
+  {"code": "DAOTAO", "name": "Đào tạo", "description": "Chương trình đào tạo, hội nhập và phát triển năng lực nhân viên.", "sort_order": 2, "categories": ["Quy chế", "Quy định", "Quyết định", "Thông báo", "Biểu mẫu", "Hướng dẫn"]},
+  {"code": "KETOAN", "name": "Kế toán", "description": "Quy định tài chính, chi tiêu, thanh toán và biểu mẫu kế toán.", "sort_order": 3, "categories": ["Quy chế", "Quy định", "Quyết định", "Thông báo", "Biểu mẫu", "Hướng dẫn"]},
+  {"code": "NHANSU", "name": "Nhân sự", "description": "Tuyển dụng, lương thưởng, phúc lợi và chế độ người lao động.", "sort_order": 4, "categories": ["Quy chế", "Quy định", "Quyết định", "Thông báo", "Biểu mẫu", "Hướng dẫn"]},
+  {"code": "KINHDOANH", "name": "Kinh doanh online", "description": "Chính sách bán hàng, giá, hoa hồng và chăm sóc khách hàng.", "sort_order": 5, "categories": ["Quy chế", "Quy định", "Quyết định", "Thông báo", "Biểu mẫu", "Hướng dẫn"]},
+  {"code": "CNTT", "name": "Chuyên môn", "description": "Bảo mật thông tin, sử dụng hệ thống và thiết bị CNTT.", "sort_order": 6, "categories": ["Quy chế", "Quy định", "Quyết định", "Thông báo", "Biểu mẫu", "Hướng dẫn"]},
+  {"code": "HANHCHINH", "name": "Hành chính", "description": "Tài sản, văn phòng, công tác phí và thủ tục hành chính.", "sort_order": 7, "categories": ["Quy chế", "Quy định", "Quyết định", "Thông báo", "Biểu mẫu", "Hướng dẫn"]},
+  {"code": "PHAPCHE", "name": "Pháp chế", "description": "Hợp đồng mẫu, tuân thủ pháp luật và quy trình pháp lý.", "sort_order": 8, "categories": ["Quy chế", "Quy định", "Quyết định", "Thông báo", "Biểu mẫu", "Hướng dẫn"]},
+  {"code": "MARKETING", "name": "Marketing", "description": "Nhận diện thương hiệu, truyền thông và quy trình marketing.", "sort_order": 9, "categories": ["Quy chế", "Quy định", "Quyết định", "Thông báo", "Biểu mẫu", "Hướng dẫn"]},
+  {"code": "NHOM_5A8B08C91C63", "name": "Kinh doanh offline", "description": "Kinh doanh offline", "sort_order": 10, "categories": []},
+  {"code": "NHOM_8BA3EF6BCE55", "name": "Sáng tạo nội dung", "description": null, "sort_order": 11, "categories": []},
+  {"code": "NHOM_6E908E0CE4B9", "name": "Dịch vụ khách hàng", "description": null, "sort_order": 12, "categories": []},
+  {"code": "NHOM_22BFBE636E15", "name": "Chăm sóc khách hàng", "description": null, "sort_order": 13, "categories": []},
+  {"code": "NHOM_706B9BDA60BE", "name": "Văn bản ban hành", "description": "Các văn bản ban hành chính thức bởi Zei Group", "sort_order": 14, "categories": []}
+]

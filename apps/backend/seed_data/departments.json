@@ -1,0 +1,7 @@
+[
+  { "code": "BOD", "name": "Ban Giám đốc" },
+  { "code": "HN", "name": "Chi nhánh Hà Nội" },
+  { "code": "SG", "name": "Chi nhánh Sài Gòn" },
+  { "code": "BN", "name": "Chi nhánh Bắc Ninh" },
+  { "code": "PT", "name": "Chi nhánh Phú Thọ" }
+]

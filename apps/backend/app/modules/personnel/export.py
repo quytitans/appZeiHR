@@ -12,7 +12,7 @@ from app.models.personnel import Employee, EmployeeStatus, Gender
 
 STATUS_LABELS = {
     EmployeeStatus.ACTIVE: "Đang làm việc",
-    EmployeeStatus.ON_LEAVE: "Đang nghỉ",
+    EmployeeStatus.PROBATION: "Đang thử việc",
     EmployeeStatus.TERMINATED: "Đã nghỉ việc",
 }
 GENDER_LABELS = {Gender.MALE: "Nam", Gender.FEMALE: "Nữ", Gender.OTHER: "Khác"}
@@ -59,7 +59,7 @@ COLUMNS: list[Column] = [
     ("Ngày bắt đầu đóng BHXH", lambda e: _date(e.social_insurance_start_date), 14, True),
     ("Ngày nghỉ việc", lambda e: _date(e.termination_date), 14, False),
     ("Lý do nghỉ việc", lambda e: e.termination_reason, 30, True),
-    ("Trạng thái NS", lambda e: STATUS_LABELS.get(e.status, ""), 15, False),
+    ("Trạng thái NS", lambda e: STATUS_LABELS.get(e.work_status, ""), 15, False),
     ("Ghi chú", lambda e: e.notes, 30, True),
     ("Số tài khoản ngân hàng", lambda e: e.bank_account_number, 18, True),
     ("Ngân hàng", lambda e: e.bank_name, 24, True),

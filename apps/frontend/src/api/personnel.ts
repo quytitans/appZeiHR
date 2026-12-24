@@ -12,6 +12,7 @@ import type {
   PersonnelPermissions,
   EmployeePage,
   EmployeeStatus,
+  EmployeeStatusFilter,
   Position,
   SortBy,
   SortDir,
@@ -26,7 +27,10 @@ export interface ListEmployeesParams {
   department_id?: number;
   /** Chỉ nhân viên chưa có phòng ban */
   without_department?: boolean;
-  status?: EmployeeStatus;
+  position_id?: number;
+  /** Chỉ nhân viên chưa có chức danh */
+  without_position?: boolean;
+  status?: EmployeeStatusFilter;
   period?: EmployeePeriod;
 }
 
@@ -87,10 +91,11 @@ export async function deleteMyAvatar(): Promise<void> {
   await apiClient.delete("/auth/me/avatar");
 }
 
-/** Ảnh đại diện dạng blob (API cần đăng nhập nên không dùng thẳng <img src>) */
-export async function fetchEmployeeAvatar(id: number | "me"): Promise<Blob> {
+/** Ảnh đại diện dạng blob (API cần đăng nhập nên không dùng thẳng <img src>). Trình duyệt cache 1 ngày theo
+ *  địa chỉ -> phải gửi kèm version, nếu không đổi ảnh xong vẫn thấy ảnh cũ. */
+export async function fetchEmployeeAvatar(id: number | "me", version: string): Promise<Blob> {
   const url = id === "me" ? "/auth/me/avatar" : `/personnel/employees/${id}/avatar`;
-  const { data } = await apiClient.get<Blob>(url, { responseType: "blob" });
+  const { data } = await apiClient.get<Blob>(url, { responseType: "blob", params: { v: version } });
   return data;
 }
 

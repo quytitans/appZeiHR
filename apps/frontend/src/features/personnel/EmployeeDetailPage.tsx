@@ -168,7 +168,7 @@ export function EmployeeDetailPage() {
                 <h1 className="truncate text-xl font-bold text-slate-900">{employee.full_name || "(Chưa có họ tên)"}</h1>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
                   <span>Mã NV: {employee.employee_code}</span>
-                  <StatusBadge status={employee.status} />
+                  <StatusBadge status={employee.status} probationOverdue={employee.probation_overdue} />
                 </div>
               </div>
             </div>

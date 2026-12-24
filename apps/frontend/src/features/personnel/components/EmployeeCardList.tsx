@@ -41,9 +41,11 @@ export function EmployeeCardList({
                   canView={canViewDetail}
                   className="block truncate text-sm font-semibold"
                 />
-                <p className="text-xs text-slate-500">{employee.employee_code}</p>
+                <p className="text-xs text-slate-500">
+                  {[employee.employee_code, employee.position?.title].filter(Boolean).join(" · ")}
+                </p>
               </div>
-              <StatusBadge status={employee.status} />
+              <StatusBadge status={employee.status} probationOverdue={employee.probation_overdue} />
             </div>
             <dl className="mt-2 space-y-1 text-xs text-slate-500">
               {employee.phone && <dd>{employee.phone}</dd>}

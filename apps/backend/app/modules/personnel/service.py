@@ -6,6 +6,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.common.dates import today_vn
 from app.core.security import DEFAULT_ACCOUNT_PASSWORD, hash_password
 from app.models.personnel import (
     Department,
@@ -14,6 +15,8 @@ from app.models.personnel import (
     EmployeeDocument,
     EmployeeStatus,
     Position,
+    on_probation_clause,
+    work_status_clause,
 )
 from app.models.user import Role, User
 from app.modules.personnel.schemas import (
@@ -35,14 +38,19 @@ INTERNAL_FIELDS = ("notes", "records_note")
 # Dùng khi họ tên không còn chữ cái nào sau khi bỏ dấu/ký tự đặc biệt
 EMPLOYEE_CODE_FALLBACK = "nv"
 
-# Mỗi cột trên bảng Hồ sơ nhân sự sắp xếp được. "department" cần join phòng ban (xem list_employees),
+# Giá trị lọc trạng thái "đang làm việc + đang thử việc" (thẻ Tổng nhân sự)
+EMPLOYED = "employed"
+
+# Mỗi cột trên bảng Hồ sơ nhân sự sắp xếp được. "department", "position" cần join thêm bảng (xem sort_employees),
 # "document_count" đếm tài liệu đính kèm bằng subquery.
 SORTABLE_FIELDS = {
     "full_name": Employee.full_name,
     "employee_code": Employee.employee_code,
+    "position": Position.title,
     "phone": Employee.phone,
     "department": Department.name,
-    "status": Employee.status,
+    # Đang làm việc -> đang thử việc -> đã nghỉ việc (trùng thứ tự chữ cái active, probation, terminated)
+    "status": work_status_clause(),
     "document_count": select(func.count(EmployeeDocument.id))
     .where(EmployeeDocument.employee_id == Employee.id)
     .correlate(Employee)
@@ -138,7 +146,7 @@ def employee_query(db: Session):
 
 def month_range(today: date | None = None) -> tuple[date, date]:
     """(ngày đầu tháng này, ngày đầu tháng sau) - dùng cho thẻ thống kê "trong tháng"."""
-    today = today or date.today()
+    today = today or today_vn()
     start = today.replace(day=1)
     end = (start.replace(day=28) + timedelta(days=4)).replace(day=1)
     return start, end
@@ -149,8 +157,10 @@ def filter_employees(
     search: str | None = None,
     department_id: int | None = None,
     without_department: bool = False,
-    status: EmployeeStatus | None = None,
+    status: str | None = None,
     period: str | None = None,
+    position_id: int | None = None,
+    without_position: bool = False,
 ):
     """Bộ lọc dùng chung cho danh sách và xuất Excel - để file xuất đúng như đang xem.
     period: "joined_month" (vào làm trong tháng này) | "left_month" (nghỉ việc trong tháng này)."""
@@ -168,8 +178,15 @@ def filter_employees(
         query = query.filter(Employee.department_id.is_(None))
     elif department_id is not None:
         query = query.filter(Employee.department_id == department_id)
+    if without_position:
+        query = query.filter(Employee.position_id.is_(None))
+    elif position_id is not None:
+        query = query.filter(Employee.position_id == position_id)
     if status is not None:
-        query = query.filter(Employee.status == status)
+        if status == EMPLOYED:
+            query = query.filter(Employee.status != EmployeeStatus.TERMINATED)
+        else:
+            query = query.filter(work_status_clause() == EmployeeStatus(status).value)
     if period in ("joined_month", "left_month"):
         start, end = month_range()
         column = Employee.start_date if period == "joined_month" else Employee.termination_date
@@ -182,6 +199,8 @@ def filter_employees(
 def sort_employees(query, sort_by: str, sort_dir: str):
     if sort_by == "department":
         query = query.outerjoin(Department, Employee.department_id == Department.id)
+    elif sort_by == "position":
+        query = query.outerjoin(Position, Employee.position_id == Position.id)
     column = SORTABLE_FIELDS.get(sort_by, Employee.full_name)
     # id làm tiêu chí phụ để thứ tự ổn định khi phân trang (nhiều dòng trùng giá trị sắp xếp)
     order = (column.desc(), Employee.id.desc()) if sort_dir == "desc" else (column.asc(), Employee.id.asc())
@@ -190,7 +209,15 @@ def sort_employees(query, sort_by: str, sort_dir: str):
 
 def employee_stats(db: Session) -> dict:
     start, end = month_range()
-    counts = dict(db.query(Employee.status, func.count(Employee.id)).group_by(Employee.status).all())
+    status = work_status_clause().label("work_status")
+    counts = dict(db.query(status, func.count(Employee.id)).group_by(status).all())
+    active = counts.get(EmployeeStatus.ACTIVE.value, 0)
+    probation = counts.get(EmployeeStatus.PROBATION.value, 0)
+    overdue = (
+        db.query(func.count(Employee.id))
+        .filter(on_probation_clause(), Employee.probation_end_date < today_vn())
+        .scalar()
+    )
     joined = db.query(func.count(Employee.id)).filter(Employee.start_date >= start, Employee.start_date < end).scalar()
     left = (
         db.query(func.count(Employee.id))
@@ -202,9 +229,11 @@ def employee_stats(db: Session) -> dict:
         .scalar()
     )
     return {
-        "total": sum(counts.values()),
-        "active": counts.get(EmployeeStatus.ACTIVE, 0),
-        "on_leave": counts.get(EmployeeStatus.ON_LEAVE, 0),
+        # Nhân sự hiện có, không gồm người đã nghỉ việc
+        "total": active + probation,
+        "active": active,
+        "probation": probation,
+        "probation_overdue": overdue or 0,
         "joined_this_month": joined or 0,
         "left_this_month": left or 0,
     }
@@ -219,13 +248,17 @@ def list_employees(
     sort_dir: str,
     department_id: int | None = None,
     without_department: bool = False,
-    status: EmployeeStatus | None = None,
+    status: str | None = None,
     period: str | None = None,
+    position_id: int | None = None,
+    without_position: bool = False,
 ) -> tuple[list[Employee], int]:
     """Tìm kiếm đa trường (mã NV, họ tên, email, CCCD), không phân biệt hoa/thường,
     khớp một phần chuỗi - SRS 3.1.2.C."""
 
-    query = filter_employees(employee_query(db), search, department_id, without_department, status, period)
+    query = filter_employees(
+        employee_query(db), search, department_id, without_department, status, period, position_id, without_position
+    )
     total = query.order_by(None).with_entities(func.count(Employee.id)).scalar() or 0
     items = sort_employees(query, sort_by, sort_dir).offset((page - 1) * page_size).limit(page_size).all()
     return items, total
@@ -294,6 +327,15 @@ def generate_temp_password() -> str:
 MAX_EMPLOYEE_CODE_RETRIES = 5
 
 
+def _normalize(employee: Employee) -> None:
+    """Giữ dữ liệu nhất quán trước khi ghi: ngày hết thử việc = ngày nhận việc + số ngày thử việc (khi có đủ 2 ô);
+    cột status không lưu PROBATION (tự tính)."""
+    if employee.start_date is not None and employee.probation_days is not None:
+        employee.probation_end_date = employee.start_date + timedelta(days=employee.probation_days)
+    if employee.status == EmployeeStatus.PROBATION:
+        employee.status = EmployeeStatus.ACTIVE
+
+
 def create_employee(db: Session, payload: EmployeeCreate) -> tuple[Employee, str]:
     """Sinh employee_code và tạo nhân viên trong cùng 1 bước. Mã hiển thị trên form chỉ
     là bản xem trước (GET /employees/code-preview), mã thật được chốt ở đây. Nếu 2 request
@@ -313,6 +355,7 @@ def create_employee(db: Session, payload: EmployeeCreate) -> tuple[Employee, str
         # Đăng ký mã cùng transaction: PK của registry chặn đụng độ, rollback thì bỏ cả 2
         db.add(EmployeeCodeRegistry(code=code))
         employee = Employee(**data, employee_code=code)
+        _normalize(employee)
 
         temp_password = generate_temp_password()
         employee.user = User(
@@ -340,6 +383,7 @@ def update_employee(db: Session, employee: Employee, payload: EmployeeUpdate) ->
     # exclude_unset: chỉ ghi trường client gửi lên, trường không gửi giữ nguyên (sửa trên dòng chỉ gửi vài cột)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(employee, field, value)
+    _normalize(employee)
     db.commit()
     db.refresh(employee)
     return get_employee(db, employee.id)  # type: ignore[return-value]

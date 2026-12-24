@@ -30,3 +30,7 @@ Thumbs.db
 # --- Env ---
 .env
 apps/backend/avatars/
+
+# --- Dữ liệu cá nhân nhân sự (CCCD, ngân hàng...) - KHÔNG đưa lên git, chép tay giữa các máy ---
+apps/backend/seed_data/employees.json
+db_backups/

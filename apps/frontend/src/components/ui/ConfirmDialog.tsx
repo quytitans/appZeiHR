@@ -65,6 +65,8 @@ export function ConfirmDialog({
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    // React truyền sự kiện qua portal theo cây component: không chặn thì form chứa hộp này cũng bị submit
+    e.stopPropagation();
     if (confirmed && !loading) onConfirm();
   }
 

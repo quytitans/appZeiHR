@@ -1,7 +1,8 @@
 import type { ApprovalLevel } from "@/types/auth";
 
 export type Gender = "male" | "female" | "other";
-export type EmployeeStatus = "active" | "on_leave" | "terminated";
+/** "probation" tự tính từ thông tin thử việc (xem isOnProbation), không chọn tay */
+export type EmployeeStatus = "active" | "probation" | "terminated";
 
 export const GENDER_LABELS: Record<Gender, string> = {
   male: "Nam",
@@ -11,7 +12,7 @@ export const GENDER_LABELS: Record<Gender, string> = {
 
 export const STATUS_LABELS: Record<EmployeeStatus, string> = {
   active: "Đang làm việc",
-  on_leave: "Đang nghỉ",
+  probation: "Đang thử việc",
   terminated: "Đã nghỉ việc",
 };
 
@@ -137,10 +138,15 @@ export interface PersonnelPermissions {
 export interface EmployeeStats {
   total: number;
   active: number;
-  on_leave: number;
+  probation: number;
+  /** Trong số đang thử việc: đã qua ngày hết thử việc mà chưa có kết quả */
+  probation_overdue: number;
   joined_this_month: number;
   left_this_month: number;
 }
+
+/** "employed" = đang làm việc + đang thử việc (thẻ Tổng nhân sự) */
+export type EmployeeStatusFilter = EmployeeStatus | "employed";
 
 /** Lọc nhanh theo thẻ thống kê */
 export type EmployeePeriod = "joined_month" | "left_month";
@@ -160,6 +166,7 @@ export interface Employee extends EmployeeProfileFields {
   position_id: number | null;
   start_date: string | null;
   status: EmployeeStatus;
+  probation_overdue: boolean;
   termination_date: string | null;
   termination_reason: string | null;
   /** null = chưa có tài khoản đăng nhập liên kết */
@@ -228,13 +235,14 @@ export interface EmployeeFormValues {
   records_note: string;
   termination_date: string;
   termination_reason: string;
-  /** Trạng thái NS */
-  status: EmployeeStatus;
+  /** Trạng thái NS: chỉ chọn còn làm / nghỉ việc */
+  status: "active" | "terminated";
 }
 
 export type SortBy =
   | "full_name"
   | "employee_code"
+  | "position"
   | "phone"
   | "department"
   | "status"
@@ -245,9 +253,28 @@ export type SortBy =
 export const SORT_LABELS: Partial<Record<SortBy, string>> = {
   full_name: "Họ và tên",
   employee_code: "Mã NV",
+  position: "Chức danh",
   phone: "Số điện thoại",
   department: "Phòng ban / Team",
   status: "Trạng thái NS",
   document_count: "Tài liệu",
 };
 export type SortDir = "asc" | "desc";
+
+/** Ngày hết thử việc = ngày nhận việc + số ngày thử việc; "" khi thiếu 1 trong 2 (khi đó nhập tay được). */
+export function computeProbationEnd(startDate: string, days: string): string {
+  if (!startDate || days === "") return "";
+  const end = new Date(`${startDate}T00:00:00Z`);
+  end.setUTCDate(end.getUTCDate() + Number(days));
+  return Number.isNaN(end.getTime()) ? "" : end.toISOString().slice(0, 10);
+}
+
+/** Đang thử việc hay không - PHẢI khớp Employee.on_probation ở backend (app/models/personnel.py). Dùng để hiện trước
+ *  kết quả ngay trên form; danh sách và thống kê lấy từ backend. */
+export function isOnProbation(form: EmployeeFormValues): boolean {
+  if (form.status === "terminated") return false;
+  if (form.probation_status) return form.probation_status === "in_progress";
+  if (form.contract_signed_date) return false;
+  if (form.probation_days !== "") return Number(form.probation_days) > 0;
+  return !!form.probation_end_date || form.probation_contract_status === "signed";
+}

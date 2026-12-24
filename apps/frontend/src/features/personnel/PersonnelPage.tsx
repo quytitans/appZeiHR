@@ -4,7 +4,13 @@ import { Link, useSearchParams } from "react-router-dom";
 
 import { ACCESS_ADMIN_ROLES } from "@/api/access";
 import { blobErrorDetail } from "@/api/documents";
-import { exportEmployees, getPersonnelPermissions, listDepartments, listEmployees } from "@/api/personnel";
+import {
+  exportEmployees,
+  getPersonnelPermissions,
+  listDepartments,
+  listEmployees,
+  listPositions,
+} from "@/api/personnel";
 import { PageShell } from "@/components/layout/PageShell";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -25,7 +31,7 @@ import {
   STATUS_LABELS,
   type Employee,
   type EmployeePeriod,
-  type EmployeeStatus,
+  type EmployeeStatusFilter,
   type SortBy,
   type SortDir,
 } from "@/types/personnel";
@@ -36,7 +42,13 @@ const PAGE_SIZE_OPTIONS = [20, 30, 50];
 const SORT_FIELDS = Object.keys(SORT_LABELS) as SortBy[];
 /** Giá trị lọc "Chưa có phòng ban" trên URL (?department=none) */
 const NO_DEPARTMENT = "none";
-const STATUSES = Object.keys(STATUS_LABELS) as EmployeeStatus[];
+/** Giá trị lọc "Chưa có chức danh" (?position=none) */
+const NO_POSITION = "none";
+const STATUS_FILTER_LABELS: Record<EmployeeStatusFilter, string> = {
+  employed: "Chưa nghỉ việc",
+  ...STATUS_LABELS,
+};
+const STATUSES = Object.keys(STATUS_FILTER_LABELS) as EmployeeStatusFilter[];
 const PERIODS: EmployeePeriod[] = ["joined_month", "left_month"];
 const PERIOD_LABELS: Record<EmployeePeriod, string> = {
   joined_month: "Mới vào tháng này",
@@ -75,8 +87,11 @@ export function PersonnelPage() {
   const departmentParam = searchParams.get("department") ?? "";
   const departmentId = Number(departmentParam) || undefined;
   const withoutDepartment = departmentParam === NO_DEPARTMENT;
+  const positionParam = searchParams.get("position") ?? "";
+  const positionId = Number(positionParam) || undefined;
+  const withoutPosition = positionParam === NO_POSITION;
   const searchFromUrl = searchParams.get("search") ?? "";
-  const statusParam = searchParams.get("status") as EmployeeStatus | null;
+  const statusParam = searchParams.get("status") as EmployeeStatusFilter | null;
   const status = statusParam && STATUSES.includes(statusParam) ? statusParam : undefined;
   const periodParam = searchParams.get("period") as EmployeePeriod | null;
   const period = periodParam && PERIODS.includes(periodParam) ? periodParam : undefined;
@@ -116,6 +131,12 @@ export function PersonnelPage() {
     enabled: !!user,
   });
 
+  const { data: positions = [] } = useQuery({
+    queryKey: ["positions"],
+    queryFn: listPositions,
+    enabled: !!user,
+  });
+
   const { data: perms } = useQuery({
     queryKey: ["personnel-permissions"],
     queryFn: getPersonnelPermissions,
@@ -127,6 +148,8 @@ export function PersonnelPage() {
     search: searchFromUrl || undefined,
     department_id: withoutDepartment ? undefined : departmentId,
     without_department: withoutDepartment || undefined,
+    position_id: withoutPosition ? undefined : positionId,
+    without_position: withoutPosition || undefined,
     status,
     period,
     sort_by: sortBy,
@@ -152,7 +175,7 @@ export function PersonnelPage() {
     }
   }
 
-  const hasFilter = !!(searchFromUrl || departmentParam || status || period);
+  const hasFilter = !!(searchFromUrl || departmentParam || positionParam || status || period);
 
   function handleSortChange(field: SortBy) {
     if (field === sortBy) {
@@ -237,7 +260,7 @@ export function PersonnelPage() {
         />
 
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row">
+          <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:flex-wrap">
             <div className="relative w-full sm:max-w-sm">
               <Icon
                 name="search"
@@ -265,6 +288,20 @@ export function PersonnelPage() {
               <option value={NO_DEPARTMENT}>Chưa có phòng ban</option>
             </select>
             <select
+              value={positionParam}
+              onChange={(e) => updateParams({ position: e.target.value || undefined, page: undefined })}
+              aria-label="Lọc theo chức danh"
+              className={`${selectClass} sm:w-52`}
+            >
+              <option value="">Tất cả chức danh</option>
+              {positions.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+              <option value={NO_POSITION}>Chưa có chức danh</option>
+            </select>
+            <select
               value={status ?? ""}
               onChange={(e) => updateParams({ status: e.target.value || undefined, page: undefined })}
               aria-label="Lọc theo trạng thái"
@@ -273,7 +310,7 @@ export function PersonnelPage() {
               <option value="">Tất cả trạng thái</option>
               {STATUSES.map((s) => (
                 <option key={s} value={s}>
-                  {STATUS_LABELS[s]}
+                  {STATUS_FILTER_LABELS[s]}
                 </option>
               ))}
             </select>

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { CreateEmployeePayload } from "@/api/personnel";
-import { DateInput } from "@/components/ui/DateInput";
+import { DateInput, toIsoDate } from "@/components/ui/DateInput";
 import { EmployeeRecordChecklist } from "@/features/personnel/components/EmployeeRecordChecklist";
 import {
   GENDER_LABELS,
@@ -9,6 +9,8 @@ import {
   SIGNED_STATUS_LABELS,
   SOCIAL_INSURANCE_STATUS_LABELS,
   STATUS_LABELS,
+  computeProbationEnd,
+  isOnProbation,
   type Department,
   type Employee,
   type EmployeeFormValues,
@@ -98,7 +100,7 @@ export function employeeToFormValues(employee: Employee): EmployeeFormValues {
     hs_job_application: employee.hs_job_application ?? "",
     notes: text(employee.notes),
     records_note: text(employee.records_note),
-    status: employee.status,
+    status: employee.status === "terminated" ? "terminated" : "active",
     termination_date: text(employee.termination_date),
     termination_reason: text(employee.termination_reason),
   };
@@ -127,7 +129,7 @@ export function formToEmployeePayload(form: EmployeeFormValues): CreateEmployeeP
     major: text(form.major),
     facebook_url: text(form.facebook_url),
     probation_days: number(form.probation_days),
-    probation_end_date: form.probation_end_date || null,
+    probation_end_date: computeProbationEnd(form.start_date, form.probation_days) || form.probation_end_date || null,
     probation_status: form.probation_status || null,
     probation_contract_status: form.probation_contract_status || null,
     contract_signed_date: form.contract_signed_date || null,
@@ -203,6 +205,10 @@ export function EmployeeFormFields({
   disabled = false,
 }: EmployeeFormFieldsProps) {
   const terminated = form.status === "terminated";
+  const computedProbationEnd = computeProbationEnd(form.start_date, form.probation_days);
+  const probationEnd = computedProbationEnd || form.probation_end_date;
+  const onProbation = isOnProbation(form);
+  const probationOverdue = onProbation && !!probationEnd && probationEnd < toIsoDate(new Date());
 
   /** Ô nhập chữ gắn với 1 trường của form */
   const text = (
@@ -250,8 +256,8 @@ export function EmployeeFormFields({
   );
 
   /** Ô chọn từ danh sách [giá trị, nhãn]; allowEmpty = có lựa chọn trống */
-  const select = (key: TextKey, label: string, options: [string, string][], allowEmpty = true) => (
-    <Field id={key} label={label}>
+  const select = (key: TextKey, label: string, options: [string, string][], allowEmpty = true, hint?: ReactNode) => (
+    <Field id={key} label={label} hint={hint}>
       <select
         id={key}
         disabled={disabled}
@@ -290,8 +296,27 @@ export function EmployeeFormFields({
       <Section title="Nhận việc, thử việc">
         {date("start_date", "Ngày nhận việc")}
         {text("probation_days", "Số ngày thử việc", { type: "number", min: 0, max: 3650 })}
-        {date("probation_end_date", "Ngày hết thử việc")}
-        {select("probation_status", "Trạng thái thử việc", Object.entries(PROBATION_STATUS_LABELS))}
+        {computedProbationEnd ? (
+          <Field id="probation_end_date" label="Ngày hết thử việc" hint="Tự tính = Ngày nhận việc + Số ngày thử việc">
+            <DateInput
+              id="probation_end_date"
+              label="Ngày hết thử việc"
+              disabled
+              value={computedProbationEnd}
+              onChange={() => undefined}
+              inputClassName="py-2"
+            />
+          </Field>
+        ) : (
+          date("probation_end_date", "Ngày hết thử việc")
+        )}
+        {select(
+          "probation_status",
+          "Trạng thái thử việc",
+          Object.entries(PROBATION_STATUS_LABELS),
+          true,
+          probationOverdue && <span className="text-amber-700">Đã qua ngày hết thử việc, cần chọn Đạt / Không đạt.</span>,
+        )}
         {select("probation_contract_status", "Đã ký HĐ thử việc?", Object.entries(SIGNED_STATUS_LABELS))}
       </Section>
 
@@ -318,7 +343,16 @@ export function EmployeeFormFields({
       </Section>
 
       <Section title="Trạng thái nhân sự">
-        {select("status", "Trạng thái NS", Object.entries(STATUS_LABELS), false)}
+        {select(
+          "status",
+          "Trạng thái NS",
+          [
+            ["active", STATUS_LABELS[onProbation ? "probation" : "active"]],
+            ["terminated", STATUS_LABELS.terminated],
+          ],
+          false,
+          !terminated && "Đang làm việc / Đang thử việc tự tính theo phần Nhận việc, thử việc và Ngày ký HĐLĐ.",
+        )}
         {date("termination_date", "Ngày nghỉ việc", !terminated)}
         {text("termination_reason", "Lý do nghỉ việc", { maxLength: 2000, disabled: !terminated })}
         <p className={`-mt-2 text-[11px] sm:col-span-full ${terminated ? "text-amber-700" : "text-slate-400"}`}>

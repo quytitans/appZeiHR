@@ -94,10 +94,11 @@ export function EmployeeTable({
                   <EmployeeNameLink employeeId={employee.id} fullName={employee.full_name} canView={canViewDetail} />
                 </td>
                 <td className="px-4 py-3 text-slate-500">{employee.employee_code}</td>
+                <td className="px-4 py-3 text-slate-500">{employee.position?.title ?? "—"}</td>
                 <td className="px-4 py-3 text-slate-500">{employee.phone ?? "—"}</td>
                 <td className="px-4 py-3 text-slate-500">{employee.department?.name ?? "—"}</td>
                 <td className="px-4 py-3">
-                  <StatusBadge status={employee.status} />
+                  <StatusBadge status={employee.status} probationOverdue={employee.probation_overdue} />
                 </td>
                 {canEdit && (
                   <td className="px-4 py-2">

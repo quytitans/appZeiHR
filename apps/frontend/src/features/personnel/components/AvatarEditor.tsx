@@ -3,15 +3,17 @@ import { useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/Icon";
+import { AvatarCropModal } from "@/features/personnel/components/AvatarCropModal";
 import { EmployeeAvatar } from "@/features/personnel/components/EmployeeAvatar";
 import { getErrorDetail } from "@/lib/errors";
+import { toast } from "@/lib/toast";
 
 const ACCEPTED_IMAGES = "image/jpeg,image/png,image/webp,image/gif,image/bmp";
 const MAX_MB = 10;
 
 /**
- * Ảnh đại diện kèm nút Đổi ảnh / Xóa ảnh (không bắt buộc có ảnh). Backend tự cắt vuông, thu nhỏ và nén
- * trước khi lưu; đổi hoặc xóa thì ảnh cũ bị xóa luôn.
+ * Ảnh đại diện kèm nút Đổi ảnh / Xóa ảnh (không bắt buộc có ảnh). Chọn ảnh xong mở popup căn chỉnh
+ * (AvatarCropModal) rồi mới lưu; backend thu nhỏ và nén; đổi hoặc xóa thì ảnh cũ bị xóa luôn.
  */
 export function AvatarEditor({
   fullName,
@@ -38,25 +40,26 @@ export function AvatarEditor({
   avatarClassName?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [picked, setPicked] = useState<File | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   const uploadMutation = useMutation({
     mutationFn: upload,
     onSuccess: () => {
-      setError(null);
+      setPicked(null);
       onChanged();
+      toast.success("Đã lưu ảnh đại diện");
     },
-    onError: (err) => setError(getErrorDetail(err) ?? "Không tải được ảnh lên. Vui lòng thử lại."),
+    onError: (err) => toast.error(getErrorDetail(err) ?? "Không tải được ảnh lên. Vui lòng thử lại."),
   });
   const removeMutation = useMutation({
     mutationFn: remove,
     onSuccess: () => {
-      setError(null);
       setConfirmRemove(false);
       onChanged();
+      toast.success("Đã xóa ảnh đại diện");
     },
-    onError: (err) => setError(getErrorDetail(err) ?? "Không xóa được ảnh. Vui lòng thử lại."),
+    onError: (err) => toast.error(getErrorDetail(err) ?? "Không xóa được ảnh. Vui lòng thử lại."),
   });
   const busy = uploadMutation.isPending || removeMutation.isPending;
 
@@ -100,7 +103,6 @@ export function AvatarEditor({
           </span>
         )}
       </span>
-      {compact && error && <p className="text-xs text-red-600">{error}</p>}
       <div className={compact ? "hidden" : "min-w-0"}>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -125,7 +127,6 @@ export function AvatarEditor({
           )}
         </div>
         <p className="mt-1 text-xs text-slate-400">Không bắt buộc. JPG, PNG, WEBP - tối đa {MAX_MB}MB, tự thu nhỏ.</p>
-        {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
       </div>
       <input
         ref={inputRef}
@@ -137,12 +138,20 @@ export function AvatarEditor({
           e.target.value = "";
           if (!file) return;
           if (file.size > MAX_MB * 1024 * 1024) {
-            setError(`Ảnh vượt quá ${MAX_MB}MB.`);
+            toast.error(`Ảnh vượt quá ${MAX_MB}MB`);
             return;
           }
-          uploadMutation.mutate(file);
+          setPicked(file);
         }}
       />
+      {picked && (
+        <AvatarCropModal
+          file={picked}
+          saving={uploadMutation.isPending}
+          onSave={(cropped) => uploadMutation.mutate(cropped)}
+          onCancel={() => setPicked(null)}
+        />
+      )}
       {confirmRemove && (
         <ConfirmDialog
           title="Xóa ảnh đại diện?"

@@ -1,9 +1,10 @@
 import enum
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Date, DateTime, Enum, ForeignKey, SmallInteger, String, Text, func
+from sqlalchemy import BigInteger, Date, DateTime, Enum, ForeignKey, SmallInteger, String, Text, and_, case, func, or_
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.common.dates import today_vn
 from app.db.base_class import Base, TimestampMixin
 
 
@@ -17,8 +18,11 @@ class ApprovalLevel(str, enum.Enum):
 
 
 class EmployeeStatus(str, enum.Enum):
+    """Cột employees.status chỉ lưu ACTIVE (còn làm) hoặc TERMINATED. PROBATION KHÔNG lưu mà tự tính từ thông tin
+    thử việc - đọc trạng thái hiển thị qua Employee.work_status / work_status_clause()."""
+
     ACTIVE = "active"
-    ON_LEAVE = "on_leave"
+    PROBATION = "probation"
     TERMINATED = "terminated"
 
 
@@ -177,6 +181,35 @@ class Employee(TimestampMixin, Base):
     )
 
     @property
+    def on_probation(self) -> bool:
+        """Đang thử việc hay không. on_probation_clause() là bản SQL của cùng quy tắc - sửa thì sửa cả 2 (và
+        isOnProbation ở frontend src/types/personnel.ts):
+        - Đã nghỉ việc -> không.
+        - Có chọn Trạng thái thử việc -> theo đó: "Đang thử việc" là có, "Đạt" / "Không đạt" là không.
+        - Chưa chọn -> có, khi CHƯA ký HĐLĐ và có thông tin thử việc (số ngày > 0; không nhập số ngày thì xét
+          ngày hết thử việc hoặc đã ký HĐ thử việc). Quá ngày hết thử việc mà chưa có kết quả vẫn là đang thử
+          việc - xem probation_overdue."""
+        if self.status == EmployeeStatus.TERMINATED:
+            return False
+        if self.probation_status is not None:
+            return self.probation_status == "in_progress"
+        if self.contract_signed_date is not None:
+            return False
+        if self.probation_days is not None:
+            return self.probation_days > 0
+        return self.probation_end_date is not None or self.probation_contract_status == "signed"
+
+    @property
+    def probation_overdue(self) -> bool:
+        """Đang thử việc nhưng đã qua ngày hết thử việc (cần chốt Đạt / Không đạt)."""
+        return self.on_probation and self.probation_end_date is not None and self.probation_end_date < today_vn()
+
+    @property
+    def work_status(self) -> EmployeeStatus:
+        """Trạng thái NS hiển thị: đang làm việc / đang thử việc / đã nghỉ việc."""
+        return EmployeeStatus.PROBATION if self.on_probation else self.status
+
+    @property
     def document_count(self) -> int:
         return len(self.documents)
 
@@ -210,6 +243,33 @@ class Employee(TimestampMixin, Base):
         if not contract_docs:
             return None
         return max(contract_docs, key=lambda d: d.uploaded_at)
+
+
+def on_probation_clause():
+    """Bản SQL của Employee.on_probation."""
+    inferred = and_(
+        Employee.probation_status.is_(None),
+        Employee.contract_signed_date.is_(None),
+        or_(
+            Employee.probation_days > 0,
+            and_(
+                Employee.probation_days.is_(None),
+                or_(Employee.probation_end_date.is_not(None), Employee.probation_contract_status == "signed"),
+            ),
+        ),
+    )
+    # coalesce: so sánh với NULL ra NULL, NOT(NULL) sẽ làm mất dòng khi lọc "đang làm việc"
+    matched = func.coalesce(or_(Employee.probation_status == "in_progress", inferred), False)
+    return and_(Employee.status != EmployeeStatus.TERMINATED, matched)
+
+
+def work_status_clause():
+    """Bản SQL của Employee.work_status, trả giá trị của EmployeeStatus (chuỗi)."""
+    return case(
+        (Employee.status == EmployeeStatus.TERMINATED, EmployeeStatus.TERMINATED.value),
+        (on_probation_clause(), EmployeeStatus.PROBATION.value),
+        else_=EmployeeStatus.ACTIVE.value,
+    )
 
 
 class EmployeeDocument(Base):

@@ -218,7 +218,11 @@ export function ProfilePage() {
                   />
                   <Field
                     label="Thử việc"
-                    value={employee.probation_status && PROBATION_STATUS_LABELS[employee.probation_status]}
+                    value={
+                      employee.probation_status
+                        ? PROBATION_STATUS_LABELS[employee.probation_status]
+                        : employee.status === "probation" && PROBATION_STATUS_LABELS.in_progress
+                    }
                     hint={employee.probation_end_date && `· đến ${formatDate(employee.probation_end_date)}`}
                   />
                   <Field

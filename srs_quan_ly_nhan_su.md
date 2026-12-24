@@ -86,6 +86,8 @@ HR có thể thêm mới, tra cứu nhanh và quản lý hồ sơ nhân viên, k
   - *Nhận việc, thử việc:* Ngày nhận việc, Số ngày thử việc, Ngày hết thử việc, Trạng thái thử việc, Đã ký HĐ thử việc?
   - *HĐLĐ, lương, BHXH:* Ngày ký HĐLĐ, Số HĐLĐ, Ngày tái ký HĐLĐ, Ngày được tăng lương gần nhất, Mức lương hiện tại, Trạng thái BHXH, Ngày bắt đầu đóng BHXH.
   - *Trạng thái nhân sự:* Trạng thái NS, Ngày nghỉ việc, Lý do nghỉ việc, Ghi chú.
+  - **Đang thử việc (tự tính, không chọn tay):** chưa nghỉ việc và (Trạng thái thử việc = "Đang thử việc", hoặc chưa có kết quả + chưa có Ngày ký HĐLĐ + có thông tin thử việc). Quá ngày hết thử việc mà chưa có kết quả vẫn tính, kèm cảnh báo "quá hạn". Ngày hết thử việc = Ngày nhận việc + Số ngày thử việc. Quy tắc nằm ở `Employee.on_probation` + `on_probation_clause()` (backend) và `isOnProbation` (frontend) - sửa thì sửa cả 3.
+  - **Thẻ thống kê:** Tổng nhân sự = đang làm việc + đang thử việc (không gồm đã nghỉ việc); "tháng này" theo giờ Việt Nam (`app/common/dates.py`).
   - *Ngân hàng, Facebook:* Số tài khoản ngân hàng, Ngân hàng, Link Facebook.
   - *Hồ sơ giấy tờ:* bảng chọn Đủ / Thiếu cho 7 loại (CCCD, Sơ yếu lý lịch, Giấy khám sức khỏe, Bằng cấp/chứng chỉ, Giấy khai sinh, Xác nhận cư trú, Đơn xin việc) và Note.
   - *File (Google Drive):* HĐ thử việc, HĐLĐ, Cam kết/bảo mật, Link hồ sơ; mỗi loại nhiều file.
@@ -311,7 +313,7 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
   - `POST /employees/{id}/documents?doc_type=`, `DELETE /employees/{id}/documents/{doc_id}`
 - **Cột không còn dùng:** `personal_email`, `address`, `emergency_contact_*`, `tax_code`, `social_insurance_number`, `education_level`, `marital_status`, `dependents_count` đã gỡ khỏi form, API và Excel, còn giữ trong bảng `employees` để không mất dữ liệu cũ.
 - **Sửa hồ sơ:** chỉ System Admin (`PUT /employees/{id}`, cập nhật đúng các trường gửi lên — trường không gửi giữ nguyên). Sửa ngay trên dòng ở bảng danh sách (họ tên, điện thoại, phòng ban, trạng thái) hoặc đầy đủ ở trang chi tiết. HR Admin vẫn thêm nhân viên, quản lý tài liệu, tạo tài khoản.
-- **Trang cá nhân `/me`:** mở từ ảnh đại diện + tên ở header; mọi tài khoản xem hồ sơ của chính mình qua `GET /auth/me/profile` (không cần quyền chức năng Hồ sơ nhân sự), chỉ xem. Avatar mặc định dùng chung (`EmployeeAvatar`), chưa có tải ảnh riêng.
+- **Trang cá nhân `/me`:** mở từ ảnh đại diện + tên ở header; mọi tài khoản xem hồ sơ của chính mình qua `GET /auth/me/profile` (không cần quyền chức năng Hồ sơ nhân sự), chỉ xem. Ảnh đại diện: tự tải lên / đổi / xóa; chọn ảnh xong mở popup căn chỉnh (`AvatarCropModal`: kéo, phóng to / thu nhỏ) rồi mới lưu, backend nén còn 192px (vài KB) và lưu ở `AVATAR_DIR`. Admin đổi ảnh cho nhân viên trong popup sửa hồ sơ.
 
 ### 3.4 Chấm công & Nghỉ phép
 **Đã triển khai:** ticket nghỉ, workflow 3.4.1, quỹ ngày nghỉ 3.4.2.

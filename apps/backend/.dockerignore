@@ -6,3 +6,4 @@ uploads/
 .venv/
 venv/
 avatars/
+seed_data/employees.json

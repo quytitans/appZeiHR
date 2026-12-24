@@ -18,7 +18,7 @@ User là người code duy nhất nhưng làm trên nhiều máy. Bộ nhớ (me
 - **Khi commit/push** (trước khi rời máy): kiểm tra không còn file chưa commit và `main` không đi trước `origin/main`.
 - **Trước khi đổi model / tạo migration:** pull trước, tránh 2 máy cùng sinh migration từ 1 gốc (Alembic báo nhiều head; nếu đã xảy ra thì `alembic merge`).
 - Trên Windows, commit message có tiếng Việt/dấu ngoặc kép: viết ra file rồi `git commit -F <file>` (Bash heredoc). PowerShell 5.1 làm vỡ chuỗi khi truyền cho git.
-- **Không đi theo git, mỗi máy tự có:** `.env` (secret, gồm bộ `GOOGLE_*`), dữ liệu MySQL, thư mục ảnh đại diện `apps/backend/avatars/`. Đừng coi dữ liệu nhập ở máy dev này là sẽ có ở máy khác.
+- **Không đi theo git, mỗi máy tự có:** `.env` (secret, gồm bộ `GOOGLE_*`), dữ liệu MySQL, `apps/backend/seed_data/employees.json` (CCCD, ngân hàng của nhân sự - **repo GitHub đang công khai, không bao giờ commit**, chép tay giữa các máy), thư mục ảnh đại diện `apps/backend/avatars/`. Đừng coi dữ liệu nhập ở máy dev này là sẽ có ở máy khác.
 
 ## Khôi phục môi trường dev trên máy mới (làm theo đúng thứ tự)
 

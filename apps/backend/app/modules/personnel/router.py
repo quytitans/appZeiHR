@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from datetime import date
 from typing import Literal
 from urllib.parse import quote
 
@@ -7,6 +6,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, Up
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session, selectinload
 
+from app.common.dates import today_vn
 from app.common import google_drive, images
 from app.common.access import (
     ACCESS_ADMIN_ROLES,
@@ -191,7 +191,7 @@ def _out(employee: Employee, perms: _Perms, user: User) -> EmployeeOut:
     own = employee.user_id == user.id
     update: dict = {}
     if not (perms.detail or own):
-        update.update({field: None for field in SENSITIVE_FIELDS})
+        update.update({field: None for field in SENSITIVE_FIELDS}, probation_overdue=False)
     if not perms.detail:
         update.update({field: None for field in service.INTERNAL_FIELDS})
     if not (perms.files or own):
@@ -222,8 +222,10 @@ def my_personnel_permissions(db: Session = Depends(get_db), current_user: User =
 # ---------- Danh sách, thống kê, xuất Excel ----------
 
 SortField = Literal[
-    "full_name", "employee_code", "phone", "department", "status", "document_count", "start_date"
+    "full_name", "employee_code", "position", "phone", "department", "status", "document_count", "start_date"
 ]
+# employed = đang làm việc + đang thử việc
+StatusFilter = Literal["active", "probation", "terminated", "employed"]
 Period = Literal["joined_month", "left_month"]
 
 
@@ -236,13 +238,16 @@ def list_employees(
     sort_dir: Literal["asc", "desc"] = Query("asc"),
     department_id: int | None = Query(None, description="Lọc theo phòng ban"),
     without_department: bool = Query(False, description="Chỉ nhân viên chưa có phòng ban"),
-    status_filter: EmployeeStatus | None = Query(None, alias="status", description="Lọc theo trạng thái"),
+    position_id: int | None = Query(None, description="Lọc theo chức danh"),
+    without_position: bool = Query(False, description="Chỉ nhân viên chưa có chức danh"),
+    status_filter: StatusFilter | None = Query(None, alias="status", description="Lọc theo trạng thái"),
     period: Period | None = Query(None, description="Vào làm / nghỉ việc trong tháng này"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     items, total = service.list_employees(
-        db, search, page, page_size, sort_by, sort_dir, department_id, without_department, status_filter, period
+        db, search, page, page_size, sort_by, sort_dir, department_id, without_department, status_filter, period,
+        position_id, without_position,
     )
     perms = _perms(db, current_user)
     return EmployeePageOut(
@@ -263,7 +268,9 @@ def export_employees(
     sort_dir: Literal["asc", "desc"] = Query("asc"),
     department_id: int | None = Query(None),
     without_department: bool = Query(False),
-    status_filter: EmployeeStatus | None = Query(None, alias="status"),
+    position_id: int | None = Query(None),
+    without_position: bool = Query(False),
+    status_filter: StatusFilter | None = Query(None, alias="status"),
     period: Period | None = Query(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -273,11 +280,12 @@ def export_employees(
     perms = _perms(db, current_user)
     _require(perms.export, "Bạn không được phân quyền xuất Excel danh sách nhân sự")
     query = service.filter_employees(
-        service.employee_query(db), search, department_id, without_department, status_filter, period
+        service.employee_query(db), search, department_id, without_department, status_filter, period,
+        position_id, without_position,
     )
     employees = service.sort_employees(query, sort_by, sort_dir).all()
     content = export.employees_to_xlsx(employees, include_sensitive=perms.detail)
-    file_name = f"nhan-su-{date.today():%Y%m%d}.xlsx"
+    file_name = f"nhan-su-{today_vn():%Y%m%d}.xlsx"
     return Response(
         content,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
