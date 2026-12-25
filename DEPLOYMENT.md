@@ -17,6 +17,8 @@ Server: hosting **thứ 2** (`ssh hkmedi-vps`, xem CLAUDE.md mục "Server produ
 
 `SECRET_KEY` **bắt buộc khác nhau**: dùng chung thì token đăng nhập ở dev dùng được ở product.
 
+**Trạng thái (2026-12-25):** cả 2 môi trường đang chạy, HTTPS Let's Encrypt (Caddy tự gia hạn), DNS ở AZDIGI (`ns1/ns2.azdigi.com`, bản ghi A `@`, `dev` + CNAME `www`, TTL 300). dev chạy image `main`, product chạy `sha-3334ce1`. 2 DB **chỉ có tài khoản `admin`** (+ chức danh CEO do seed phân quyền tạo — không xóa, xóa thì danh sách quyền trống = ai cũng xem được); user dặn **chưa seed dữ liệu** cho tới khi được yêu cầu. Thư mục Drive: dev = `HKmediOne_DevLayer`, product = `HKmediOne_ProductionLayer`, máy dev local = thư mục riêng (không dùng chung với product). Backup DB cron 2h sáng, giữ 14 ngày, **chưa chép ra ngoài VPS**. Việc còn tồn: Publish app Google OAuth (token Testing hết hạn ~29/12), backup ra ngoài VPS.
+
 **Bố trí trên server** (`/opt/hkmedi`, chủ sở hữu `deploy`):
 ```
 /opt/hkmedi/app/            git clone repo (chỉ dùng thư mục deploy/)
