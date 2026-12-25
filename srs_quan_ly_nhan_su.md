@@ -348,6 +348,9 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
 ### Nhật ký lỗi — ĐÃ TRIỂN KHAI
 Trang `/admin/logs` (chỉ System Admin): tự ghi mọi lỗi của backend, giao diện, nhập Excel, Google Drive; giao diện kiểu terminal; lọc theo mức độ, chức năng, nguồn, ngày, tìm theo mã lỗi; chi tiết có gợi ý xử lý, vị trí code, traceback, nút copy. Lưu 6 tháng, đầu tháng tự xóa tháng quá hạn. Quy tắc: CLAUDE.md mục "Nhật ký lỗi".
 
+### Gửi yêu cầu phát triển — ảnh minh họa
+- Form cho đính kèm tối đa 2 ảnh (JPG, PNG, WEBP, mỗi ảnh tối đa 10MB; chọn file, chụp hoặc Ctrl+V), nén rồi lưu trên Google Drive, chỉ người gửi và System Admin xem được. Admin chuyển "Đã xử lý" (có hộp xác nhận) thì ảnh bị xóa vĩnh viễn khỏi Drive. Bảng `dev_request_images`, migration `9c2d51f0a7e4`.
+
 ### 3.6 Quản lý tài sản
 - Chỉ có box ở trang chủ và trang chờ `/assets`; chưa có backend.
 

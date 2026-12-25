@@ -5,19 +5,27 @@
 - System Admin (ACCESS_ADMIN_ROLES): xem mọi đề xuất, đổi trạng thái (Từ chối phải kèm lý do);
   KHÔNG sửa / xóa đề xuất (403).
 - Đề xuất của người khác trả 404 (không lộ sự tồn tại).
+- Ảnh minh họa (tối đa MAX_IMAGES) nằm trên Google Drive. Chuyển sang "Đã xử lý" hoặc xóa đề xuất = xóa
+  VĨNH VIỄN ảnh trên Drive. Xóa trên Drive trước, xong mới ghi DB: Drive lỗi thì báo lỗi và giữ nguyên
+  trạng thái để thử lại, không bao giờ có đề xuất "Đã xử lý" mà ảnh còn sót.
 """
 
+import io
 from datetime import date, datetime, time, timedelta
+from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import Session, joinedload
 
+from app.common import google_drive, images
 from app.common.access import is_access_admin, require_module_access
 from app.common.deps import get_current_user
 from app.db.session import get_db
-from app.models.dev_request import DevRequest, DevRequestPriority, DevRequestStatus
+from app.models.dev_request import DevRequest, DevRequestImage, DevRequestPriority, DevRequestStatus
 from app.models.personnel import Employee
 from app.models.user import User
 from app.modules.dev_requests.schemas import (
@@ -27,6 +35,9 @@ from app.modules.dev_requests.schemas import (
     DevRequestPageOut,
     DevRequestStatusIn,
 )
+from app.modules.documents import files as drive_files
+
+MAX_IMAGES = 2
 
 router = APIRouter(
     prefix="/dev-requests",
@@ -94,6 +105,86 @@ def _get_editable(db: Session, request_id: int, user: User) -> DevRequest:
             detail="Đề xuất đã được tiếp nhận xử lý, không sửa / xóa được nữa. Hãy gửi đề xuất mới nếu cần.",
         )
     return item
+
+
+def _get_locked(db: Session, request_id: int, user: User) -> DevRequest:
+    """Khóa dòng đề xuất + ảnh và đọc bản mới nhất: người gửi thêm ảnh đúng lúc admin chuyển "Đã xử lý"
+    thì 2 việc phải chạy lần lượt, không để sót ảnh."""
+    db.query(DevRequest).filter(DevRequest.id == request_id).with_for_update().populate_existing().one_or_none()
+    return _get_visible(db, request_id, user)
+
+
+def _locked_images(db: Session, item: DevRequest) -> list[DevRequestImage]:
+    return (
+        db.query(DevRequestImage)
+        .filter(DevRequestImage.dev_request_id == item.id)
+        .order_by(DevRequestImage.id)
+        .with_for_update()
+        .populate_existing()
+        .all()
+    )
+
+
+def _delete_images(db: Session, rows: list[DevRequestImage]) -> None:
+    """Xóa vĩnh viễn trên Drive rồi mới đánh dấu xóa bản ghi (chưa commit). Lỗi giữa chừng: gọi lại được,
+    file đã mất trên Drive coi như xóa xong."""
+    try:
+        for row in rows:
+            google_drive.delete_file(row.drive_file_id)
+            db.delete(row)
+    except google_drive.DriveError as exc:
+        db.rollback()
+        raise drive_files.http_error(
+            exc, "Không xóa được ảnh đính kèm trên Google Drive nên chưa lưu thay đổi. Vui lòng thử lại."
+        ) from exc
+
+
+def _check_image_count(count: int) -> None:
+    if count > MAX_IMAGES:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Mỗi đề xuất đính kèm tối đa {MAX_IMAGES} ảnh"
+        )
+
+
+def _upload_images(uploads: list[UploadFile]) -> list[DevRequestImage]:
+    """Nén và đưa ảnh lên Drive; 1 ảnh lỗi thì bỏ hết ảnh vừa đưa lên. Nén xong tất cả mới bắt đầu upload."""
+    compressed = [
+        (f"{Path((f.filename or '').replace(chr(92), '/')).stem[:200] or 'anh'}.jpg", images.compress_photo(f))
+        for f in uploads
+    ]
+    rows: list[DevRequestImage] = []
+    try:
+        for name, content in compressed:
+            stored = drive_files.upload_to_drive(
+                UploadFile(io.BytesIO(content), size=len(content), filename=name), name, "image/jpeg"
+            )
+            rows.append(DevRequestImage(drive_file_id=stored.id, file_name=name))
+    except Exception:
+        _discard(rows)
+        raise
+    return rows
+
+
+def _discard(rows: list[DevRequestImage]) -> None:
+    for row in rows:
+        drive_files.discard_uploaded(row.drive_file_id)
+
+
+def _form_payload(
+    title: str = Form(...),
+    description: str = Form(...),
+    priority: DevRequestPriority = Form(DevRequestPriority.MEDIUM),
+    new_status: DevRequestStatus | None = Form(None, alias="status"),
+    reject_reason: str | None = Form(None),
+) -> DevRequestIn:
+    """Form nhiều phần (có file) -> DevRequestIn, lỗi trả 422 như body JSON."""
+    try:
+        return DevRequestIn(
+            title=title, description=description, priority=priority, status=new_status, reject_reason=reject_reason
+        )
+    except ValidationError as exc:
+        errors = exc.errors(include_url=False, include_context=False, include_input=False)
+        raise RequestValidationError([{**e, "loc": ("body", *e["loc"])} for e in errors]) from exc
 
 
 @router.get("", response_model=DevRequestPageOut)
@@ -199,8 +290,12 @@ def list_dev_requests(
 
 @router.post("", response_model=DevRequestOut, status_code=status.HTTP_201_CREATED)
 def create_dev_request(
-    payload: DevRequestIn, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+    payload: DevRequestIn = Depends(_form_payload),
+    new_images: list[UploadFile] = File([], alias="images"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
+    _check_image_count(len(new_images))
     item = DevRequest(
         title=payload.title,
         description=payload.description,
@@ -213,8 +308,20 @@ def create_dev_request(
         payload.status if payload.status and is_access_admin(current_user) else DevRequestStatus.NEW,
         payload.reject_reason,
     )
-    db.add(item)
-    db.commit()
+    if new_images and item.status == DevRequestStatus.DONE:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail='Đề xuất "Đã xử lý" không lưu ảnh đính kèm'
+        )
+    db.commit()  # không giữ kết nối DB trong lúc upload lên Drive
+    uploaded = _upload_images(new_images)
+    try:
+        item.images = uploaded
+        db.add(item)
+        db.commit()
+    except Exception:
+        db.rollback()
+        _discard(uploaded)
+        raise
     db.refresh(item)
     return _out(item, current_user)
 
@@ -224,16 +331,49 @@ def get_dev_request(request_id: int, db: Session = Depends(get_db), current_user
     return _out(_get_visible(db, request_id, current_user), current_user)
 
 
+@router.get("/{request_id}/images/{image_id}")
+def get_dev_request_image(
+    request_id: int, image_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    """Ảnh đính kèm - cùng quyền xem với đề xuất (người gửi + System Admin)."""
+    item = _get_visible(db, request_id, current_user)
+    image = next((i for i in item.images if i.id == image_id), None)
+    if image is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy ảnh")
+    drive_file_id, file_name = image.drive_file_id, image.file_name
+    db.commit()  # không giữ kết nối DB trong lúc truyền file
+    return drive_files.download_response(drive_file_id, file_name, inline=True)
+
+
 @router.put("/{request_id}", response_model=DevRequestOut)
 def update_dev_request(
     request_id: int,
-    payload: DevRequestIn,
+    payload: DevRequestIn = Depends(_form_payload),
+    keep_image_ids: list[int] = Form([], description="Ảnh cũ giữ lại; ảnh không có trong danh sách bị xóa hẳn"),
+    new_images: list[UploadFile] = File([], alias="images"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     item = _get_editable(db, request_id, current_user)
-    item.title, item.description, item.priority = payload.title, payload.description, payload.priority
-    db.commit()
+    _check_image_count(sum(i.id in keep_image_ids for i in item.images) + len(new_images))
+    db.commit()  # không giữ kết nối DB trong lúc upload lên Drive
+    uploaded = _upload_images(new_images)
+    try:
+        # Trong lúc upload, admin có thể đã tiếp nhận hoặc đề xuất được sửa ở tab khác -> kiểm tra lại
+        _get_locked(db, request_id, current_user)
+        item = _get_editable(db, request_id, current_user)
+        current = _locked_images(db, item)
+        _check_image_count(sum(i.id in keep_image_ids for i in current) + len(uploaded))
+        item.title, item.description, item.priority = payload.title, payload.description, payload.priority
+        for row in uploaded:
+            row.dev_request_id = item.id
+            db.add(row)
+        _delete_images(db, [i for i in current if i.id not in keep_image_ids])
+        db.commit()
+    except Exception:
+        db.rollback()
+        _discard(uploaded)
+        raise
     db.refresh(item)
     return _out(item, current_user)
 
@@ -245,11 +385,13 @@ def update_dev_request_status(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Đổi nhanh trạng thái ngay trên danh sách - chỉ System Admin."""
-    item = _get_visible(db, request_id, current_user)
+    """Đổi nhanh trạng thái ngay trên danh sách - chỉ System Admin. "Đã xử lý" = xóa vĩnh viễn ảnh đính kèm."""
+    item = _get_locked(db, request_id, current_user)
     if not is_access_admin(current_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Chỉ Quản trị hệ thống được đổi trạng thái")
     _apply_status(item, payload.status, payload.reject_reason)
+    if item.status == DevRequestStatus.DONE:
+        _delete_images(db, _locked_images(db, item))
     db.commit()
     db.refresh(item)
     return _out(item, current_user)
@@ -257,5 +399,8 @@ def update_dev_request_status(
 
 @router.delete("/{request_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_dev_request(request_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    db.delete(_get_editable(db, request_id, current_user))
+    _get_locked(db, request_id, current_user)
+    item = _get_editable(db, request_id, current_user)
+    _delete_images(db, _locked_images(db, item))
+    db.delete(item)
     db.commit()

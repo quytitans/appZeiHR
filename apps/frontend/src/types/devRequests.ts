@@ -14,6 +14,11 @@ export const DEV_STATUS_LABELS: Record<DevRequestStatus, string> = {
   rejected: "Từ chối",
 };
 
+export interface DevRequestImage {
+  id: number;
+  file_name: string;
+}
+
 export interface DevRequest {
   id: number;
   title: string;
@@ -22,6 +27,8 @@ export interface DevRequest {
   status: DevRequestStatus;
   /** Có khi status = rejected */
   reject_reason: string | null;
+  /** Bị xóa vĩnh viễn khi đề xuất chuyển sang "Đã xử lý" */
+  images: DevRequestImage[];
   created_at: string;
   updated_at: string;
   created_by_name: string | null;
@@ -65,4 +72,8 @@ export interface DevRequestInput {
   status?: DevRequestStatus;
   /** Bắt buộc khi status = rejected */
   reject_reason?: string;
+  /** Ảnh mới đính kèm */
+  images: File[];
+  /** Khi sửa: ảnh cũ giữ lại, ảnh không có trong danh sách bị xóa hẳn */
+  keep_image_ids?: number[];
 }

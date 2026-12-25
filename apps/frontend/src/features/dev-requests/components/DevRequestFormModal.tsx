@@ -1,10 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useState, type ClipboardEvent, type FormEvent } from "react";
 
 import { createDevRequest, updateDevRequest } from "@/api/devRequests";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
+import {
+  AddImageTile,
+  MAX_IMAGES,
+  PickedImage,
+  pickImages,
+  SavedImage,
+} from "@/features/dev-requests/components/RequestImages";
 import { getErrorDetail } from "@/lib/errors";
 import {
   DEV_STATUS_LABELS,
@@ -69,7 +76,26 @@ export function DevRequestFormModal({
   const [priority, setPriority] = useState<DevRequestPriority>(request?.priority ?? "medium");
   const [status, setStatus] = useState<DevRequestStatus>(request?.status ?? "new");
   const [rejectReason, setRejectReason] = useState(request?.reject_reason ?? "");
+  const [savedImages, setSavedImages] = useState(request?.images ?? []);
+  const [newImages, setNewImages] = useState<File[]>([]);
+  const [imageError, setImageError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Đề xuất "Đã xử lý" không giữ ảnh
+  const allowImages = status !== "done";
+
+  function addImages(files: File[]) {
+    const { accepted, error: problem } = pickImages(files, MAX_IMAGES - savedImages.length - newImages.length);
+    if (accepted.length) setNewImages((prev) => [...prev, ...accepted]);
+    setImageError(problem);
+  }
+
+  /** Ctrl+V ảnh chụp màn hình ở bất kỳ đâu trong form */
+  function handlePaste(e: ClipboardEvent) {
+    const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith("image/"));
+    if (!files.length || !allowImages) return;
+    e.preventDefault();
+    addImages(files);
+  }
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -77,6 +103,8 @@ export function DevRequestFormModal({
         title: title.trim(),
         description: description.trim(),
         priority,
+        images: allowImages ? newImages : [],
+        keep_image_ids: savedImages.map((i) => i.id),
         ...(isAdmin
           ? {
               status,
@@ -118,7 +146,7 @@ export function DevRequestFormModal({
       onClose={onClose}
       size="lg"
       footer={
-        <div className="flex w-full justify-end gap-2">
+        <div className="flex w-full justify-end gap-2 max-sm:[&>button]:flex-1">
           <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
             Hủy
           </Button>
@@ -128,7 +156,7 @@ export function DevRequestFormModal({
         </div>
       }
     >
-      <form id="dev-request-form" onSubmit={submit} className="space-y-4 text-sm">
+      <form id="dev-request-form" onSubmit={submit} onPaste={handlePaste} className="space-y-4 text-sm">
         <label className="block">
           <span className="font-medium text-slate-700">
             Tiêu đề <span className="text-red-600">*</span>
@@ -156,6 +184,47 @@ export function DevRequestFormModal({
             className={`${inputClass} mt-1 resize-y`}
           />
         </label>
+
+        {allowImages && (
+          <div>
+            <p className="font-medium text-slate-700">
+              Ảnh minh họa{" "}
+              <span className="font-normal text-slate-400">
+                (không bắt buộc, {savedImages.length + newImages.length}/{MAX_IMAGES})
+              </span>
+            </p>
+            <div className="mt-2 flex flex-wrap gap-3">
+              {request &&
+                savedImages.map((image) => (
+                  <SavedImage
+                    key={image.id}
+                    requestId={request.id}
+                    image={image}
+                    onRemove={() => {
+                      setSavedImages((prev) => prev.filter((i) => i.id !== image.id));
+                      setImageError(null);
+                    }}
+                  />
+                ))}
+              {newImages.map((file, index) => (
+                <PickedImage
+                  key={`${index}-${file.name}-${file.lastModified}`}
+                  file={file}
+                  onRemove={() => {
+                    setNewImages((prev) => prev.filter((f) => f !== file));
+                    setImageError(null);
+                  }}
+                />
+              ))}
+              {savedImages.length + newImages.length < MAX_IMAGES && <AddImageTile onPick={addImages} />}
+            </div>
+            {imageError && <p className="mt-1.5 text-xs text-red-600">{imageError}</p>}
+            <p className="mt-1.5 text-xs text-slate-500">
+              <span className="hidden sm:inline">Dán ảnh chụp màn hình bằng Ctrl+V cũng được. </span>
+              Ảnh bị xóa vĩnh viễn khi đề xuất chuyển sang &quot;{DEV_STATUS_LABELS.done}&quot;.
+            </p>
+          </div>
+        )}
 
         <fieldset>
           <legend className="font-medium text-slate-700">

@@ -1,4 +1,6 @@
-"""Ảnh đại diện: nén rất nhỏ rồi lưu trên server (settings.AVATAR_DIR) - ngoại lệ duy nhất được user
+"""Đọc / nén ảnh người dùng tải lên.
+
+Ảnh đại diện: nén rất nhỏ rồi lưu trên server (settings.AVATAR_DIR) - ngoại lệ duy nhất được user
 duyệt lưu file trên server (mọi file khác lưu Google Drive). Thư mục không mount công khai."""
 
 import io
@@ -13,7 +15,7 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-AVATAR_MAX_UPLOAD_MB = 10
+IMAGE_MAX_UPLOAD_MB = 10
 # 192px vuông: avatar lớn nhất trên app ~104px (trang cá nhân) vẫn nét trên màn hình 2x. Mỗi ảnh ~6-10 KB
 AVATAR_SIZE = 192
 AVATAR_QUALITY = 72
@@ -23,13 +25,19 @@ ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP", "GIF", "BMP"}
 Image.MAX_IMAGE_PIXELS = 50_000_000
 
 
-def compress_avatar(file: UploadFile) -> bytes:
-    """Đọc ảnh tải lên, xoay đúng chiều theo EXIF, cắt vuông giữa ảnh, thu về 192x192 và nén JPEG.
-    Ảnh vài MB còn khoảng 6-10 KB. Không tin đuôi file / content-type: mở thử bằng Pillow."""
-    if file.size and file.size > AVATAR_MAX_UPLOAD_MB * 1024 * 1024:
+# Ảnh minh họa (chụp màn hình, ảnh điện thoại): cạnh ngắn 1600px vẫn đọc rõ chữ, kể cả ảnh chụp màn hình rất dài
+PHOTO_SHORT_SIDE = 1600
+PHOTO_LONG_SIDE = 8000
+PHOTO_QUALITY = 85
+
+
+def _read_image(file: UploadFile) -> Image.Image:
+    """Mở ảnh tải lên, xoay đúng chiều theo EXIF, đổi về RGB nền trắng.
+    Không tin đuôi file / content-type: mở thử bằng Pillow."""
+    if file.size and file.size > IMAGE_MAX_UPLOAD_MB * 1024 * 1024:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"Ảnh vượt quá {AVATAR_MAX_UPLOAD_MB}MB",
+            detail=f"Ảnh vượt quá {IMAGE_MAX_UPLOAD_MB}MB",
         )
     try:
         image = Image.open(file.file)
@@ -48,14 +56,30 @@ def compress_avatar(file: UploadFile) -> bytes:
         rgba = image.convert("RGBA")
         background = Image.new("RGB", rgba.size, (255, 255, 255))
         background.paste(rgba, mask=rgba.getchannel("A"))
-        image = background
-    else:
-        image = image.convert("RGB")
-    image = ImageOps.fit(image, (AVATAR_SIZE, AVATAR_SIZE), method=Image.Resampling.LANCZOS)
+        return background
+    return image.convert("RGB")
 
+
+def _to_jpeg(image: Image.Image, quality: int) -> bytes:
     output = io.BytesIO()
-    image.save(output, format="JPEG", quality=AVATAR_QUALITY, optimize=True, progressive=True)
+    image.save(output, format="JPEG", quality=quality, optimize=True, progressive=True)
     return output.getvalue()
+
+
+def compress_avatar(file: UploadFile) -> bytes:
+    """Cắt vuông giữa ảnh, thu về 192x192 và nén JPEG: ảnh vài MB còn khoảng 6-10 KB."""
+    image = ImageOps.fit(_read_image(file), (AVATAR_SIZE, AVATAR_SIZE), method=Image.Resampling.LANCZOS)
+    return _to_jpeg(image, AVATAR_QUALITY)
+
+
+def compress_photo(file: UploadFile) -> bytes:
+    """Thu nhỏ (giữ tỉ lệ) và nén JPEG; ảnh lưu lại không còn EXIF (vị trí chụp, tên máy)."""
+    image = _read_image(file)
+    scale = min(1, PHOTO_SHORT_SIDE / min(image.size), PHOTO_LONG_SIDE / max(image.size))
+    if scale < 1:
+        size = tuple(max(1, round(side * scale)) for side in image.size)
+        image = image.resize(size, Image.Resampling.LANCZOS)
+    return _to_jpeg(image, PHOTO_QUALITY)
 
 
 def _avatar_dir() -> Path:

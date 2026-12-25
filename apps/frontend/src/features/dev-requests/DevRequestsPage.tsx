@@ -13,6 +13,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { Pagination } from "@/components/ui/Pagination";
 import { DevRequestFormModal } from "@/features/dev-requests/components/DevRequestFormModal";
+import { SavedImage } from "@/features/dev-requests/components/RequestImages";
 import { RejectDevRequestDialog } from "@/features/dev-requests/components/RejectDevRequestDialog";
 import { SortHeader } from "@/features/documents/components/SortHeader";
 import { formatDateTime } from "@/features/documents/format";
@@ -92,16 +93,30 @@ function RejectReason({ reason }: { reason: string }) {
   );
 }
 
+function ImageCount({ count }: { count: number }) {
+  if (!count) return null;
+  return (
+    <span className="ml-1.5 inline-flex items-center gap-0.5 whitespace-nowrap align-middle text-xs font-normal text-slate-400">
+      <Icon name="image" className="h-3.5 w-3.5" />
+      <span className="sr-only">Số ảnh đính kèm:</span>
+      {count}
+    </span>
+  );
+}
+
 /** Admin đổi nhanh trạng thái ngay trên dòng */
 function StatusSelect({
   request,
   onError,
   onReject,
+  onFinish,
 }: {
   request: DevRequest;
   onError: (message: string) => void;
   /** Chọn "Từ chối" -> mở hộp nhập lý do, chưa lưu ngay */
   onReject: (request: DevRequest) => void;
+  /** Chọn "Đã xử lý" khi còn ảnh đính kèm -> xác nhận trước vì ảnh bị xóa vĩnh viễn */
+  onFinish: (request: DevRequest) => void;
 }) {
   const queryClient = useQueryClient();
   const mutation = useMutation({
@@ -115,6 +130,7 @@ function StatusSelect({
       onChange={(e) => {
         const next = e.target.value as DevRequestStatus;
         if (next === "rejected") onReject(request);
+        else if (next === "done" && request.images.length) onFinish(request);
         else mutation.mutate(next);
       }}
       disabled={mutation.isPending}
@@ -144,6 +160,7 @@ export function DevRequestsPage() {
   const [showFilters, setShowFilters] = useState(false);
   const [deleting, setDeleting] = useState<DevRequest | null>(null);
   const [rejecting, setRejecting] = useState<DevRequest | null>(null);
+  const [finishing, setFinishing] = useState<DevRequest | null>(null);
 
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
   const pageSizeParam = Number(searchParams.get("page_size"));
@@ -301,6 +318,20 @@ export function DevRequestsPage() {
     },
   });
 
+  const finishMutation = useMutation({
+    mutationFn: (req: DevRequest) => updateDevRequestStatus(req.id, "done"),
+    onSuccess: (req) => {
+      queryClient.invalidateQueries({ queryKey: ["dev-requests"] });
+      queryClient.removeQueries({ queryKey: ["dev-request-image", req.id] });
+      setFinishing(null);
+      toast.success(`Đã xử lý "${req.title}", ảnh đính kèm đã xóa`);
+    },
+    onError: (err) => {
+      setFinishing(null);
+      toast.error(getErrorDetail(err) ?? "Không đổi được trạng thái.");
+    },
+  });
+
   if (!user) {
     return (
       <PageShell>
@@ -392,7 +423,7 @@ export function DevRequestsPage() {
 
   const statusCell = (req: DevRequest) =>
     isAdmin ? (
-      <StatusSelect request={req} onError={(text) => toast.error(text)} onReject={setRejecting} />
+      <StatusSelect request={req} onError={(text) => toast.error(text)} onReject={setRejecting} onFinish={setFinishing} />
     ) : (
       <StatusBadge status={req.status} />
     );
@@ -660,6 +691,7 @@ export function DevRequestsPage() {
                             className="text-left font-medium text-slate-900 hover:text-brand-700 hover:underline"
                           >
                             {req.title}
+                            <ImageCount count={req.images.length} />
                           </button>
                           <p className="mt-0.5 line-clamp-2 text-slate-500">{req.description}</p>
                           {req.reject_reason && <RejectReason reason={req.reject_reason} />}
@@ -702,6 +734,7 @@ export function DevRequestsPage() {
                         className="text-left text-sm font-medium text-slate-900"
                       >
                         {req.title}
+                        <ImageCount count={req.images.length} />
                       </button>
                       <PriorityBadge priority={req.priority} />
                     </div>
@@ -773,7 +806,7 @@ export function DevRequestsPage() {
                   Sửa
                 </Button>
               )}
-              <Button onClick={() => setViewing(null)}>Đóng</Button>
+              <Button onClick={() => setViewing(null)} className="max-sm:hidden">Đóng</Button>
             </div>
           }
         >
@@ -786,6 +819,19 @@ export function DevRequestsPage() {
               </div>
             </div>
             <p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-slate-700">{viewing.description}</p>
+            {viewing.images.length > 0 && (
+              <div>
+                <p className="font-medium text-slate-700">Ảnh minh họa</p>
+                <div className="mt-2 flex flex-wrap gap-3">
+                  {viewing.images.map((image) => (
+                    <SavedImage key={image.id} requestId={viewing.id} image={image} />
+                  ))}
+                </div>
+                <p className="mt-1.5 text-xs text-slate-500">
+                  Ảnh bị xóa vĩnh viễn khi đề xuất chuyển sang &quot;{DEV_STATUS_LABELS.done}&quot;.
+                </p>
+              </div>
+            )}
             {viewing.reject_reason && (
               <div className="rounded-lg border border-red-200 bg-red-50 p-3">
                 <p className="text-xs font-semibold uppercase tracking-wide text-red-700">Lý do từ chối</p>
@@ -825,6 +871,25 @@ export function DevRequestsPage() {
         />
       )}
 
+      {finishing && (
+        <ConfirmDialog
+          tone="danger"
+          icon="check"
+          title="Chuyển sang Đã xử lý?"
+          message={
+            <>
+              {finishing.images.length} ảnh đính kèm của <strong className="text-slate-700">{finishing.title}</strong> sẽ
+              bị xóa vĩnh viễn khỏi Google Drive, không lấy lại được. Nội dung đề xuất vẫn giữ.
+            </>
+          }
+          confirmPhrase="xóa ảnh"
+          confirmLabel="Xác nhận"
+          loading={finishMutation.isPending}
+          onConfirm={() => finishMutation.mutate(finishing)}
+          onCancel={() => setFinishing(null)}
+        />
+      )}
+
       {deleting && (
         <ConfirmDialog
           tone="danger"
@@ -832,7 +897,8 @@ export function DevRequestsPage() {
           title="Xóa đề xuất?"
           message={
             <>
-              Đề xuất <strong className="text-slate-700">{deleting.title}</strong> sẽ bị xóa hẳn, không khôi phục được.
+              Đề xuất <strong className="text-slate-700">{deleting.title}</strong> sẽ bị xóa hẳn
+              {deleting.images.length > 0 && " cùng ảnh đính kèm"}, không khôi phục được.
             </>
           }
           confirmLabel="Xóa"

@@ -30,6 +30,15 @@ class DevRequestStatusIn(BaseModel):
     reject_reason: str | None = Field(None, max_length=5000)
 
 
+class DevRequestImageOut(BaseModel):
+    """Không trả drive_file_id: ảnh chỉ xem qua GET /dev-requests/{id}/images/{image_id}."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    file_name: str
+
+
 class DevRequestOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -39,6 +48,7 @@ class DevRequestOut(BaseModel):
     priority: DevRequestPriority
     status: DevRequestStatus
     reject_reason: str | None = None
+    images: list[DevRequestImageOut] = []
     created_at: datetime
     updated_at: datetime
     created_by_name: str | None = None

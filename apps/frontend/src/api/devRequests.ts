@@ -34,13 +34,27 @@ export async function getDevRequest(id: number): Promise<DevRequest> {
   return data;
 }
 
+function toForm({ images, keep_image_ids = [], ...fields }: DevRequestInput): FormData {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) if (value !== undefined) form.append(key, value);
+  for (const id of keep_image_ids) form.append("keep_image_ids", String(id));
+  for (const image of images) form.append("images", image);
+  return form;
+}
+
+/** Ảnh đính kèm, tải qua API có kiểm tra quyền */
+export async function fetchDevRequestImage(requestId: number, imageId: number): Promise<Blob> {
+  const { data } = await apiClient.get<Blob>(`/dev-requests/${requestId}/images/${imageId}`, { responseType: "blob" });
+  return data;
+}
+
 export async function createDevRequest(payload: DevRequestInput): Promise<DevRequest> {
-  const { data } = await apiClient.post<DevRequest>("/dev-requests", payload);
+  const { data } = await apiClient.post<DevRequest>("/dev-requests", toForm(payload));
   return data;
 }
 
 export async function updateDevRequest(id: number, payload: DevRequestInput): Promise<DevRequest> {
-  const { data } = await apiClient.put<DevRequest>(`/dev-requests/${id}`, payload);
+  const { data } = await apiClient.put<DevRequest>(`/dev-requests/${id}`, toForm(payload));
   return data;
 }
 

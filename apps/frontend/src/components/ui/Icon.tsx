@@ -42,6 +42,7 @@ export type IconName =
   | "alert"
   | "more"
   | "filter"
+  | "image"
   | "logout";
 
 const paths: Record<IconName, JSX.Element> = {
@@ -188,6 +189,13 @@ const paths: Record<IconName, JSX.Element> = {
   ),
   folder: (
     <path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4.38l2 2.5H19A1.5 1.5 0 0 1 20.5 9.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5V7Z" />
+  ),
+  image: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+      <circle cx="9" cy="10" r="1.75" />
+      <path d="M4 17l5-4 3.5 2.75L16 12l4.5 4.5" />
+    </>
   ),
   eye: (
     <>
