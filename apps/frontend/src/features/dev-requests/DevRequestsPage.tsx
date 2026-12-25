@@ -8,6 +8,7 @@ import { PageShell } from "@/components/layout/PageShell";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DateInput, toIsoDate } from "@/components/ui/DateInput";
+import { FilterButton, filterPanelClass } from "@/components/ui/FilterButton";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { Pagination } from "@/components/ui/Pagination";
@@ -140,6 +141,7 @@ export function DevRequestsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [formTarget, setFormTarget] = useState<DevRequest | "new" | null>(null);
   const [viewing, setViewing] = useState<DevRequest | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
   const [deleting, setDeleting] = useState<DevRequest | null>(null);
   const [rejecting, setRejecting] = useState<DevRequest | null>(null);
 
@@ -397,16 +399,16 @@ export function DevRequestsPage() {
 
   return (
     <PageShell>
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
         {/* Đầu trang nền navy - cùng tông với thẻ nổi bật ở trang chủ */}
-        <div className="mb-6 flex flex-col gap-4 rounded-2xl bg-gradient-to-br from-brand-700 to-brand-900 p-6 text-white shadow-sm sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-4">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-inset ring-white/25">
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-gradient-to-br from-brand-700 to-brand-900 p-4 text-white shadow-sm sm:mb-6 sm:gap-4 sm:p-6">
+          <div className="flex min-w-0 items-start gap-4">
+            <span className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-inset ring-white/25 sm:flex">
               <Icon name="lightbulb" className="h-6 w-6" />
             </span>
             <div>
-              <h1 className="text-xl font-bold">Gửi yêu cầu phát triển</h1>
-              <p className="mt-1 text-sm text-brand-100">
+              <h1 className="text-lg font-bold leading-snug sm:text-xl">Gửi yêu cầu phát triển</h1>
+              <p className="mt-1 hidden text-sm text-brand-100 sm:block">
                 {isAdmin
                   ? "Toàn bộ đề xuất từ người dùng. Đổi trạng thái ngay trên danh sách để người gửi theo dõi."
                   : "Đề xuất tính năng mới, báo lỗi hoặc góp ý cải tiến. Bạn theo dõi trạng thái xử lý tại đây."}
@@ -427,7 +429,7 @@ export function DevRequestsPage() {
           <div
             role="tablist"
             aria-label="Lọc theo trạng thái"
-            className="flex gap-2 overflow-x-auto border-b border-slate-200 p-3"
+            className="no-scrollbar flex gap-2 overflow-x-auto border-b border-slate-200 p-3"
           >
             {tabs.map((tab) => {
               const active = tab.key === statusTab;
@@ -462,7 +464,8 @@ export function DevRequestsPage() {
             })}
           </div>
 
-          <div className="flex flex-col gap-3 border-b border-slate-200 p-3 sm:flex-row">
+          <div className="flex flex-col gap-2 border-b border-slate-200 p-3 sm:flex-row sm:gap-3">
+            <div className="flex gap-2 sm:contents">
             <div className="relative w-full sm:flex-1">
               <Icon
                 name="search"
@@ -476,7 +479,7 @@ export function DevRequestsPage() {
                   isAdmin ? "Tìm theo tiêu đề, mô tả, tên hoặc tài khoản người gửi..." : "Tìm theo tiêu đề, mô tả..."
                 }
                 aria-label="Tìm đề xuất"
-                className="w-full rounded-lg border border-slate-300 py-1.5 pl-9 pr-9 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 [&::-webkit-search-cancel-button]:hidden"
+                className="w-full rounded-lg border border-slate-300 py-1.5 pl-9 pr-9 text-sm max-sm:h-10 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 [&::-webkit-search-cancel-button]:hidden"
               />
               {searchInput && (
                 <button
@@ -489,6 +492,13 @@ export function DevRequestsPage() {
                 </button>
               )}
             </div>
+            <FilterButton
+              open={showFilters}
+              count={[priority, hasDateFilter].filter(Boolean).length}
+              onClick={() => setShowFilters((v) => !v)}
+            />
+            </div>
+            <div className={filterPanelClass(showFilters)}>
             <select
               value={priority ?? ""}
               onChange={(e) =>
@@ -527,10 +537,13 @@ export function DevRequestsPage() {
               <option value="status:asc">Theo trạng thái</option>
               <option value="title:asc">Theo tiêu đề A-Z</option>
             </select>
+            </div>
           </div>
 
           {/* Lọc theo ngày gửi */}
-          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2.5 text-sm">
+          <div
+            className={`flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2.5 text-sm sm:flex ${showFilters ? "flex" : "hidden"}`}
+          >
             <span className="mr-1 font-medium text-slate-600">Ngày gửi:</span>
             <button
               type="button"
@@ -550,24 +563,27 @@ export function DevRequestsPage() {
             >
               Tháng này
             </button>
-            <div className="flex items-center gap-2">
-              <span className="text-slate-500">Từ</span>
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              <span className="hidden text-slate-500 sm:inline">Từ</span>
               <DateInput
                 label="Từ ngày"
                 placeholder="Từ ngày"
                 value={dateFrom}
                 max={dateTo || undefined}
                 onChange={(v) => updateParams({ from: v || undefined, page: undefined })}
-                className="w-36"
+                className="min-w-0 flex-1 sm:w-36 sm:flex-none"
               />
-              <span className="text-slate-500">đến</span>
+              <span className="text-slate-500">
+                <span className="sm:hidden" aria-hidden="true">–</span>
+                <span className="hidden sm:inline">đến</span>
+              </span>
               <DateInput
                 label="Đến ngày"
                 placeholder="Đến ngày"
                 value={dateTo}
                 min={dateFrom || undefined}
                 onChange={(v) => updateParams({ to: v || undefined, page: undefined })}
-                className="w-36"
+                className="min-w-0 flex-1 sm:w-36 sm:flex-none"
               />
             </div>
             {hasDateFilter && (
@@ -683,7 +699,7 @@ export function DevRequestsPage() {
                       <button
                         type="button"
                         onClick={() => setViewing(req)}
-                        className="text-left font-medium text-slate-900"
+                        className="text-left text-sm font-medium text-slate-900"
                       >
                         {req.title}
                       </button>

@@ -146,7 +146,7 @@ export function AccessControlModal({
         size="xl"
         footer={
           <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 max-sm:[&>button]:flex-1 max-sm:[&>button]:whitespace-nowrap max-sm:[&>button]:px-2">
               <Button
                 variant="ghost"
                 onClick={() => setConfirmReset(true)}
@@ -168,7 +168,7 @@ export function AccessControlModal({
                 </Button>
               )}
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-2 max-sm:[&>button]:flex-1">
               <Button variant="secondary" onClick={onClose} disabled={saveMutation.isPending}>
                 Hủy
               </Button>

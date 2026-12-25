@@ -27,7 +27,10 @@ function ShortcutList({
   onOpen: (item: DocumentShortcut) => void;
 }) {
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <section
+      // Điện thoại: chưa có gì thì ẩn cả khối, nhường chỗ cho nhóm tài liệu
+      className={`rounded-2xl border border-slate-200 bg-white shadow-sm ${items.length === 0 ? "max-sm:hidden" : ""}`}
+    >
       <h2 className="flex items-center gap-2 border-b border-slate-200 px-4 py-3 text-sm font-semibold text-slate-900">
         <Icon name={icon} className="h-4 w-4 text-brand-700" />
         {title}
@@ -40,7 +43,7 @@ function ShortcutList({
           {items.map((item) => {
             const size = formatFileSize(item.file_size);
             return (
-              <li key={item.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50/60">
+              <li key={item.id} className="flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50/60">
                 <FileTypeIcon fileName={item.file_name} />
                 <div className="min-w-0 flex-1">
                   {item.can_open ? (
@@ -77,7 +80,7 @@ function ShortcutList({
                     {` · ${timeLabel} ${formatDateTime(item.at)}`}
                   </p>
                 </div>
-                <FavoriteButton documentId={item.id} active={item.is_favorite} />
+                <FavoriteButton documentId={item.id} active={item.is_favorite} size="md" />
               </li>
             );
           })}
@@ -97,7 +100,7 @@ export function DocumentShortcutsPanel() {
     setPreviewing({ id: item.id, title: item.title, fileName: item.file_name, fileSize: item.file_size, shareable: true });
 
   return (
-    <div className="mb-8 grid grid-cols-1 gap-5 lg:grid-cols-2">
+    <div className="mb-8 grid grid-cols-1 gap-4 max-sm:order-last max-sm:mb-0 max-sm:mt-4 sm:gap-5 lg:grid-cols-2">
       <ShortcutList
         icon="star"
         title="Đã ghim"

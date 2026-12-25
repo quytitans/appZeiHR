@@ -44,7 +44,7 @@ export function Modal({ title, onClose, children, footer, size = "md" }: ModalPr
   }, [onClose]);
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
       <div
         className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
         onClick={onClose}
@@ -54,22 +54,29 @@ export function Modal({ title, onClose, children, footer, size = "md" }: ModalPr
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`relative flex max-h-[90vh] w-full ${SIZE_CLASSES[size]} flex-col rounded-2xl bg-white shadow-xl`}
+        // Điện thoại: bảng trượt lên từ đáy, vừa tầm ngón cái; từ sm trở lên: hộp giữa màn hình
+        className={`relative flex max-h-[90vh] w-full flex-col rounded-t-2xl bg-white shadow-xl max-sm:animate-[sheetUp_200ms_ease-out] sm:rounded-2xl ${SIZE_CLASSES[size]}`}
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5 sm:py-4">
+          <h2 className="min-w-0 break-words text-base font-semibold text-slate-900">{title}</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            className="-mr-1 shrink-0 rounded-lg p-2.5 text-slate-400 hover:bg-slate-100 sm:p-1.5 hover:text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
           >
             <Icon name="close" className="h-5 w-5" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div
+          className={`flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 ${
+            footer ? "" : "max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]"
+          }`}
+        >
+          {children}
+        </div>
         {footer && (
-          <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-4">
+          <div className="flex justify-end gap-2 border-t border-slate-200 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 max-sm:[&>button]:flex-1 sm:px-5 sm:py-4">
             {footer}
           </div>
         )}

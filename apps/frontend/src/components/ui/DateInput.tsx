@@ -193,7 +193,7 @@ export function DateInput({
           id={popupId}
           role="dialog"
           aria-label={`Lịch chọn ${label.toLowerCase()}`}
-          className="absolute left-0 top-full z-30 mt-1 w-64 rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
+          className="absolute left-0 top-full z-30 mt-1 w-64 rounded-xl border border-slate-200 bg-white p-3 shadow-lg max-sm:fixed max-sm:left-1/2 max-sm:top-1/2 max-sm:mt-0 max-sm:w-[19rem] max-sm:-translate-x-1/2 max-sm:-translate-y-1/2 max-sm:shadow-[0_0_0_100vmax_rgb(15_23_42/0.45)]"
         >
           <div className="mb-2 flex items-center justify-between">
             <button
@@ -237,7 +237,7 @@ export function DateInput({
                   onClick={() => pick(d)}
                   aria-label={formatViDate(iso)}
                   aria-pressed={isSelected}
-                  className={`h-8 rounded-md transition-colors disabled:cursor-not-allowed disabled:text-slate-300 ${
+                  className={`h-8 rounded-md transition-colors max-sm:h-10 disabled:cursor-not-allowed disabled:text-slate-300 ${
                     isSelected
                       ? "bg-brand-700 font-semibold text-white"
                       : iso === todayIso

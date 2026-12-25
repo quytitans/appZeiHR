@@ -6,6 +6,7 @@ import { ACCESS_ADMIN_ROLES } from "@/api/access";
 import {
   deleteDocument,
   deleteDocuments,
+  downloadDocument,
   getDocumentGroup,
   getUploadConfig,
   listDocuments,
@@ -13,9 +14,11 @@ import {
   updateDocument,
 } from "@/api/documents";
 import { PageShell } from "@/components/layout/PageShell";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 import { BlockingLoader } from "@/components/ui/BlockingLoader";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { FilterButton, filterPanelClass } from "@/components/ui/FilterButton";
 import { HighlightText } from "@/components/ui/HighlightText";
 import { Icon } from "@/components/ui/Icon";
 import { Pagination } from "@/components/ui/Pagination";
@@ -38,12 +41,17 @@ import {
 } from "@/features/documents/components/DocumentRowEditor";
 import { DocumentsLoginRequired } from "@/features/documents/components/DocumentsLoginRequired";
 import { DocumentPreviewModal, type PreviewTarget } from "@/features/documents/components/DocumentPreviewModal";
-import { CopyLinkButton, FavoriteButton, FileCell } from "@/features/documents/components/FileActions";
+import { CopyLinkButton, documentShareUrl, FavoriteButton, FileCell } from "@/features/documents/components/FileActions";
+import { FileTypeIcon } from "@/features/documents/components/FileTypeIcon";
 import { MoveToArchiveDialog } from "@/features/documents/components/MoveToArchiveDialog";
 import { SortHeader } from "@/features/documents/components/SortHeader";
+import { canPreview, formatFileSize } from "@/features/documents/fileTypes";
 import { formatDateTime } from "@/features/documents/format";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { copyText } from "@/lib/clipboard";
+import { reportError } from "@/lib/errorReporter";
 import { getErrorDetail } from "@/lib/errors";
+import { toast } from "@/lib/toast";
 import { useAuthStore } from "@/store/authStore";
 import {
   DOCUMENT_STATUS_LABELS,
@@ -206,6 +214,7 @@ export function DocumentListPage() {
   const [bulkDeleting, setBulkDeleting] = useState<IssuedDocument[] | null>(null);
   const [previewing, setPreviewing] = useState<PreviewTarget | null>(null);
   const [showCategories, setShowCategories] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [draft, setDraft] = useState<DocumentDraft | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [confirmReplace, setConfirmReplace] = useState(false);
@@ -445,6 +454,52 @@ export function DocumentListPage() {
     setPreviewing({ id: doc.id, title: doc.title, fileName: doc.file_name, fileSize: doc.file_size, shareable: true });
   }
 
+  async function downloadDoc(doc: IssuedDocument) {
+    try {
+      await downloadDocument(doc.id, doc.file_name);
+      queryClient.invalidateQueries({ queryKey: ["document-shortcuts"] });
+    } catch (err) {
+      reportError(err);
+      toast.error(`Không tải được "${doc.file_name}"`);
+    }
+  }
+
+  async function copyDocLink(doc: IssuedDocument) {
+    if (await copyText(documentShareUrl(doc.id))) toast.success("Đã sao chép link");
+    else toast.error("Không sao chép được link");
+  }
+
+  /** Điện thoại: mọi thao tác của 1 tài liệu gom vào nút "⋯" (cùng quyền với actionsFor trên bảng) */
+  function mobileActionsFor(doc: IssuedDocument) {
+    const busy = !!draft;
+    return (
+      <ActionMenu
+        title={doc.title}
+        description={
+          <>
+            {doc.description && doc.description !== doc.title && <p className="mb-1 text-slate-700">{doc.description}</p>}
+            <p className="break-all text-xs">{doc.file_name}</p>
+            <p className="text-xs">Sửa đổi lần cuối: {formatDateTime(doc.updated_at)}</p>
+          </>
+        }
+        items={[
+          doc.can_open && canPreview(doc.file_name) && { icon: "eye", label: "Xem nhanh", onClick: () => previewDoc(doc) },
+          doc.can_open && { icon: "download", label: "Tải về", onClick: () => void downloadDoc(doc) },
+          doc.can_open && { icon: "link", label: "Sao chép link", onClick: () => void copyDocLink(doc) },
+          doc.can_manage && { icon: "shield", label: "Phân quyền xem", onClick: () => setAccessDoc(doc), disabled: busy },
+          doc.can_manage && {
+            icon: "lock",
+            label: doc.is_locked ? "Mở khóa" : "Tạm khóa",
+            onClick: () => (doc.is_locked ? setUnlockDocs([doc]) : setLockDocs([doc])),
+            disabled: busy,
+          },
+          isAdmin && { icon: "edit", label: "Sửa", onClick: () => startEdit(doc), disabled: busy },
+          isAdmin && { icon: "trash", label: "Xóa", onClick: () => setDeletingDoc(doc), disabled: busy, danger: true },
+        ]}
+      />
+    );
+  }
+
   function titleCell(doc: IssuedDocument) {
     return (
       <div className="flex items-start gap-1">
@@ -544,24 +599,24 @@ export function DocumentListPage() {
 
   return (
     <PageShell>
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-        <nav className="mb-3 flex items-center gap-1.5 text-sm text-slate-500">
+      <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
+        <nav className="mb-2 flex items-center gap-1.5 text-sm text-slate-500 sm:mb-3">
           <Link to="/documents" className="hover:text-brand-700 hover:underline">
             Tài liệu văn bản ban hành
           </Link>
           <Icon name="chevron-right" className="h-3.5 w-3.5" />
           <span className="font-medium text-slate-700">{groupName || "..."}</span>
         </nav>
-        <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+        <div className="mb-3 flex items-center justify-between gap-3 sm:mb-5 sm:gap-4">
+          <div className="min-w-0">
             <h1 className="text-xl font-bold text-slate-900">{groupName || "Đang tải..."}</h1>
             <p className="mt-1 text-sm text-slate-500">
               {data ? `${data.total} tài liệu` : "Đang tải danh sách tài liệu..."}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex shrink-0 gap-2">
             {isAdmin && (
-              <Button type="button" variant="secondary" onClick={() => setShowCategories(true)}>
+              <Button type="button" variant="secondary" className="hidden sm:inline-flex" onClick={() => setShowCategories(true)}>
                 <Icon name="folder" className="h-4 w-4" />
                 Danh mục
               </Button>
@@ -569,9 +624,15 @@ export function DocumentListPage() {
             {uploadConfig?.can_upload && (
               <Button type="button" onClick={() => navigate(`/documents/${groupId}/upload`)}>
                 <Icon name="upload" className="h-4 w-4" />
-                Upload tài liệu
+                Upload<span className="-ml-1 hidden sm:inline">tài liệu</span>
               </Button>
             )}
+            <ActionMenu
+              variant="outline"
+              className="sm:hidden"
+              title={groupName}
+              items={[isAdmin && { icon: "folder", label: "Quản lý danh mục", onClick: () => setShowCategories(true) }]}
+            />
           </div>
         </div>
 
@@ -592,8 +653,9 @@ export function DocumentListPage() {
         )}
 
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-3 border-b border-slate-200 p-3 sm:flex-row">
-            <div className="relative w-full sm:max-w-sm">
+          <div className="flex flex-col gap-2 border-b border-slate-200 p-3 sm:flex-row sm:gap-3 sm:max-lg:flex-wrap">
+            <div className="flex gap-2 sm:contents">
+            <div className="relative sm:max-lg:basis-full w-full sm:max-w-sm">
               <Icon
                 name="search"
                 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
@@ -602,11 +664,19 @@ export function DocumentListPage() {
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Tìm theo tên tài liệu hoặc tên file..."
-                className="w-full rounded-lg border border-slate-300 py-1.5 pl-9 pr-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+                className="w-full rounded-lg border border-slate-300 py-1.5 pl-9 pr-3 text-sm max-sm:h-10 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
               />
             </div>
+            <FilterButton
+              open={showFilters}
+              count={[categoryId, stateFilter].filter(Boolean).length}
+              onClick={() => setShowFilters((v) => !v)}
+            />
+            </div>
+            <div className={filterPanelClass(showFilters)}>
             <select
               value={categoryId ?? ""}
+              aria-label="Lọc theo danh mục"
               onChange={(e) => updateParams({ category_id: e.target.value || undefined, page: undefined })}
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 sm:w-56"
             >
@@ -624,7 +694,7 @@ export function DocumentListPage() {
                 const [field, dir] = e.target.value.split(":");
                 updateParams({ sort_by: field, sort_dir: dir, page: undefined });
               }}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 md:hidden"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 lg:hidden"
             >
               {SORT_FIELDS.flatMap((field) =>
                 (["asc", "desc"] as SortDir[]).map((dir) => (
@@ -649,6 +719,7 @@ export function DocumentListPage() {
                 ))}
               </select>
             )}
+            </div>
           </div>
 
           {selectedDocs.length > 0 && (
@@ -710,7 +781,7 @@ export function DocumentListPage() {
             <>
               {/* Desktop/tablet: bảng */}
               {/* Cuộn trong khung để tiêu đề bảng luôn nằm trên cùng khi danh sách dài */}
-              <div className="hidden max-h-[calc(100vh-15rem)] overflow-auto md:block">
+              <div className="hidden max-h-[calc(100vh-15rem)] overflow-auto lg:block">
                 <table className="w-full text-left text-[13px] leading-snug">
                   <thead className="sticky top-0 z-10 bg-brand-50 text-xs font-semibold uppercase tracking-wide text-slate-500 shadow-[inset_0_-1px_0_theme(colors.slate.200)]">
                     <tr>
@@ -830,7 +901,7 @@ export function DocumentListPage() {
               </div>
 
               {/* Mobile: thẻ */}
-              <ul className="divide-y divide-slate-100 md:hidden">
+              <ul className="divide-y divide-slate-100 lg:hidden">
                 {documents.map((doc, index) => {
                   const editing = draft?.id === doc.id ? draft : null;
                   if (editing) {
@@ -892,27 +963,47 @@ export function DocumentListPage() {
                       </li>
                     );
                   }
+                  const size = formatFileSize(doc.file_size);
                   return (
                     <li
                       key={doc.id}
-                      className={`space-y-1.5 p-3 text-[13px] ${selectedIds.has(doc.id) ? "bg-brand-50/60" : ""}`}
+                      className={`flex items-center py-1.5 pl-3 pr-1 ${selectedIds.has(doc.id) ? "bg-brand-50/60" : ""}`}
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        {canSelect && <div className="pt-0.5">{rowCheckbox(doc)}</div>}
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs text-slate-400">
-                            #{rowNumber(index)} &middot; {doc.category.name}
-                          </p>
-                          <div className="mt-0.5 font-medium text-slate-900">{titleCell(doc)}</div>
-                        </div>
-                        <StatusBadge status={doc.status} />
-                      </div>
-                      {doc.description && <p className="text-slate-600">{doc.description}</p>}
-                      {fileCell(doc)}
-                      <div className="flex items-center justify-between gap-3">
-                        <p className="text-xs text-slate-400">Sửa đổi lần cuối: {formatDateTime(doc.updated_at)}</p>
-                        {actionsFor(doc)}
-                      </div>
+                      {/* Nhãn bọc ngoài để vùng chạm rộng hơn ô tick */}
+                      {canSelect && <label className="-ml-3 flex self-stretch py-3 pl-3 pr-2">{rowCheckbox(doc)}</label>}
+                      <button
+                        type="button"
+                        onClick={() => previewDoc(doc)}
+                        disabled={!doc.can_open || !canPreview(doc.file_name)}
+                        className="flex min-w-0 flex-1 items-start gap-2.5 rounded-lg py-1.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                      >
+                        <FileTypeIcon fileName={doc.file_name} size="md" />
+                        <span className="min-w-0 flex-1">
+                          <span
+                            className={`line-clamp-2 text-sm font-medium leading-snug ${doc.can_open ? "text-slate-900" : "text-slate-400"}`}
+                          >
+                            <HighlightText text={doc.title} query={searchFromUrl} />
+                          </span>
+                          {/* Khớp từ khóa trong tên file thì cho thấy tên file */}
+                          {searchFromUrl && (
+                            <span className="block truncate text-xs text-slate-500">
+                              <HighlightText text={doc.file_name} query={searchFromUrl} />
+                            </span>
+                          )}
+                          <span className="mt-0.5 block truncate text-xs text-slate-500">
+                            {[doc.category.name, size, formatDateTime(doc.updated_at)].filter(Boolean).join(" · ")}
+                          </span>
+                          <span className="mt-1 flex flex-wrap gap-1">
+                            <StatusBadge status={doc.status} />
+                            {(doc.is_locked || (doc.can_manage && doc.is_restricted)) && <DocumentStateBadges doc={doc} />}
+                          </span>
+                          {doc.is_locked && doc.lock_reason && (
+                            <span className="mt-0.5 block text-xs text-amber-700">Lý do khóa: {doc.lock_reason}</span>
+                          )}
+                        </span>
+                      </button>
+                      <FavoriteButton documentId={doc.id} active={doc.is_favorite} size="md" />
+                      {mobileActionsFor(doc)}
                     </li>
                   );
                 })}

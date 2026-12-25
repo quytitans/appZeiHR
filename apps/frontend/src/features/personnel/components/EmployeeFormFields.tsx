@@ -177,14 +177,28 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
       <h3 className={sectionTitleClass}>{title}</h3>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
+      <div className="grid grid-cols-2 items-end gap-x-3 gap-y-3 sm:items-start sm:gap-4 lg:grid-cols-3">{children}</div>
     </div>
   );
 }
 
+/** Trên điện thoại: các ô ngắn này xếp 2 ô 1 hàng cho form đỡ dài (xếp theo cặp đứng cạnh nhau), ô khác chiếm cả hàng */
+const HALF_ON_PHONE = new Set([
+  "gender", "position_id",
+  "date_of_birth", "phone",
+  "national_id", "id_issue_date",
+  "start_date", "probation_days",
+  "probation_status", "probation_contract_status",
+  "contract_signed_date", "contract_number",
+  "contract_renewal_date", "last_salary_raise_date",
+  "current_salary", "social_insurance_status",
+  "status", "termination_date",
+  "bank_account_number", "bank_name",
+]);
+
 function Field({ id, label, hint, wide, children }: { id: string; label: string; hint?: ReactNode; wide?: boolean; children: ReactNode }) {
   return (
-    <div className={wide ? "sm:col-span-full" : undefined}>
+    <div className={wide ? "col-span-full" : HALF_ON_PHONE.has(id) ? undefined : "max-sm:col-span-2"}>
       <label className={labelClass} htmlFor={id}>
         {label}
       </label>

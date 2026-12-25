@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { getMyProfile } from "@/api/auth";
 import { deleteMyAvatar, uploadMyAvatar } from "@/api/personnel";
@@ -107,6 +107,8 @@ function PasswordSection() {
 /** Trang cá nhân (/me) - mở từ nút ảnh đại diện + tên ở header. Xem toàn bộ hồ sơ + tự đổi mật khẩu; sửa hồ sơ do admin thực hiện. */
 export function ProfilePage() {
   const user = useAuthStore((state) => state.user);
+  const logout = useAuthStore((state) => state.logout);
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [viewingDocument, setViewingDocument] = useState<EmployeeDocument | null>(null);
   const { data: profile, isLoading, isError } = useQuery({
@@ -134,7 +136,7 @@ export function ProfilePage() {
 
   return (
     <PageShell>
-      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-5xl px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
         {isLoading && <p className="py-16 text-center text-sm text-slate-400">Đang tải thông tin cá nhân...</p>}
         {isError && (
           <p className="py-16 text-center text-sm text-red-600">Không tải được thông tin cá nhân. Vui lòng thử lại.</p>
@@ -321,6 +323,18 @@ export function ProfilePage() {
             </p>
           </>
         )}
+        {/* Ngoài khối profile: không tải được hồ sơ vẫn đăng xuất được. Từ sm trở lên nút nằm trên Header */}
+        <Button
+          variant="secondary"
+          className="mt-6 w-full sm:hidden"
+          onClick={() => {
+            logout();
+            navigate("/");
+          }}
+        >
+          <Icon name="logout" className="h-4 w-4" />
+          Đăng xuất
+        </Button>
       </div>
     </PageShell>
   );

@@ -23,7 +23,7 @@ export function AccessButton({
       type="button"
       onClick={onClick}
       title={blocked ? "Đang chặn với mọi người (trừ Quản trị hệ thống)" : restricted ? "Đang giới hạn người được phép" : defaultTitle}
-      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs max-sm:py-2 font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
         blocked
           ? "border-red-300 bg-red-50 text-red-700 hover:bg-red-100"
           : restricted

@@ -301,6 +301,8 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
   - `get_current_employee` (cùng file) lấy hồ sơ nhân viên của tài khoản đăng nhập.
   - `/auth/me` trả kèm `employee` (`id`, `employee_code`, `full_name`, `approval_level`); frontend lấy qua hook `useMe()`.
 
+**Giao diện điện thoại (< 640px):** thiết kế riêng, không chỉ xếp chồng: trang chủ và nhóm tài liệu là lưới icon 4 cột (chức năng ghim lên đầu), thao tác phụ gom vào nút "⋯", bộ lọc thu gọn, popup trượt từ dưới lên, xem nhanh tài liệu toàn màn hình. Component dùng chung: `AppTile`, `ActionMenu`, `ManageSheet`, `FilterButton`. Quy tắc cho màn mới: CLAUDE.md, mục "Điện thoại là ca dùng chính".
+
 ## 6.3. Mức độ hoàn thiện từng phân hệ
 
 ### 3.1 Hồ sơ nhân sự — ĐÃ TRIỂN KHAI theo mục 3.1

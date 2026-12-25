@@ -35,6 +35,7 @@ export function SystemLogsPage() {
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [page, setPage] = useState(1);
+  const [showFilters, setShowFilters] = useState(false);
   const [pageSize, setPageSize] = useState(20);
   const [openId, setOpenId] = useState<number | null>(null);
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
@@ -75,6 +76,8 @@ export function SystemLogsPage() {
     setPage(1);
   }
 
+  // Số bộ lọc nằm trong phần thu gọn ở điện thoại
+  const panelFilters = [filters.feature, filters.source, filters.date_from, filters.date_to].filter(Boolean).length;
   const filtering = !!search || Object.values(filters).some(Boolean);
   const tabs: { value: LogLevel | ""; label: string; title?: string; count?: number }[] = [
     { value: "", label: "ALL", count: data && data.error_count + data.warning_count },
@@ -84,20 +87,20 @@ export function SystemLogsPage() {
 
   return (
     <PageShell>
-      <div className="mx-auto max-w-[96rem] px-2 py-6 sm:px-6">
+      <div className="mx-auto max-w-[96rem] px-2 py-3 sm:px-6 sm:py-6">
         <div className="border border-slate-800 bg-slate-950 [color-scheme:dark] font-mono text-xs leading-5 text-slate-300">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-800 px-3 py-2">
             <h1 className="text-sm font-bold text-white">
               <span className="text-brand-300">$</span> Nhật ký lỗi
             </h1>
-            <span className="text-slate-500">
+            <span className="hidden text-slate-500 sm:inline">
               # lưu {data?.retention_months ?? 6} tháng, tự xóa tháng quá hạn vào đầu mỗi tháng
             </span>
             <button
               type="button"
               onClick={() => query.refetch()}
               disabled={query.isFetching}
-              className="ml-auto border border-slate-700 px-2 py-0.5 hover:border-slate-400 hover:text-white focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-300 disabled:opacity-50"
+              className="ml-auto border border-slate-700 px-2 py-0.5 max-sm:py-2 hover:border-slate-400 hover:text-white focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-300 disabled:opacity-50"
             >
               {query.isFetching ? "[loading...]" : "[refresh]"}
             </button>
@@ -112,7 +115,7 @@ export function SystemLogsPage() {
                   title={tab.title}
                   aria-pressed={filters.level === tab.value}
                   onClick={() => change({ level: tab.value })}
-                  className={`-ml-px border border-slate-700 px-2.5 py-1.5 first:ml-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-300 ${
+                  className={`-ml-px border border-slate-700 px-2.5 py-1.5 first:ml-0 max-sm:py-2.5 focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-300 ${
                     filters.level === tab.value ? "bg-slate-200 font-bold text-slate-950" : "hover:bg-slate-800"
                   }`}
                 >
@@ -121,6 +124,14 @@ export function SystemLogsPage() {
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              aria-expanded={showFilters}
+              onClick={() => setShowFilters((v) => !v)}
+              className="ml-auto border border-slate-700 px-2 py-2.5 focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-300 sm:hidden"
+            >
+              [filter{panelFilters > 0 && `:${panelFilters}`} {showFilters ? "-" : "+"}]
+            </button>
             <input
               type="search"
               value={search}
@@ -133,6 +144,7 @@ export function SystemLogsPage() {
               aria-label="Tìm trong nhật ký lỗi"
               className={`min-w-[14rem] flex-1 ${FIELD_CLASS}`}
             />
+            <div className={showFilters ? "grid w-full grid-cols-2 gap-2 sm:contents" : "hidden sm:contents"}>
             <select
               value={filters.feature}
               onChange={(e) => change({ feature: e.target.value })}
@@ -175,6 +187,7 @@ export function SystemLogsPage() {
               onChange={(value) => change({ date_to: value })}
               className={DATE_CLASS}
             />
+            </div>
             {filtering && (
               <button
                 type="button"
@@ -211,7 +224,7 @@ export function SystemLogsPage() {
                       type="button"
                       aria-expanded={open}
                       onClick={() => setOpenId(open ? null : log.id)}
-                      className={`flex w-full flex-wrap gap-x-3 px-3 py-1 text-left hover:bg-slate-900 focus:outline-none focus-visible:bg-slate-900 lg:flex-nowrap ${open ? "bg-slate-900" : ""}`}
+                      className={`flex w-full flex-wrap gap-x-3 px-3 py-1 text-left max-sm:py-2 hover:bg-slate-900 focus:outline-none focus-visible:bg-slate-900 lg:flex-nowrap ${open ? "bg-slate-900" : ""}`}
                     >
                       <span className="shrink-0 text-slate-500">
                         {open ? "▾" : "▸"} {formatLogTime(log.last_seen_at)}

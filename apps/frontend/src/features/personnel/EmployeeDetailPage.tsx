@@ -129,11 +129,11 @@ export function EmployeeDetailPage() {
 
   return (
     <PageShell>
-      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-4xl px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
         <button
           type="button"
           onClick={handleBack}
-          className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-brand-700"
+          className="mb-2 inline-flex min-h-[2.5rem] items-center gap-1.5 text-sm sm:mb-4 sm:min-h-0 font-medium text-slate-500 hover:text-brand-700"
         >
           <Icon name="chevron-left" className="h-4 w-4" />
           Quay lại danh sách
@@ -157,7 +157,7 @@ export function EmployeeDetailPage() {
 
         {employee && (
           <>
-            <div className="mb-6 flex items-center gap-4">
+            <div className="mb-4 flex items-center gap-3 sm:mb-6 sm:gap-4">
               <EmployeeAvatar
                 fullName={employee.full_name}
                 sizeRem={3.5}
@@ -175,7 +175,7 @@ export function EmployeeDetailPage() {
 
             <form
               onSubmit={handleSubmit}
-              className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+              className="space-y-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
             >
               {!canEdit && (
                 <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500">
@@ -198,20 +198,21 @@ export function EmployeeDetailPage() {
               />
 
               {canEdit && (
-                <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
-                  <Button type="submit" disabled={mutation.isPending}>
+                // Điện thoại: form dài nên nút Lưu luôn dính ở đáy màn hình
+                <div className="flex justify-end gap-2 border-t border-slate-200 pt-4 max-sm:sticky max-sm:bottom-0 max-sm:z-20 max-sm:-mx-4 max-sm:-mb-4 max-sm:rounded-b-2xl max-sm:bg-white max-sm:px-4 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:pt-3">
+                  <Button className="max-sm:w-full" type="submit" disabled={mutation.isPending}>
                     {mutation.isPending ? "Đang lưu..." : "Lưu thay đổi"}
                   </Button>
                 </div>
               )}
             </form>
 
-            <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:mt-6 sm:p-6">
               <EmployeeAccountSection employee={employee} canManage={canManage} />
             </div>
 
             {canSeeFiles && (
-              <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:mt-6 sm:p-6">
                 <EmployeeDocumentsSection
                   employee={employee}
                   canManage={canManage && !!perms?.can_view_files}

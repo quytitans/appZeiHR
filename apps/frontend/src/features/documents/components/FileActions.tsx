@@ -10,7 +10,7 @@ import { copyText } from "@/lib/clipboard";
 import { reportError } from "@/lib/errorReporter";
 
 export const fileIconButton =
-  "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-brand-50 hover:text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-400";
+  "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-brand-50 hover:text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-400 sm:h-7 sm:w-7";
 
 /** Link chia sẻ nội bộ - người nhận vẫn phải đăng nhập và có quyền xem nhóm mới mở được */
 export function documentShareUrl(documentId: number): string {
@@ -143,7 +143,7 @@ export function FavoriteButton({
       title={label}
       aria-label={label}
       className={`inline-flex shrink-0 items-center justify-center rounded-md transition-colors hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
-        size === "md" ? "h-9 w-9" : "h-6 w-6"
+        size === "md" ? "h-10 w-10 sm:h-9 sm:w-9" : "h-6 w-6"
       } ${current ? "text-brand-500" : "text-slate-300 hover:text-brand-500"}`}
     >
       <Icon name="star" className={`${size === "md" ? "h-5 w-5" : "h-4 w-4"} ${current ? "fill-current" : ""}`} />

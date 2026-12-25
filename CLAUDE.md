@@ -17,6 +17,7 @@ Stack: Python FastAPI + SQLAlchemy 2.0 + Alembic (backend) · MySQL 8 · React +
 - **Secret** (`.env`, refresh token Google, mật khẩu): không bao giờ đề nghị hay nhận dán qua chat (tin nhắn không xóa được thật). Chuyển từ file `.env` máy dev lên server qua SSH, không in giá trị (DEPLOYMENT.md mục 0). Cần cho user xem 1 secret (vd mật khẩu admin): user tự chạy lệnh trong terminal của họ, hoặc ghi thẳng ra file trên máy họ.
 - **Server** (`ssh hkmedi-vps`): việc thường (deploy dev, kiểm tra, xem log) thì làm rồi báo; việc xóa dữ liệu, đổi bảo mật, deploy product thì hỏi trước. **Không seed dữ liệu lên dev/product** khi user chưa yêu cầu (hiện 2 DB chỉ có `admin`). Quy trình deploy: DEPLOYMENT.md mục 0.
 - User báo "trình duyệt không thấy / không vào được" mà server đã kiểm tra đúng: sau 1–2 lần hướng dẫn xóa cache không hết thì **dừng đoán cache**, lấy bằng chứng trực tiếp (mã lỗi trên màn hình, DNS của chính mạng user: `nslookup <tên miền> <DNS của máy>`, `curl -v`). Từng gặp: mạng phát từ điện thoại giữ IP cũ của tên miền vài giờ sau khi đổi DNS.
+- **Làm xong / fix xong 1 việc có đổi code** (đã kiểm tra): luôn kết thúc bằng 2 nút chọn (công cụ `AskUserQuestion`), không hỏi bằng chữ: (1) **Push code + deploy lên dev**; (2) **Push code + deploy lên dev và production**. Bấm nút nào = đồng ý đúng các bước của nút đó cho lần đó (nút 2 gồm cả deploy product). Trong mô tả nút 2 ghi rõ product sẽ nhận thêm gì (commit còn chờ, migration). Nút 2: deploy dev trước, kiểm tra ổn mới lên product; dev lỗi thì dừng và báo.
 - Lệnh có thể chạy lâu / cần mạng (pull image, build): bình thường; Docker Desktop hay bị tắt sau khi máy khởi động lại — thấy lỗi `dockerDesktopLinuxEngine` thì bật Docker Desktop rồi chạy lại.
 
 ## Git: 1 người code, nhiều máy — chỉ dùng `main`
@@ -152,6 +153,16 @@ User chốt: **mọi lỗi phải được ghi lại và nói rõ lỗi gì, ở
 - **Thông báo kết quả thao tác = toast dùng chung** (user chốt, áp dụng mặc định mỗi khi được yêu cầu "hiện thông báo"): `import { toast } from "@/lib/toast"` rồi `toast.success("Đã lưu ...")` / `toast.error(getErrorDetail(err) ?? "Không ... được")` / `toast.warning(...)`. Hiện nổi ở cuối màn hình, trên cả Modal, tự ẩn (thành công 2,5s, lỗi 5s), rê chuột để giữ. `<Toaster />` đã gắn 1 lần ở `main.tsx` - không render thêm, không tự viết dải thông báo / state `notice` riêng trong trang. Ngoại lệ: lỗi kiểm tra dữ liệu của form (sai định dạng, thiếu trường) vẫn hiện ngay cạnh ô nhập. Đang dùng ở: Gửi yêu cầu phát triển (copy link, gửi / xóa / từ chối), đổi mật khẩu.
 - Chọn ngày: dùng `DateInput` (`components/ui/DateInput.tsx`, tiếng Việt dd/mm/yyyy, lịch T2..CN), không dùng `<input type="date">` (hiện theo ngôn ngữ trình duyệt).
 - Màu sắc: chỉ dùng thang màu `brand-*` định nghĩa ở `apps/frontend/tailwind.config.js` — xem mục "Màu thương hiệu HKMedi" bên dưới. Không tự thêm màu khác cho các phân hệ mới.
+
+## Điện thoại là ca dùng chính (áp dụng cho MỌI màn hình, kể cả màn mới)
+
+User chốt: **luôn phải tính tới người dùng trên điện thoại có tiện không**, "responsive" xếp chồng 1 cột là chưa đạt. Làm màn nào cũng thiết kế bản điện thoại (< 640px, `sm`) riêng, dùng lại component có sẵn:
+- **Danh sách chức năng / nhóm = lưới icon** 4 cột như màn hình điện thoại (`AppTile`; tên ngắn `shortTitle` trong `config/modules.ts`), không dùng thẻ to xếp 1 cột. Mô tả dài, ghim, phân quyền không nằm trên ô: đưa vào sheet quản lý (`ManageSheet`).
+- **Đầu trang:** 1 nút chính + nút "⋯" (`ActionMenu`) chứa các thao tác còn lại. Mỗi dòng danh sách cũng vậy: chạm vào dòng = việc hay làm nhất, thao tác khác nằm trong "⋯" (cùng điều kiện quyền với bản máy tính).
+- **Bộ lọc** thu sau `FilterButton` (hiện số bộ lọc đang bật), chỉ để ô tìm kiếm. Mục rỗng thì ẩn. Số liệu tổng gom 1 hàng nhỏ.
+- Bảng → danh sách gọn (`md`, bảng nhiều cột thì `lg`). `Modal` tự thành bảng trượt từ dưới lên, nút chân chia đều. Form dài: ô ngắn xếp 2 cột, nút Lưu luôn nằm trong tầm tay.
+- Vùng chạm từ 40px. Chữ trong ô nhập 16px (đã đặt chung ở `index.css`, nhỏ hơn thì iPhone tự phóng to). Không để chức năng nào chỉ dùng được bằng rê chuột. Số điện thoại là link `tel:`.
+- **Trước khi báo xong:** xem thật ở 360 và 390px (cả popup, menu, bộ lọc đang mở), không tràn ngang; rồi xem lại 768 và 1280px.
 
 ## Màu thương hiệu HKMedi (bộ nhận diện chính thức — follow chặt)
 

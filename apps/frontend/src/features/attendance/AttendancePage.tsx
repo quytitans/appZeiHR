@@ -103,11 +103,11 @@ export function AttendancePage() {
 
   return (
     <PageShell>
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
+        <div className="mb-4 flex items-center justify-between gap-3 sm:mb-6 sm:gap-4">
           <div>
             <h1 className="text-xl font-bold text-slate-900">Chấm công & Nghỉ phép</h1>
-            <p className="mt-1 text-sm text-slate-500">Theo dõi ngày nghỉ, giờ vào/ra và gửi yêu cầu của bạn.</p>
+            <p className="mt-1 hidden text-sm text-slate-500 sm:block">Theo dõi ngày nghỉ, giờ vào/ra và gửi yêu cầu của bạn.</p>
             {myEmployee && (
               <button
                 type="button"
@@ -119,14 +119,14 @@ export function AttendancePage() {
               </button>
             )}
           </div>
-          <Button onClick={() => setShowTicketModal(true)}>
+          <Button className="shrink-0" onClick={() => setShowTicketModal(true)}>
             <Icon name="plus" className="h-4 w-4" />
-            Tạo ticket của bạn
+            Tạo ticket<span className="-ml-1 hidden sm:inline">của bạn</span>
           </Button>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex gap-1 overflow-x-auto border-b border-slate-200 px-4" role="tablist">
+          <div className="no-scrollbar flex gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-200 px-2 sm:px-4" role="tablist">
             {tabs.map((t) => (
               <button
                 key={t}

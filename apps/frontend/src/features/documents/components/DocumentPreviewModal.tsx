@@ -39,7 +39,7 @@ export function DocumentPreviewModal({ target, onClose }: { target: PreviewTarge
   const fullscreen = useFullscreen(panelRef);
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center sm:p-6">
       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
       <div
         ref={panelRef}
@@ -47,10 +47,10 @@ export function DocumentPreviewModal({ target, onClose }: { target: PreviewTarge
         aria-modal="true"
         aria-label={`Xem trước ${target.title}`}
         className={`relative flex h-full w-full flex-col overflow-hidden bg-white shadow-2xl ${
-          fullscreen.isFullscreen ? "fixed inset-0 z-[60]" : "max-w-6xl rounded-2xl"
+          fullscreen.isFullscreen ? "fixed inset-0 z-[60]" : "max-w-6xl sm:rounded-2xl"
         }`}
       >
-        <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3">
+        <div className="flex items-center gap-2 border-b border-slate-200 py-2 pl-4 pr-1 sm:gap-3 sm:px-4 sm:py-3">
           <FileTypeIcon fileName={target.fileName} size="md" />
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-sm font-semibold text-slate-900" title={target.title}>
@@ -61,7 +61,7 @@ export function DocumentPreviewModal({ target, onClose }: { target: PreviewTarge
               {size && ` · ${size}`}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center sm:gap-1">
             {target.shareable && <CopyLinkButton documentId={target.id} />}
             <DownloadButton documentId={target.id} fileName={target.fileName} />
             <button
@@ -73,7 +73,7 @@ export function DocumentPreviewModal({ target, onClose }: { target: PreviewTarge
             >
               <Icon name={fullscreen.isFullscreen ? "minimize" : "maximize"} className="h-4 w-4" />
             </button>
-            <span className="mx-1 h-5 w-px bg-slate-200" aria-hidden="true" />
+            <span className="mx-1 hidden h-5 w-px bg-slate-200 sm:block" aria-hidden="true" />
             <button type="button" onClick={onClose} title="Đóng (Esc)" aria-label="Đóng" className={fileIconButton}>
               <Icon name="close" className="h-4 w-4" />
             </button>

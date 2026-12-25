@@ -22,7 +22,7 @@ export function Pagination({
   const to = Math.min(page * pageSize, total);
 
   return (
-    <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 sm:flex-row">
+    <div className="flex items-center justify-between gap-2 border-t border-slate-200 px-3 py-3 sm:px-4">
       <div className="flex items-center gap-2 text-sm text-slate-500">
         <span>
           {from}-{to} / {total}
@@ -45,19 +45,20 @@ export function Pagination({
           type="button"
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex h-10 w-10 items-center sm:h-8 sm:w-8 justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
           aria-label="Trang trước"
         >
           <Icon name="chevron-left" className="h-4 w-4" />
         </button>
-        <span className="min-w-[5.5rem] text-center text-sm text-slate-600">
-          Trang {page}/{totalPages}
+        <span className="min-w-[2.5rem] text-center text-sm text-slate-600 sm:min-w-[5.5rem]">
+          <span className="max-sm:sr-only">Trang </span>
+          {page}/{totalPages}
         </span>
         <button
           type="button"
           disabled={page >= totalPages}
           onClick={() => onPageChange(page + 1)}
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex h-10 w-10 items-center sm:h-8 sm:w-8 justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
           aria-label="Trang sau"
         >
           <Icon name="chevron-right" className="h-4 w-4" />

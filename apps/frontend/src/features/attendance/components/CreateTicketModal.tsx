@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { createLeaveRequest, getMyBalances, getMyWorkflow } from "@/api/attendance";
 import { Button } from "@/components/ui/Button";
+import { DateInput } from "@/components/ui/DateInput";
 import { Modal } from "@/components/ui/Modal";
 import { ApproverPicker } from "@/features/attendance/components/ApproverPicker";
 import { countLeaveDays } from "@/features/attendance/workflow";
@@ -158,28 +159,20 @@ export function CreateTicketModal({ me, onClose }: CreateTicketModalProps) {
               <label className={labelClass} htmlFor="start_date">
                 Từ ngày
               </label>
-              <input
-                id="start_date"
-                type="date"
-                required
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className={inputClass}
-              />
+              <DateInput id="start_date" label="Từ ngày" value={startDate} onChange={setStartDate} inputClassName="py-2" />
             </div>
             <div>
               <label className={labelClass} htmlFor="end_date">
                 Đến ngày
               </label>
-              <input
+              <DateInput
                 id="end_date"
-                type="date"
+                label="Đến ngày"
                 value={isHalfDay ? startDate : endDate}
                 min={startDate || undefined}
-                required={!isHalfDay}
                 disabled={isHalfDay}
-                onChange={(e) => setEndDate(e.target.value)}
-                className={`${inputClass} disabled:bg-slate-50 disabled:text-slate-400`}
+                onChange={setEndDate}
+                inputClassName="py-2"
               />
             </div>
             <label className="flex items-center gap-2 text-sm text-slate-600 sm:col-span-2">
@@ -224,12 +217,12 @@ export function CreateTicketModal({ me, onClose }: CreateTicketModalProps) {
               <label className={labelClass} htmlFor="fix_date">
                 Ngày cần giải trình
               </label>
-              <input
+              <DateInput
                 id="fix_date"
-                type="date"
+                label="Ngày cần giải trình"
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className={inputClass}
+                onChange={setStartDate}
+                inputClassName="py-2"
               />
             </div>
             <div>

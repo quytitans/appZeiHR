@@ -12,7 +12,9 @@ import {
   listPositions,
 } from "@/api/personnel";
 import { PageShell } from "@/components/layout/PageShell";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 import { Button } from "@/components/ui/Button";
+import { FilterButton, filterPanelClass } from "@/components/ui/FilterButton";
 import { Icon } from "@/components/ui/Icon";
 import { Pagination } from "@/components/ui/Pagination";
 import { EmployeeDocumentsModal } from "@/features/personnel/components/EmployeeDocumentsModal";
@@ -101,6 +103,7 @@ export function PersonnelPage() {
   const debouncedSearch = useDebouncedValue(searchInput, 300);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [documentsEmployee, setDocumentsEmployee] = useState<Employee | null>(null);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
 
@@ -207,18 +210,43 @@ export function PersonnelPage() {
   }
 
   const employees = data?.items ?? [];
+  const activeFilters = [departmentParam, positionParam, status].filter(Boolean).length;
 
   return (
     <PageShell>
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+      <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
+        <div className="mb-4 flex items-center justify-between gap-3 sm:mb-6 sm:gap-4">
+          <div className="min-w-0">
             <h1 className="text-xl font-bold text-slate-900">Hồ sơ nhân sự</h1>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="text-sm text-slate-500 sm:mt-1">
               {data ? `${data.total} nhân viên` : "Đang tải danh sách nhân viên..."}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          {/* Điện thoại: chỉ giữ nút chính, việc phụ nằm trong "⋯" */}
+          <div className="flex shrink-0 gap-2 sm:hidden">
+            {canManage && (
+              <Button onClick={() => setShowCreateModal(true)} aria-label="Thêm nhân viên" className="!px-3">
+                <Icon name="plus" className="h-4 w-4" />
+                Thêm
+              </Button>
+            )}
+            <ActionMenu
+              variant="outline"
+              title="Hồ sơ nhân sự"
+              items={[
+                canManage && { icon: "upload", label: "Nhập từ file Excel", onClick: () => setShowImportModal(true) },
+                !!perms?.can_export && {
+                  icon: "download",
+                  label: exporting ? "Đang xuất..." : "Xuất Excel",
+                  onClick: handleExport,
+                  disabled: exporting || !data?.total,
+                },
+                isAdmin && { icon: "database", label: "Phòng ban & chức vụ", onClick: () => setShowOrgModal(true) },
+                isAdmin && { icon: "shield", label: "Phân quyền", onClick: () => setShowAccessModal(true) },
+              ]}
+            />
+          </div>
+          <div className="hidden flex-wrap justify-end gap-2 sm:flex">
             {isAdmin && (
               <Button variant="secondary" onClick={() => setShowAccessModal(true)}>
                 <Icon name="shield" className="h-4 w-4" />
@@ -262,7 +290,8 @@ export function PersonnelPage() {
         />
 
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:flex-wrap">
+          <div className="flex flex-col gap-2 border-b border-slate-200 p-3 sm:flex-row sm:flex-wrap sm:gap-3 sm:p-4">
+            <div className="flex gap-2 sm:contents">
             <div className="relative w-full sm:max-w-sm">
               <Icon
                 name="search"
@@ -275,6 +304,9 @@ export function PersonnelPage() {
                 className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
               />
             </div>
+            <FilterButton open={showFilters} count={activeFilters} onClick={() => setShowFilters((v) => !v)} />
+            </div>
+            <div className={filterPanelClass(showFilters)}>
             <select
               value={departmentParam}
               onChange={(e) => updateParams({ department: e.target.value || undefined, page: undefined })}
@@ -334,6 +366,7 @@ export function PersonnelPage() {
                 )),
               )}
             </select>
+            </div>
           </div>
 
           {period && (

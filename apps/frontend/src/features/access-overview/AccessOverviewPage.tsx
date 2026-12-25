@@ -132,7 +132,7 @@ function Section({
 }) {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <header className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
+      <header className="flex items-start gap-3 border-b border-slate-100 px-4 py-3 sm:px-5 sm:py-4">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
           <Icon name={icon} className="h-4 w-4" />
         </span>
@@ -163,20 +163,22 @@ function Row({
   actions: ReactNode;
 }) {
   return (
-    <li className="grid grid-cols-1 gap-2 px-5 py-3 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)_7rem_auto] md:items-center md:gap-4">
+    <li className="grid grid-cols-1 gap-2 px-4 py-3 sm:px-5 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)_7rem_auto] md:items-center md:gap-4">
       <div className="min-w-0">
         <p className="text-sm font-medium text-slate-900">{name}</p>
         {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
       </div>
-      <div className="min-w-0">{who}</div>
-      <div>{status}</div>
+      <div className="flex flex-wrap items-center gap-1.5 md:contents">
+        <div className="min-w-0">{who}</div>
+        <div>{status}</div>
+      </div>
       <div className="flex flex-wrap items-center gap-1 md:justify-end">{actions}</div>
     </li>
   );
 }
 
 const actionClass =
-  "inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
+  "inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors max-sm:min-h-[2.5rem] max-sm:px-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
 
 function EditButton({ onClick, label = "Sửa quyền" }: { onClick: () => void; label?: string }) {
   return (
@@ -299,14 +301,14 @@ export function AccessOverviewPage() {
 
   return (
     <PageShell>
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
+        <div className="mb-4 flex items-center justify-between gap-3 sm:mb-6 sm:items-end sm:gap-4">
           <div>
             <h1 className="flex items-center gap-2 text-xl font-bold text-slate-900">
               <Icon name="shield" className="h-5 w-5 text-brand-700" />
               Quản lý phân quyền
             </h1>
-            <p className="mt-1 max-w-3xl text-sm text-slate-500">
+            <p className="mt-1 hidden max-w-3xl text-sm text-slate-500 sm:block">
               Hiện trạng mọi chỗ có nút Phân quyền trong hệ thống. Sửa ở đây hay ở từng trang là một: dùng chung dữ liệu,
               lưu ở đâu thì cả hai nơi cùng cập nhật. Quản trị hệ thống luôn có mọi quyền. Chức năng không có nút Phân
               quyền là công khai theo thiết kế nên không hiện ở đây.
@@ -314,13 +316,13 @@ export function AccessOverviewPage() {
           </div>
           <div className="flex shrink-0 items-center gap-3">
             {query.dataUpdatedAt > 0 && (
-              <span className="text-xs text-slate-400">
+              <span className="hidden text-xs text-slate-400 sm:inline">
                 Cập nhật lúc {new Date(query.dataUpdatedAt).toLocaleTimeString("vi-VN")}
               </span>
             )}
-            <Button variant="secondary" onClick={() => query.refetch()} disabled={query.isFetching}>
+            <Button variant="secondary" onClick={() => query.refetch()} disabled={query.isFetching} aria-label="Làm mới" className="max-sm:!px-3">
               <Icon name={query.isFetching ? "spinner" : "refresh"} className={`h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`} />
-              Làm mới
+              <span className="hidden sm:inline">Làm mới</span>
             </Button>
           </div>
         </div>
@@ -338,17 +340,18 @@ export function AccessOverviewPage() {
 
         {data && names && (
           <>
-            <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <div className="mb-4 grid grid-cols-5 gap-1.5 sm:mb-5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
               {[
-                { label: "Mục được quản lý", value: stats.total, tone: "text-slate-900" },
-                { label: "Đã tùy chỉnh", value: stats.custom, tone: "text-brand-700" },
-                { label: "Đang chặn tất cả", value: stats.blocked, tone: "text-red-700" },
-                { label: "Tài liệu giới hạn riêng", value: stats.restrictedDocs, tone: "text-brand-700" },
-                { label: "Tài liệu tạm khóa", value: stats.lockedDocs, tone: "text-amber-700" },
+                { label: "Mục được quản lý", short: "Tổng", value: stats.total, tone: "text-slate-900" },
+                { label: "Đã tùy chỉnh", short: "Tùy chỉnh", value: stats.custom, tone: "text-brand-700" },
+                { label: "Đang chặn tất cả", short: "Chặn", value: stats.blocked, tone: "text-red-700" },
+                { label: "Tài liệu giới hạn riêng", short: "Giới hạn", value: stats.restrictedDocs, tone: "text-brand-700" },
+                { label: "Tài liệu tạm khóa", short: "Khóa", value: stats.lockedDocs, tone: "text-amber-700" },
               ].map((s) => (
-                <div key={s.label} className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-                  <p className={`text-2xl font-bold tabular-nums ${s.tone}`}>{s.value}</p>
-                  <p className="text-xs text-slate-500">{s.label}</p>
+                <div key={s.label} className="rounded-xl border border-slate-200 bg-white px-1 py-2 shadow-sm max-sm:text-center sm:px-4 sm:py-3">
+                  <p className={`text-lg font-bold leading-6 tabular-nums sm:text-2xl ${s.tone}`}>{s.value}</p>
+                  <p className="truncate text-[11px] text-slate-500 sm:hidden">{s.short}</p>
+                  <p className="hidden text-xs text-slate-500 sm:block">{s.label}</p>
                 </div>
               ))}
             </div>
@@ -376,7 +379,7 @@ export function AccessOverviewPage() {
                     type="button"
                     onClick={() => setFilter(value)}
                     aria-pressed={filter === value}
-                    className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
+                    className={`rounded-md px-3 py-1.5 font-medium max-sm:flex-1 max-sm:whitespace-nowrap max-sm:px-1 max-sm:py-2 transition-colors ${
                       filter === value ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-50"
                     }`}
                   >

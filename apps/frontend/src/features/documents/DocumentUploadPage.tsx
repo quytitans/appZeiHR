@@ -296,7 +296,7 @@ export function DocumentUploadPage() {
 
   return (
     <PageShell>
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
         <nav className="mb-3 flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
           <Link to="/documents" className="hover:text-brand-700 hover:underline">
             Tài liệu văn bản ban hành
@@ -308,10 +308,10 @@ export function DocumentUploadPage() {
           <Icon name="chevron-right" className="h-3.5 w-3.5" />
           <span className="font-medium text-slate-700">Upload tài liệu</span>
         </nav>
-        <h1 className="mb-6 text-xl font-bold text-slate-900">Upload tài liệu</h1>
+        <h1 className="mb-3 text-xl font-bold text-slate-900 sm:mb-6">Upload tài liệu</h1>
 
         <form onSubmit={handleSubmit} noValidate className="space-y-6">
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="font-semibold text-slate-900">

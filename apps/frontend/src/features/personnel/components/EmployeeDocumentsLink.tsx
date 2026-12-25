@@ -29,7 +29,9 @@ export function EmployeeDocumentsLink({ employee, onView, canView = true }: Empl
       className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:text-brand-800 hover:underline"
     >
       <Icon name="file-pdf" className="h-4 w-4" />
-      Xem tài liệu ({count})
+      <span>
+        <span className="max-sm:hidden">Xem </span>tài liệu ({count})
+      </span>
     </button>
   );
 }

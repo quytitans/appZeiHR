@@ -15,11 +15,11 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:h-16 sm:px-6 lg:px-8">
         <Link to="/" className="flex items-center gap-3" aria-label="HKMedi One - Trang chủ">
-          <BrandLogo className="h-9 w-auto" />
-          <span className="h-8 w-px bg-slate-200" aria-hidden="true" />
-          <div className="leading-tight">
+          <BrandLogo className="h-8 w-auto sm:h-9" />
+          <span className="hidden h-8 w-px bg-slate-200 sm:block" aria-hidden="true" />
+          <div className="hidden leading-tight sm:block">
             <p className="text-sm font-bold tracking-wide text-brand-700">One</p>
             <p className="text-xs text-slate-500">Nền tảng nội bộ</p>
           </div>
@@ -51,8 +51,10 @@ export function Header() {
                 </span>
               </span>
             </NavLink>
+            {/* Điện thoại: nút Đăng xuất nằm cuối trang Thông tin cá nhân (bấm ảnh đại diện) */}
             <Button
               variant="secondary"
+              className="hidden sm:inline-flex"
               onClick={() => {
                 logout();
                 navigate("/");

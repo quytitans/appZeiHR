@@ -25,7 +25,7 @@ export function EmployeeCardList({
   return (
     <div className="divide-y divide-slate-100 md:hidden">
       {employees.map((employee) => (
-        <div key={employee.id} className="flex gap-3 px-4 py-3.5">
+        <div key={employee.id} className="flex gap-3 px-3 py-3 sm:px-4">
           <EmployeeAvatar
             fullName={employee.full_name}
             sizeRem={2.5}
@@ -41,23 +41,32 @@ export function EmployeeCardList({
                   canView={canViewDetail}
                   className="block truncate text-sm font-semibold"
                 />
-                <p className="text-xs text-slate-500">
+                <p className="truncate text-xs text-slate-500">
                   {[employee.employee_code, employee.position?.title].filter(Boolean).join(" · ")}
                 </p>
               </div>
-              <StatusBadge status={employee.status} probationOverdue={employee.probation_overdue} />
+              <span className="shrink-0 whitespace-nowrap">
+                <StatusBadge status={employee.status} probationOverdue={employee.probation_overdue} />
+              </span>
             </div>
-            <dl className="mt-2 space-y-1 text-xs text-slate-500">
-              {employee.phone && <dd>{employee.phone}</dd>}
-              {employee.department?.name && <dd>{employee.department.name}</dd>}
-            </dl>
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <EmployeeDocumentsLink employee={employee} onView={onViewDocuments} canView={canViewFiles} />
+            {employee.department?.name && <p className="truncate text-xs text-slate-500">{employee.department.name}</p>}
+            <div className="mt-1 flex min-h-[2.25rem] flex-wrap items-center gap-x-4">
+              {employee.phone && (
+                <a
+                  href={`tel:${employee.phone}`}
+                  className="inline-flex min-h-[2.25rem] items-center text-sm font-medium text-brand-700 active:underline"
+                >
+                  {employee.phone}
+                </a>
+              )}
+              {employee.document_count > 0 && (
+                <EmployeeDocumentsLink employee={employee} onView={onViewDocuments} canView={canViewFiles} />
+              )}
               {canEdit && (
                 <button
                   type="button"
                   onClick={() => onEdit?.(employee)}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
+                  className="ml-auto inline-flex min-h-[2.25rem] items-center gap-1 rounded-lg px-2 text-sm font-medium text-brand-700 hover:bg-brand-50"
                 >
                   <Icon name="edit" className="h-3.5 w-3.5" />
                   Sửa

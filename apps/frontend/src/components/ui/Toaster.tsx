@@ -60,7 +60,7 @@ export function Toaster() {
   const items = useToastStore((s) => s.items);
   if (items.length === 0) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-[70] flex flex-col items-center gap-2 px-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-[70] flex flex-col items-center gap-2 px-4">
       {items.map((item) => (
         <ToastCard key={item.id} item={item} />
       ))}

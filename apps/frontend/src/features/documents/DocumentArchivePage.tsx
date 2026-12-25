@@ -523,7 +523,7 @@ export function DocumentArchivePage() {
 
   return (
     <PageShell>
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
         <nav className="mb-3 flex items-center gap-1.5 text-sm text-slate-500">
           <Link to="/documents" className="hover:text-brand-700 hover:underline">
             {ROOT_NAME}
@@ -531,7 +531,7 @@ export function DocumentArchivePage() {
           <Icon name="chevron-right" className="h-3.5 w-3.5" />
           <span className="font-medium text-slate-700">Lưu trữ</span>
         </nav>
-        <div className="mb-6 flex items-center gap-3">
+        <div className="mb-4 flex items-center gap-3 sm:mb-6">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
             <Icon name="trash" className="h-6 w-6" />
           </span>
