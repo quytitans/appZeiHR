@@ -17,7 +17,7 @@ Server: hosting **thứ 2** (`ssh hkmedi-vps`, xem CLAUDE.md mục "Server produ
 
 `SECRET_KEY` **bắt buộc khác nhau**: dùng chung thì token đăng nhập ở dev dùng được ở product.
 
-**Trạng thái (2026-12-25):** cả 2 môi trường đang chạy, HTTPS Let's Encrypt (Caddy tự gia hạn), DNS ở AZDIGI (`ns1/ns2.azdigi.com`, bản ghi A `@`, `dev` + CNAME `www`, TTL 300). dev chạy image `main`, product chạy `sha-3334ce1`. Cả 2 DB đã seed theo yêu cầu: 14 nhóm tài liệu, 5 phòng ban, 6 chức danh (gọi riêng từng hàm trong `seed_company_data.py`); nhân sự do user tự nhập bằng Excel trên web. Không xóa chức danh CEO: xóa thì danh sách quyền trống = ai cũng xem được. **Không seed thêm** khi chưa được yêu cầu. Thư mục Drive: dev = `HKmediOne_DevLayer`, product = `HKmediOne_ProductionLayer`, máy dev local = thư mục riêng (không dùng chung với product). Backup DB cron 2h sáng, giữ 14 ngày, **chưa chép ra ngoài VPS**. Việc còn tồn: Publish app Google OAuth (token Testing hết hạn ~29/12), backup ra ngoài VPS.
+**Trạng thái (2026-12-25):** cả 2 môi trường đang chạy, HTTPS Let's Encrypt (Caddy tự gia hạn), DNS ở AZDIGI (`ns1/ns2.azdigi.com`, bản ghi A `@`, `dev` + CNAME `www`, TTL 300). dev chạy image `main`, product chạy `sha-3334ce1`. Cả 2 DB đã seed theo yêu cầu: 14 nhóm tài liệu, 5 phòng ban, 6 chức danh (gọi riêng từng hàm trong `seed_company_data.py`); nhân sự do user tự nhập bằng Excel trên web. Không xóa chức danh CEO: xóa thì danh sách quyền trống = ai cũng xem được. **Không seed thêm** khi chưa được yêu cầu. Thư mục Drive: dev = `HKmediOne_DevLayer`, product = `HKmediOne_ProductionLayer`, máy dev local = thư mục riêng (không dùng chung với product). Backup DB cron 2h sáng, giữ 14 ngày, **chưa chép ra ngoài VPS**. Việc còn tồn: backup ra ngoài VPS.
 
 **Bố trí trên server** (`/opt/hkmedi`, chủ sở hữu `deploy`):
 ```
@@ -124,12 +124,12 @@ Cách lấy từng giá trị: README mục "Cấu hình Google Drive". Phần d
 
 **Biến cần đặt trên hosting** (trong secret manager, không commit): `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REFRESH_TOKEN`, `GOOGLE_DRIVE_FOLDER_ID`. Giá trị không cần dấu `""`. Đổi biến xong phải tạo lại container (`docker compose up -d backend` hoặc redeploy), `restart` không nạp lại.
 
-**Publish app Google trước khi chạy thật.** App OAuth ở chế độ *Testing* thì refresh token hết hạn sau 7 ngày, upload và tải file sẽ ngừng. Trạng thái ngày 22/12/2026: đang *Testing*, token hiện tại hết hạn khoảng **29/12/2026**. Để publish:
+**App Google đã publish (*In production*) ngày 26/12/2026**, cả 3 môi trường (local, dev, product) dùng chung 1 refresh token **không giới hạn thời gian**; `python scripts/google_drive.py check` in ra hạn của token. Đừng bấm *Back to testing*: ở chế độ *Testing* token hết hạn sau 7 ngày. Token vẫn mất hiệu lực nếu gỡ quyền app trong tài khoản Google hoặc 6 tháng không dùng. Các bước đã làm, để làm lại khi cần:
 1. **Google Auth Platform → Branding**: Application home page = `https://hkmedione.com/about.html`, Privacy policy link = `https://hkmedione.com/privacy.html`, Authorized domains = `hkmedione.com` → Save. (Hai ô link trống ngày 22/12, nhiều khả năng là lý do nút *Publish app* bị khóa.) Hai trang này là file tĩnh tiếng Anh ở `apps/frontend/public/`; đổi cách app lưu dữ liệu hay dùng Google Drive thì phải sửa `privacy.html` cho khớp.
 2. **Audience → Publish app**, trạng thái chuyển thành *In production*.
 3. Chạy lại `auth` để lấy refresh token mới, vì token cấp lúc *Testing* vẫn hết hạn.
 
-**Lấy token cho server:** lệnh `auth` cần trình duyệt và dán địa chỉ `localhost:8765`, nên chạy trên máy dev rồi chép token sang biến môi trường của hosting. Sau đó chạy `python scripts/google_drive.py check` ngay trên server.
+**Lấy token cho server:** lệnh `auth` cần trình duyệt và dán địa chỉ `localhost:8765`, nên chạy trên máy dev rồi chép token sang biến môi trường của hosting, token được ghi vào `apps/backend/secrets/google_token.env` (không in ra màn hình, không vào git), chép xong thì xóa file. Sau đó chạy `python scripts/google_drive.py check` ngay trên server.
 
 **Tách production khỏi dev:** dùng thư mục Drive riêng, tốt nhất là tài khoản và OAuth client riêng. Dùng chung thì xóa vĩnh viễn hoặc thử nghiệm ở dev có thể đụng tới file thật.
 

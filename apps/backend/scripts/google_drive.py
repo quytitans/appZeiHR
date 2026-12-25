@@ -1,13 +1,17 @@
 """Công cụ cấu hình Google Drive cho phần Tài liệu văn bản ban hành.
 
-  python scripts/google_drive.py auth    Đăng nhập OAuth, in ra các dòng để dán vào .env. Dùng thư mục trong
+  python scripts/google_drive.py auth    Đăng nhập OAuth, ghi mã mới vào secrets/google_token.env (không in ra
+                                         màn hình) để chép vào .env. Dùng thư mục trong
                                          GOOGLE_DRIVE_FOLDER_ID; để trống thì tự tạo thư mục mới
-  python scripts/google_drive.py check   Thử upload + tải về + xóa 1 file nhỏ bằng cấu hình hiện tại
+  python scripts/google_drive.py check   Thử upload + tải về + xóa 1 file nhỏ bằng cấu hình hiện tại,
+                                         báo hạn của mã kết nối
 """
 
 import io
 import os
 import sys
+from datetime import datetime, timedelta
+from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -15,12 +19,27 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import httpx
 
 from app.common import google_drive
+from app.common.dates import VN_TIMEZONE
 from app.core.config import settings
 
 REDIRECT_URI = "http://localhost:8765"
 # Chỉ truy cập file do chính app tạo ra - đủ dùng khi thư mục cũng do app tạo. Thư mục có sẵn thì app
 # không nhìn thấy bằng quyền này, phải xin quyền Drive đầy đủ (google_drive.SCOPE).
 APP_FILES_SCOPE = "https://www.googleapis.com/auth/drive.file"
+
+
+# Thư mục secrets/ không vào git, không vào image
+TOKEN_FILE = Path(__file__).resolve().parent.parent / "secrets" / "google_token.env"
+
+
+def _print_expiry(token_response: dict) -> None:
+    """Google chỉ trả refresh_token_expires_in khi mã có hạn (app Testing: 7 ngày; hoặc cấp quyền có thời hạn)."""
+    seconds = token_response.get("refresh_token_expires_in")
+    if seconds:
+        until = datetime.now(VN_TIMEZONE) + timedelta(seconds=seconds)
+        print(f"Hạn mã kết nối: {until:%d/%m/%Y %H:%M} (giờ VN) - sau đó phải chạy lại auth")
+    else:
+        print("Hạn mã kết nối: không giới hạn")
 
 
 def _use_existing_folder(headers: dict[str, str], folder_id: str) -> None:
@@ -94,10 +113,17 @@ def auth() -> None:
     else:
         new_folder_id = _create_folder(headers)
 
-    print("\n3. Dán (các) dòng này vào .env (giữ bí mật), rồi chạy: docker compose up -d backend\n")
-    print(f"GOOGLE_OAUTH_REFRESH_TOKEN={tokens['refresh_token']}")
+    lines = [f"GOOGLE_OAUTH_REFRESH_TOKEN={tokens['refresh_token']}"]
     if not folder_id:
-        print(f"GOOGLE_DRIVE_FOLDER_ID={new_folder_id}")
+        lines.append(f"GOOGLE_DRIVE_FOLDER_ID={new_folder_id}")
+    TOKEN_FILE.parent.mkdir(exist_ok=True)
+    TOKEN_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    TOKEN_FILE.chmod(0o600)
+
+    print()
+    _print_expiry(tokens)
+    print("\n3. XONG. Mã mới đã ghi vào apps/backend/secrets/google_token.env (giữ bí mật).")
+    print("   Chép vào .env của từng môi trường, tạo lại backend, chạy check, rồi xóa file này.")
 
 
 def check() -> None:
@@ -109,6 +135,10 @@ def check() -> None:
         print("Tải về:", "OK" if downloaded == content else "SAI NỘI DUNG")
         google_drive.delete_file(file.id)
         print("Xóa: OK")
+        if settings.GOOGLE_OAUTH_REFRESH_TOKEN:
+            response = httpx.post(google_drive.TOKEN_URL, data=google_drive._token_request_body())
+            response.raise_for_status()
+            _print_expiry(response.json())
     except google_drive.DriveError as exc:
         sys.exit(f"LỖI: {exc}")
 

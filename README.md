@@ -107,7 +107,7 @@ Chọn **một** trong hai cách.
    docker compose exec backend python scripts/google_drive.py auth
    ```
 
-7. Dán (các) dòng được in ra vào `.env`.
+7. Chép (các) dòng trong `apps/backend/secrets/google_token.env` vào `.env`, rồi xóa file đó.
 
 ### Cách B: service account + Shared Drive (chỉ Google Workspace)
 
