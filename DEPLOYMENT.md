@@ -17,7 +17,7 @@ Server: hosting **thứ 2** (`ssh hkmedi-vps`, xem CLAUDE.md mục "Server produ
 
 `SECRET_KEY` **bắt buộc khác nhau**: dùng chung thì token đăng nhập ở dev dùng được ở product.
 
-**Trạng thái (2026-12-25):** cả 2 môi trường đang chạy, HTTPS Let's Encrypt (Caddy tự gia hạn), DNS ở AZDIGI (`ns1/ns2.azdigi.com`, bản ghi A `@`, `dev` + CNAME `www`, TTL 300). dev chạy image `main`, product chạy `sha-3334ce1`. Cả 2 DB đã seed theo yêu cầu: 14 nhóm tài liệu, 5 phòng ban, 6 chức danh (gọi riêng từng hàm trong `seed_company_data.py`); nhân sự do user tự nhập bằng Excel trên web. Không xóa chức danh CEO: xóa thì danh sách quyền trống = ai cũng xem được. **Không seed thêm** khi chưa được yêu cầu. Thư mục Drive: dev = `HKmediOne_DevLayer`, product = `HKmediOne_ProductionLayer`, máy dev local = thư mục riêng (không dùng chung với product). Backup DB cron 2h sáng, giữ 14 ngày, **chưa chép ra ngoài VPS**. Việc còn tồn: backup ra ngoài VPS.
+**Trạng thái (2026-12-25):** cả 2 môi trường đang chạy, HTTPS Let's Encrypt (Caddy tự gia hạn), DNS ở AZDIGI (`ns1/ns2.azdigi.com`, bản ghi A `@`, `dev` + CNAME `www`, TTL 300). dev chạy image `main`, product chạy `sha-3334ce1`. Cả 2 DB đã seed theo yêu cầu: 14 nhóm tài liệu, 5 phòng ban, 6 chức danh (gọi riêng từng hàm trong `seed_company_data.py`); nhân sự do user tự nhập bằng Excel trên web. Không xóa chức danh CEO: xóa thì danh sách quyền trống = ai cũng xem được. **Không seed thêm** khi chưa được yêu cầu. Thư mục Drive: dev = `HKmediOne_DevLayer`, product = `HKmediOne_ProductionLayer`, máy dev local = thư mục riêng (không dùng chung với product). Backup DB cron 2h sáng, mã hóa rồi đưa lên Google Drive, giữ 14 ngày (mục "Sao lưu" bên dưới).
 
 **Bố trí trên server** (`/opt/hkmedi`, chủ sở hữu `deploy`):
 ```
@@ -25,7 +25,7 @@ Server: hosting **thứ 2** (`ssh hkmedi-vps`, xem CLAUDE.md mục "Server produ
 /opt/hkmedi/shared.env      mật khẩu root MySQL            (quyền 600)
 /opt/hkmedi/dev/.env        cấu hình môi trường dev        (quyền 600)
 /opt/hkmedi/product/.env    cấu hình môi trường product    (quyền 600)
-/opt/hkmedi/backups/        backup DB hằng ngày, giữ 14 ngày
+/opt/hkmedi/backups/        backup.log + bản backup chưa gửi được lên Drive (bình thường không có)
 ```
 - `deploy/docker-compose.shared.yml`: 1 MySQL (tinh chỉnh cho 2GB, không mở cổng ra ngoài) + Caddy (HTTPS tự động, cổng 80/443).
 - `deploy/docker-compose.app.yml`: backend + frontend của **1** môi trường; chạy 2 lần với 2 file `.env` (project `hkmedi-dev`, `hkmedi-product`).
@@ -50,6 +50,17 @@ File trong `deploy/` (compose, Caddyfile, script) lấy từ `/opt/hkmedi/app`, 
 - Sau khi đổi `.env`: `deploy.sh <env>` (tạo lại container mới nạp giá trị), rồi kiểm tra Drive: `docker exec hkmedi-<env>-backend-1 python scripts/google_drive.py check`.
 - Xem giá trị trên server (vd mật khẩu admin ban đầu): `ssh hkmedi-vps 'grep ADMIN_INITIAL_PASSWORD /opt/hkmedi/product/.env'` — chạy trong terminal của chính bạn, không dán kết quả vào chat.
 - Giữ 1 bản sao `.env` product trong trình quản lý mật khẩu: file này không nằm trong backup DB, mất VPS cần nó để dựng lại.
+
+**Sao lưu** (`deploy/backup.sh`, cron 2h sáng cả 2 môi trường + tự chạy trước mỗi lần deploy product):
+- Dump MySQL → nén → mã hóa AES-256 bằng khóa công khai `deploy/backup-public.pem` → đưa lên Drive, thư mục riêng `HKmediOne_Backup` (app tự tạo, tách khỏi thư mục tài liệu) → kiểm tra md5 → **xóa bản trên server**. Bản trên Drive giữ 14 ngày, luôn chừa ít nhất 7 bản mới nhất mỗi môi trường (`apps/backend/scripts/drive_backup.py`).
+- Drive lỗi: bản đã mã hóa ở lại `/opt/hkmedi/backups`, lần sau tự gửi lại; lỗi hiện trong Nhật ký lỗi của môi trường đó.
+- **Khóa riêng** `hkmedi-backup-private-key.pem` do user giữ (trình quản lý mật khẩu), không có trên server, không vào git. **Mất khóa này là không mở được bản sao lưu nào.** Đổi khóa: sinh cặp mới, thay `backup-public.pem`, giữ khóa cũ tới khi bản cũ hết hạn.
+- Không gồm: file tài liệu (đã nằm trên Drive), ảnh đại diện, file `.env`.
+- Khôi phục (máy có khóa riêng): tải file `.enc` từ Drive về, rồi
+  ```bash
+  openssl cms -decrypt -binary -inform DER -in <file>.sql.gz.enc -inkey hkmedi-backup-private-key.pem -out backup.sql.gz
+  ```
+  Khôi phục vào **database tạm** để xem trước; chỉ ghi đè DB thật khi user đồng ý. File `.sql.gz` đã mở chứa CCCD, lương: dùng xong xóa ngay.
 
 ## 1. Danh sách biến môi trường
 

@@ -59,11 +59,12 @@
         <li>
           <strong>What the app accesses:</strong> the app asks for Google Drive permission so that it can store files in
           a Drive folder chosen by the administrator. This permission technically covers the whole Drive of the connected
-          account, but the app works only with that folder, the files it has stored, and Drive files whose links an
-          administrator chooses to import.
+          account, but the app works only with that folder, its backup folder, the files it has stored, and
+          Drive files whose links an administrator chooses to import.
         </li>
         <li>
-          <strong>What the app does:</strong> it uploads, displays, downloads and deletes those files. To preview Word,
+          <strong>What the app does:</strong> it uploads, displays, downloads and deletes those files, and stores
+          its own encrypted database backups in a separate folder. To preview Word,
           Excel and PowerPoint files, it uses Google Drive to create a PDF copy.
         </li>
         <li>
@@ -88,8 +89,8 @@
 
       <h2>Where data is kept and who can see it</h2>
       <p>
-        The database and profile photos are kept on a server rented from a hosting provider. Uploaded files are kept in
-        Google Drive. Connections to the app are encrypted with HTTPS. Administrators decide who can see each function
+        The database and profile photos are kept on a server rented from a hosting provider. Uploaded files are
+        kept in Google Drive. Database backups are encrypted before they are stored in Google Drive. Connections to the app are encrypted with HTTPS. Administrators decide who can see each function
         and document, and employees can always see their own record. We may also disclose data when the law requires it.
       </p>
 

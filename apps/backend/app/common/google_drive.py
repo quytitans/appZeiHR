@@ -180,14 +180,16 @@ def _received_bytes(response: httpx.Response) -> int:
     return int(received.rsplit("-", 1)[1]) + 1 if received else 0
 
 
-def upload_file(file: BinaryIO, size: int, name: str, mime_type: str) -> DriveFile:
+def upload_file(
+    file: BinaryIO, size: int, name: str, mime_type: str, *, folder_id: str | None = None
+) -> DriveFile:
     """Upload theo giao thức resumable: đứt giữa chừng thì gửi tiếp từ byte đã nhận, không tạo file trùng."""
     start = _request(
         "POST",
         UPLOAD_URL,
         params={"uploadType": "resumable", "supportsAllDrives": "true", "fields": "id,webViewLink"},
         headers={"X-Upload-Content-Type": mime_type, "X-Upload-Content-Length": str(size)},
-        json={"name": name, "mimeType": mime_type, "parents": [settings.GOOGLE_DRIVE_FOLDER_ID]},
+        json={"name": name, "mimeType": mime_type, "parents": [folder_id or settings.GOOGLE_DRIVE_FOLDER_ID]},
     )
     if start.status_code != 200:
         raise _to_error(start)
