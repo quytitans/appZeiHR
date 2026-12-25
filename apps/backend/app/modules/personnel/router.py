@@ -171,6 +171,7 @@ SENSITIVE_FIELDS = (
     "contract_number", "contract_renewal_date", "last_salary_raise_date", "current_salary",
     "social_insurance_status", "social_insurance_start_date", "hs_national_id", "hs_resume",
     "hs_health_certificate", "hs_degree", "hs_birth_certificate", "hs_residence", "hs_job_application",
+    "hs_extra",
 )
 
 

@@ -31,6 +31,13 @@ def _date(value: date | None) -> str:
     return value.strftime("%d/%m/%Y") if value else ""
 
 
+def _extra_records(e: Employee) -> str:
+    """Giấy tờ tự thêm khác nhau giữa các nhân viên -> gộp 1 cột: "Bằng lái xe: Đủ; Lý lịch tư pháp: Thiếu"."""
+    return "; ".join(
+        f"{r['name']}: {RECORD_LABELS[r['status']]}" if r.get("status") else r["name"] for r in e.hs_extra or []
+    )
+
+
 # Tên và thứ tự cột theo file danh sách nhân sự của công ty
 COLUMNS: list[Column] = [
     ("Phòng ban / Team", lambda e: e.department.name if e.department else "", 22, False),
@@ -71,6 +78,7 @@ COLUMNS: list[Column] = [
     ("HS - Giấy khai sinh", lambda e: RECORD_LABELS.get(e.hs_birth_certificate or "", ""), 12, True),
     ("HS - Xác nhận cư trú", lambda e: RECORD_LABELS.get(e.hs_residence or "", ""), 12, True),
     ("HS - Đơn xin việc", lambda e: RECORD_LABELS.get(e.hs_job_application or "", ""), 12, True),
+    ("HS - Giấy tờ khác", _extra_records, 34, True),
     ("Link hồ sơ", lambda e: e.records_url, 30, True),
     ("Note", lambda e: e.records_note, 30, True),
     # Không có trong file gốc, user yêu cầu giữ

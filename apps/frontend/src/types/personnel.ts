@@ -91,6 +91,15 @@ export const EMPLOYEE_RECORD_LABELS = {
 } as const;
 export type EmployeeRecordKey = keyof typeof EMPLOYEE_RECORD_LABELS;
 
+/** Giấy tờ HR tự thêm ngoài các loại trên, riêng từng nhân viên. status null = chưa chọn */
+export interface ExtraRecord {
+  name: string;
+  status: RecordStatus | null;
+}
+/** Khớp MAX_EXTRA_RECORDS và ExtraRecord.name ở backend */
+export const MAX_EXTRA_RECORDS = 30;
+export const EXTRA_RECORD_NAME_MAX = 100;
+
 /** Trường hồ sơ theo file danh sách nhân sự của công ty - không bắt buộc */
 export interface EmployeeProfileFields {
   /** Email liên hệ (gmail...), không dùng để đăng nhập */
@@ -121,6 +130,7 @@ export interface EmployeeProfileFields {
   hs_birth_certificate: RecordStatus | null;
   hs_residence: RecordStatus | null;
   hs_job_application: RecordStatus | null;
+  hs_extra: ExtraRecord[] | null;
   /** Ghi chú nội bộ - null nếu người xem không có quyền xem chi tiết (kể cả chính nhân viên) */
   notes: string | null;
   records_note: string | null;
@@ -234,6 +244,7 @@ export interface EmployeeFormValues {
   hs_birth_certificate: RecordStatus | "";
   hs_residence: RecordStatus | "";
   hs_job_application: RecordStatus | "";
+  hs_extra: ExtraRecord[];
   notes: string;
   records_note: string;
   termination_date: string;

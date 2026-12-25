@@ -53,6 +53,7 @@ export const EMPTY_EMPLOYEE_FORM: EmployeeFormValues = {
   hs_birth_certificate: "",
   hs_residence: "",
   hs_job_application: "",
+  hs_extra: [],
   notes: "",
   records_note: "",
   records_url: "",
@@ -99,6 +100,7 @@ export function employeeToFormValues(employee: Employee): EmployeeFormValues {
     hs_birth_certificate: employee.hs_birth_certificate ?? "",
     hs_residence: employee.hs_residence ?? "",
     hs_job_application: employee.hs_job_application ?? "",
+    hs_extra: employee.hs_extra ?? [],
     notes: text(employee.notes),
     records_note: text(employee.records_note),
     records_url: text(employee.records_url),
@@ -148,6 +150,7 @@ export function formToEmployeePayload(form: EmployeeFormValues): CreateEmployeeP
     hs_birth_certificate: form.hs_birth_certificate || null,
     hs_residence: form.hs_residence || null,
     hs_job_application: form.hs_job_application || null,
+    hs_extra: form.hs_extra.length > 0 ? form.hs_extra : null,
     notes: text(form.notes),
     records_note: text(form.records_note),
     records_url: text(form.records_url),
@@ -374,7 +377,12 @@ export function EmployeeFormFields({
 
       <div>
         <h3 className={sectionTitleClass}>Hồ sơ giấy tờ</h3>
-        <EmployeeRecordChecklist form={form} disabled={disabled} onChange={(key, value) => update(key, value)} />
+        <EmployeeRecordChecklist
+          form={form}
+          disabled={disabled}
+          onChange={(key, value) => update(key, value)}
+          onExtraChange={(records) => update("hs_extra", records)}
+        />
         <div className="mt-4 grid grid-cols-1 gap-4">
           {text("records_url", "Link hồ sơ", { type: "url", maxLength: 500, placeholder: "https://drive.google.com/..." })}
           {/^https?:\/\//.test(form.records_url) && (

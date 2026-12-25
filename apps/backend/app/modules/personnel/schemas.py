@@ -45,6 +45,23 @@ SignedStatus = Literal["signed", "unsigned"]
 SocialInsuranceStatus = Literal["active", "inactive"]
 RecordStatus = Literal["complete", "missing"]  # Đủ / Thiếu
 
+MAX_EXTRA_RECORDS = 30
+
+
+class ExtraRecord(BaseModel):
+    """1 dòng giấy tờ HR tự thêm trong bảng Hồ sơ giấy tờ (Employee.hs_extra)."""
+
+    name: str = Field(max_length=100)
+    status: RecordStatus | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _clean_name(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("Tên giấy tờ không được để trống")
+        return value
+
 
 class EmployeeProfileFields(BaseModel):
     """Trường hồ sơ dùng chung cho tạo, sửa và trả về - theo file danh sách nhân sự của công ty.
@@ -80,10 +97,19 @@ class EmployeeProfileFields(BaseModel):
     hs_birth_certificate: RecordStatus | None = None
     hs_residence: RecordStatus | None = None
     hs_job_application: RecordStatus | None = None
+    hs_extra: list[ExtraRecord] | None = Field(default=None, max_length=MAX_EXTRA_RECORDS)
 
     notes: str | None = Field(default=None, max_length=5000)
     records_note: str | None = Field(default=None, max_length=5000)
     records_url: str | None = Field(default=None, max_length=500, pattern=r"^https?://\S+$")
+
+    @field_validator("hs_extra")
+    @classmethod
+    def _unique_extra_records(cls, value: list[ExtraRecord] | None) -> list[ExtraRecord] | None:
+        names = [record.name.casefold() for record in value or []]
+        if len(names) != len(set(names)):
+            raise ValueError("Tên giấy tờ bị trùng")
+        return value or None
 
 
 class EmployeeCreate(EmployeeProfileFields):

@@ -1,7 +1,7 @@
 import enum
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Date, DateTime, Enum, ForeignKey, SmallInteger, String, Text, and_, case, func, or_
+from sqlalchemy import JSON, BigInteger, Date, DateTime, Enum, ForeignKey, SmallInteger, String, Text, and_, case, func, or_
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.common.dates import today_vn
@@ -135,6 +135,8 @@ class Employee(TimestampMixin, Base):
     hs_birth_certificate: Mapped[str | None] = mapped_column(String(20), nullable=True)
     hs_residence: Mapped[str | None] = mapped_column(String(20), nullable=True)
     hs_job_application: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Giấy tờ HR tự thêm ngoài 7 loại trên, riêng từng nhân viên: [{"name": ..., "status": complete|missing|null}]
+    hs_extra: Mapped[list[dict] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
     # Link hồ sơ: thư mục hồ sơ gốc trên Drive của HR (file bên trong được sao chép vào documents khi nhập từ Excel)
     records_url: Mapped[str | None] = mapped_column(String(500), nullable=True)

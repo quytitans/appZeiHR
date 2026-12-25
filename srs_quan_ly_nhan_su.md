@@ -89,7 +89,7 @@ HR có thể thêm mới, tra cứu nhanh và quản lý hồ sơ nhân viên, k
   - **Đang thử việc (tự tính, không chọn tay):** chưa nghỉ việc và (Trạng thái thử việc = "Đang thử việc", hoặc chưa có kết quả + chưa có Ngày ký HĐLĐ + có thông tin thử việc). Quá ngày hết thử việc mà chưa có kết quả vẫn tính, kèm cảnh báo "quá hạn". Ngày hết thử việc = Ngày nhận việc + Số ngày thử việc. Quy tắc nằm ở `Employee.on_probation` + `on_probation_clause()` (backend) và `isOnProbation` (frontend) - sửa thì sửa cả 3.
   - **Thẻ thống kê:** Tổng nhân sự = đang làm việc + đang thử việc (không gồm đã nghỉ việc); "tháng này" theo giờ Việt Nam (`app/common/dates.py`).
   - *Ngân hàng, Facebook:* Số tài khoản ngân hàng, Ngân hàng, Link Facebook.
-  - *Hồ sơ giấy tờ:* bảng chọn Đủ / Thiếu cho 7 loại (CCCD, Sơ yếu lý lịch, Giấy khám sức khỏe, Bằng cấp/chứng chỉ, Giấy khai sinh, Xác nhận cư trú, Đơn xin việc) và Note.
+  - *Hồ sơ giấy tờ:* bảng chọn Đủ / Thiếu cho 7 loại (CCCD, Sơ yếu lý lịch, Giấy khám sức khỏe, Bằng cấp/chứng chỉ, Giấy khai sinh, Xác nhận cư trú, Đơn xin việc) và Note. Nút **Thêm giấy tờ** thêm dòng ngoài 7 loại, riêng từng nhân viên (đổi tên, xóa được, tối đa 30, không trùng tên; cột `employees.hs_extra`); Excel xuất gộp vào cột "HS - Giấy tờ khác", nhập từ Excel chưa đọc cột này.
   - *File (Google Drive):* HĐ thử việc, HĐLĐ, Cam kết/bảo mật, Link hồ sơ; mỗi loại nhiều file.
 - **Tài khoản đăng nhập** = mã nhân viên tự sinh (vd `tambt`, cột `users.username`), tạo cùng hồ sơ với mật khẩu mặc định. Tài khoản hệ thống (`admin`) đặt tay.
 - **Email** là email liên hệ (gmail...), không bắt buộc, không dùng để đăng nhập (không có trong file gốc, user yêu cầu giữ).
