@@ -26,4 +26,5 @@ from app.models.personnel import (  # noqa: F401
     EmploymentHistory,
     Position,
 )
+from app.models.system_log import SystemLog  # noqa: F401
 from app.models.user import User  # noqa: F401

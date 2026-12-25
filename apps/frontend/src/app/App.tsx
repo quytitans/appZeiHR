@@ -20,6 +20,7 @@ import { EmployeeDetailPage } from "@/features/personnel/EmployeeDetailPage";
 import { PersonnelPage } from "@/features/personnel/PersonnelPage";
 import { ForcePasswordChangeGate } from "@/features/profile/ForcePasswordChangeGate";
 import { ProfilePage } from "@/features/profile/ProfilePage";
+import { SystemLogsPage } from "@/features/system-logs/SystemLogsPage";
 import { TrainingPage } from "@/features/training/TrainingPage";
 
 /** Route của 1 chức năng chính - chặn theo phân quyền (key khớp config/modules.ts) */
@@ -48,6 +49,7 @@ export default function App() {
         <Route path="/admin/users" element={guarded("users", <UsersPage />)} />
         {/* Chỉ System Admin (trang tự kiểm tra + API trả 403) - không phải chức năng phân quyền được */}
         <Route path="/admin/access" element={<AccessOverviewPage />} />
+        <Route path="/admin/logs" element={<SystemLogsPage />} />
         <Route path="/dev-requests" element={guarded("dev-requests", <DevRequestsPage />)} />
         {/* Master Data đã gộp vào Hồ sơ nhân sự (nút "Phòng ban & chức vụ", chỉ admin) - giữ link cũ */}
         <Route path="/master-data" element={<Navigate to="/personnel" replace />} />

@@ -17,6 +17,7 @@ import { SortHeader } from "@/features/documents/components/SortHeader";
 import { formatDateTime } from "@/features/documents/format";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { copyText } from "@/lib/clipboard";
+import { reportError } from "@/lib/errorReporter";
 import { getErrorDetail } from "@/lib/errors";
 import { toast } from "@/lib/toast";
 import { useAuthStore } from "@/store/authStore";
@@ -212,7 +213,8 @@ export function DevRequestsPage() {
         });
         setHighlightId(req.id);
       })
-      .catch(() => {
+      .catch((err) => {
+        reportError(err);
         if (cancelled) return;
         updateParams({ id: undefined });
         toast.error(

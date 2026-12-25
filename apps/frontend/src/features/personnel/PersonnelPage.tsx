@@ -25,6 +25,7 @@ import { EmployeeTable } from "@/features/personnel/components/EmployeeTable";
 import { PersonnelAccessModal } from "@/features/personnel/components/PersonnelAccessModal";
 import { OrgStructureModal } from "@/features/personnel/components/OrgStructureModal";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { reportError } from "@/lib/errorReporter";
 import { useAuthStore } from "@/store/authStore";
 import {
   SORT_LABELS,
@@ -169,6 +170,7 @@ export function PersonnelPage() {
     try {
       await exportEmployees(filters);
     } catch (err) {
+      reportError(err);
       setExportError((await blobErrorDetail(err)) ?? "Xuất Excel thất bại, vui lòng thử lại.");
     } finally {
       setExporting(false);

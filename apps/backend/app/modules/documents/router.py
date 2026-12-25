@@ -1222,6 +1222,12 @@ def _manageable_documents(db: Session, document_ids: list[int], user: User) -> t
             skipped += 1
         else:
             documents.append(document)
+    if skipped:
+        files.logger.warning(
+            "Thao tác hàng loạt trên %s tài liệu: bỏ qua %s tài liệu không tồn tại hoặc không đủ quyền quản lý",
+            len(documents) + skipped,
+            skipped,
+        )
     return documents, skipped
 
 

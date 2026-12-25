@@ -7,6 +7,7 @@ import { Icon } from "@/components/ui/Icon";
 import { FileTypeIcon } from "@/features/documents/components/FileTypeIcon";
 import { canPreview, formatFileSize } from "@/features/documents/fileTypes";
 import { copyText } from "@/lib/clipboard";
+import { reportError } from "@/lib/errorReporter";
 
 export const fileIconButton =
   "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-brand-50 hover:text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-400";
@@ -42,7 +43,8 @@ export function DownloadButton({
       setState("idle");
       // Tải về cũng tính là đã xem
       queryClient.invalidateQueries({ queryKey: ["document-shortcuts"] });
-    } catch {
+    } catch (err) {
+      reportError(err);
       setState("error");
     }
   }
@@ -123,7 +125,8 @@ export function FavoriteButton({
       for (const key of ["documents", "document-shortcuts", "document"]) {
         queryClient.invalidateQueries({ queryKey: [key] });
       }
-    } catch {
+    } catch (err) {
+      reportError(err);
       setCurrent(!next);
     } finally {
       setSaving(false);

@@ -205,8 +205,16 @@ class EmployeeImportPreviewRow(BaseModel):
     employee_id: int | None = None  # người đã có (status = exists), để bổ sung file còn thiếu
 
 
+class EmployeeImportProblem(BaseModel):
+    """1 lý do lỗi và các dòng trong file gặp lý do đó."""
+
+    message: str
+    row_numbers: list[int]
+
+
 class EmployeeImportPreview(BaseModel):
     rows: list[EmployeeImportPreviewRow]
+    problems: list[EmployeeImportProblem]  # lý do lỗi gom lại, nhiều dòng gặp nhất đứng trước
     new_positions: list[str]  # chức danh chưa có, sẽ được tạo khi nhập
 
 

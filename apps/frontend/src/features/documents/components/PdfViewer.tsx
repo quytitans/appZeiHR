@@ -1,12 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { GlobalWorkerOptions, getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { GlobalWorkerOptions, getDocument, version } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 
 import { Icon } from "@/components/ui/Icon";
+import { reportError } from "@/lib/errorReporter";
 
 // Bản "legacy" của pdf.js chạy được cả trên trình duyệt điện thoại đời cũ (Safari iOS, Android WebView).
 GlobalWorkerOptions.workerSrc = workerUrl;
+
+// Bộ giải mã ảnh scan, bảng mã, font chuẩn: pdf.js chỉ tải khi file cần. Bản build: xem pdfjsResources
+// trong vite.config.ts; lúc dev Vite phục vụ thẳng từ node_modules.
+const PDFJS_BASE = new URL(
+  import.meta.env.DEV ? "/node_modules/pdfjs-dist/" : `/assets/pdfjs-${version}/`,
+  window.location.origin,
+).href;
+const PDFJS_RESOURCES = {
+  wasmUrl: `${PDFJS_BASE}wasm/`,
+  cMapUrl: `${PDFJS_BASE}cmaps/`,
+  cMapPacked: true,
+  standardFontDataUrl: `${PDFJS_BASE}standard_fonts/`,
+};
 
 const MIN_SCALE = 0.25;
 const MAX_SCALE = 4;
@@ -44,7 +58,7 @@ export function PdfViewer({ blob, fileName }: { blob: Blob; fileName: string }) 
     const task = (async () => {
       const data = new Uint8Array(await blob.arrayBuffer());
       if (cancelled) return;
-      loadingTask = getDocument({ data });
+      loadingTask = getDocument({ data, ...PDFJS_RESOURCES });
       const loaded = await loadingTask.promise;
       const result: PageSize[] = [];
       for (let i = 1; i <= loaded.numPages; i++) {
@@ -60,6 +74,7 @@ export function PdfViewer({ blob, fileName }: { blob: Blob; fileName: string }) 
     task.catch((err: unknown) => {
       if (cancelled) return;
       const name = err instanceof Error ? err.name : "";
+      if (name !== "PasswordException") reportError(err);
       setLoadError(
         name === "PasswordException"
           ? "File PDF có mật khẩu, không xem trước được. Vui lòng tải về để mở."
@@ -301,7 +316,9 @@ function PdfPage({ doc, pageNumber, size, scale, root, label, pageRef }: PdfPage
         if (!cancelled) setRendered(true);
       } catch (err) {
         if (err instanceof Error && err.name === "RenderingCancelledException") return;
-        if (!cancelled) setRendered(false);
+        if (cancelled) return;
+        reportError(err);
+        setRendered(false);
       }
     }, 80);
     return () => {

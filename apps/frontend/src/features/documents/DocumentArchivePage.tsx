@@ -26,6 +26,7 @@ import { FileCell } from "@/features/documents/components/FileActions";
 import { RestoreConflictDialog } from "@/features/documents/components/RestoreConflictDialog";
 import { SortHeader } from "@/features/documents/components/SortHeader";
 import { formatDateTime } from "@/features/documents/format";
+import { reportError } from "@/lib/errorReporter";
 import { getErrorDetail } from "@/lib/errors";
 import { matchesAllWords } from "@/lib/text";
 import { useAuthStore } from "@/store/authStore";
@@ -490,6 +491,7 @@ export function DocumentArchivePage() {
         if (action === "restore") await restoreArchiveItem(item);
         else await purgeArchiveItem(item);
       } catch (error) {
+        reportError(error);
         if (action === "restore" && getGroupNameConflict(error)) conflicts.push(item);
         else failures.push({ item, reason: getErrorDetail(error) ?? "Lỗi không xác định." });
       }

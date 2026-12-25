@@ -129,6 +129,21 @@ User chốt: **mọi file đính kèm lưu trên Google Drive**, không ghi file
 - Chức năng mới có file (hợp đồng, đính kèm đơn nghỉ...): dùng `app/modules/documents/files.py` (`validate_upload`, `upload_to_drive`, `download_response`, `serve_preview`, `delete_stored`), lưu `drive_file_id`, tải qua endpoint có kiểm tra quyền.
 - Xuất file (Excel...) tạo trong bộ nhớ (`BytesIO`), không ghi ra đĩa. Script seed cũng không ghi file ra đĩa.
 - Bản ghi cũ không có `drive_file_id` = mất file: tải/xem trả 404, admin upload lại.
+- **Xem nhanh PDF** (`PdfViewer`, pdf.js) dùng chung cho Tài liệu ban hành và hồ sơ nhân sự. Bản chạy thật khác bản dev: nginx trả sai kiểu file `.mjs` nên trình duyệt chặn worker (đã từng làm hỏng xem nhanh trên cả dev và product, local vẫn chạy). `vite.config.ts` xuất worker ra `.js` và chép bộ giải mã/font vào `/assets/pdfjs-<phiên bản>/`. Đổi pdf.js, Vite hay `nginx.conf` thì phải thử xem PDF trên **image production** (`apps/frontend/Dockerfile`), không chỉ local.
+
+## Nhật ký lỗi (`/admin/logs`, chỉ System Admin, thẻ "Quản trị" ở trang chủ)
+
+User chốt: **mọi lỗi phải được ghi lại và nói rõ lỗi gì, ở đâu** - không được nuốt lỗi im lặng, không báo "có lỗi" chung chung. Bảng `system_logs`, ghi qua `app/common/system_log.py`.
+- **Tự động, không phải làm gì:** lỗi 500 (kèm traceback, người dùng thấy mã lỗi để admin tra), `HTTPException` 4xx/5xx, 422, `logger.warning/error/exception` của module trong `app.`; frontend: lỗi văng ra ngoài, lỗi trong React Query, `ErrorBoundary`, rớt mạng (`api/client.ts` giữ lại, gửi khi có mạng).
+- **Phải tự làm khi viết code mới:**
+  - `except` mà không raise tiếp → `logger.exception(...)`. API trả 200 nhưng bên trong có phần lỗi / bị bỏ qua (nhập file, thao tác hàng loạt) → `system_log.record(...)` kèm `details`, `hint` (mẫu: `preview_employee_import`).
+  - Hàm chạy trong `ThreadPoolExecutor` → bọc `system_log.in_worker(fn)` để log biết ai thao tác.
+  - Frontend `catch` có thể gặp lỗi khác lỗi API → `reportError(err)` (`lib/errorReporter.ts`; lỗi API tự bỏ qua vì backend đã ghi). Câu báo lỗi lấy bằng `getErrorDetail`.
+  - Phân hệ mới → thêm tiền tố đường dẫn vào `FEATURES` trong `system_log.py` (tên chức năng hiện trong nhật ký).
+- Cố ý KHÔNG ghi: hết phiên đăng nhập (401), chưa có ảnh đại diện, bot dò đường dẫn lạ. Không ghi nội dung request; mật khẩu/token bị che; câu lỗi SQL không kèm dữ liệu (`hide_parameters`).
+- Lỗi giống hệt trong 10 phút gộp thành 1 dòng (số lần). Giữ 6 tháng (`RETENTION_MONTHS`), luồng nền trong backend tự xóa tháng quá hạn đầu mỗi tháng (giờ VN).
+- Trang này cố ý trình bày kiểu terminal (nền tối, monospace, góc vuông), user không muốn "mịn màng" như các trang khác.
+- Lỗi khi backend chưa khởi động được (migration hỏng, sai `.env`) không vào được DB: xem `docker logs`.
 
 ## Quy ước code khi thêm tính năng mới
 

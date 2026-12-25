@@ -20,6 +20,7 @@ import {
 } from "@/features/personnel/components/EmployeeFormFields";
 import { ACCEPTED_FILES_HINT, FilePickButton } from "@/features/personnel/components/FilePickButton";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { reportError } from "@/lib/errorReporter";
 import { getErrorDetail } from "@/lib/errors";
 import { ASSIGNABLE_ROLES, ROLE_LABELS, type Role } from "@/types/auth";
 import { toast } from "@/lib/toast";
@@ -84,6 +85,7 @@ export function EmployeeFormModal({ onClose, onCreated }: EmployeeFormModalProps
         try {
           await uploadEmployeeDocument(employee.id, file, docType);
         } catch (err) {
+          reportError(err);
           failed.push(`${file.name} (${getErrorDetail(err) ?? "lỗi tải lên"})`);
         }
       }

@@ -184,7 +184,9 @@ export async function fetchDocumentPreview(documentId: number): Promise<Blob> {
     const { data } = await apiClient.get<Blob>(`/documents/${documentId}/preview`, { responseType: "blob" });
     return data;
   } catch (error) {
-    throw new PreviewError((await blobErrorDetail(error)) ?? "Không tải được bản xem trước. Vui lòng thử lại.");
+    throw new PreviewError((await blobErrorDetail(error)) ?? "Không tải được bản xem trước. Vui lòng thử lại.", {
+      cause: error,
+    });
   }
 }
 

@@ -17,7 +17,7 @@ Server: hosting **thứ 2** (`ssh hkmedi-vps`, xem CLAUDE.md mục "Server produ
 
 `SECRET_KEY` **bắt buộc khác nhau**: dùng chung thì token đăng nhập ở dev dùng được ở product.
 
-**Trạng thái (2026-12-25):** cả 2 môi trường đang chạy, HTTPS Let's Encrypt (Caddy tự gia hạn), DNS ở AZDIGI (`ns1/ns2.azdigi.com`, bản ghi A `@`, `dev` + CNAME `www`, TTL 300). dev chạy image `main`, product chạy `sha-3334ce1`. 2 DB **chỉ có tài khoản `admin`** (+ chức danh CEO do seed phân quyền tạo — không xóa, xóa thì danh sách quyền trống = ai cũng xem được); user dặn **chưa seed dữ liệu** cho tới khi được yêu cầu. Thư mục Drive: dev = `HKmediOne_DevLayer`, product = `HKmediOne_ProductionLayer`, máy dev local = thư mục riêng (không dùng chung với product). Backup DB cron 2h sáng, giữ 14 ngày, **chưa chép ra ngoài VPS**. Việc còn tồn: Publish app Google OAuth (token Testing hết hạn ~29/12), backup ra ngoài VPS.
+**Trạng thái (2026-12-25):** cả 2 môi trường đang chạy, HTTPS Let's Encrypt (Caddy tự gia hạn), DNS ở AZDIGI (`ns1/ns2.azdigi.com`, bản ghi A `@`, `dev` + CNAME `www`, TTL 300). dev chạy image `main`, product chạy `sha-3334ce1`. Cả 2 DB đã seed theo yêu cầu: 14 nhóm tài liệu, 5 phòng ban, 6 chức danh (gọi riêng từng hàm trong `seed_company_data.py`); nhân sự do user tự nhập bằng Excel trên web. Không xóa chức danh CEO: xóa thì danh sách quyền trống = ai cũng xem được. **Không seed thêm** khi chưa được yêu cầu. Thư mục Drive: dev = `HKmediOne_DevLayer`, product = `HKmediOne_ProductionLayer`, máy dev local = thư mục riêng (không dùng chung với product). Backup DB cron 2h sáng, giữ 14 ngày, **chưa chép ra ngoài VPS**. Việc còn tồn: Publish app Google OAuth (token Testing hết hạn ~29/12), backup ra ngoài VPS.
 
 **Bố trí trên server** (`/opt/hkmedi`, chủ sở hữu `deploy`):
 ```
@@ -36,6 +36,8 @@ Server: hosting **thứ 2** (`ssh hkmedi-vps`, xem CLAUDE.md mục "Server produ
 2. `ssh hkmedi-vps '/opt/hkmedi/app/deploy/deploy.sh dev'` → thử ở `dev.hkmedione.com`.
 3. Ổn thì gắn tag git `v1.x.y`, đợi Actions build, rồi `deploy.sh product v1.x.y` (tự backup DB product trước khi deploy).
 4. Quay lại bản trước: `deploy.sh product <tag cũ>`.
+
+File trong `deploy/` (compose, Caddyfile, script) lấy từ `/opt/hkmedi/app`, `deploy.sh` **không** tự cập nhật: nếu commit có sửa `deploy/` thì chạy `ssh hkmedi-vps 'git -C /opt/hkmedi/app pull --ff-only'` trước.
 
 **Truyền `.env` lên server an toàn** (secret không đi qua git, image hay khung chat):
 - `SECRET_KEY`, mật khẩu MySQL, mật khẩu admin ban đầu: **sinh ngay trên server** bằng `deploy/setup-env.sh <dev|product>` — không rời server.

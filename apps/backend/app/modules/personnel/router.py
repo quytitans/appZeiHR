@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session, selectinload
 
 from app.common.dates import today_vn
-from app.common import google_drive, images
+from app.common import google_drive, images, system_log
 from app.common.access import (
     ACCESS_ADMIN_ROLES,
     can_export_personnel,
@@ -20,6 +20,7 @@ from app.common.deps import get_current_user, require_roles
 from app.core.security import DEFAULT_ACCOUNT_PASSWORD, hash_password, password_policy_errors
 from app.db.session import get_db
 from app.models.personnel import Employee, EmployeeDocument, EmployeeStatus
+from app.models.system_log import LogLevel, LogSource
 from app.models.user import Role, User
 from app.modules.documents import files
 from app.modules.personnel import attachments, export, importer, service
@@ -343,7 +344,25 @@ def preview_employee_import(
 ):
     """Đọc + kiểm tra từng dòng theo cách ghép cột đã chọn, không ghi gì."""
     columns = importer.parse_mapping(mapping)
-    return importer.preview(db, _read_import_file(file), sheet, columns, current_user.role in CONFIG_ROLES)
+    result = importer.preview(db, _read_import_file(file), sheet, columns, current_user.role in CONFIG_ROLES)
+    if result.problems:
+        # API vẫn trả 200 (lỗi nằm ở từng dòng) nên phải tự ghi nhật ký
+        bad = sum(row.status == "error" for row in result.rows)
+        system_log.record(
+            LogLevel.WARNING,
+            f"File “{file.filename}”: {bad}/{len(result.rows)} dòng lỗi, không nhập được. "
+            + "; ".join(f"{p.message} ({len(p.row_numbers)} dòng)" for p in result.problems[:5]),
+            source=LogSource.IMPORT,
+            hint=importer.problems_hint(result.problems),
+            details={
+                "file": file.filename,
+                "sheet": sheet,
+                "total_rows": len(result.rows),
+                "error_rows": bad,
+                "problems": [p.model_dump() for p in result.problems[:200]],
+            },
+        )
+    return result
 
 
 @router.post(
@@ -381,7 +400,16 @@ def import_employee_files(
         return EmployeeImportFiles(attached=0, existing=0, failed=[], skipped=[])
     try:
         with service.employee_files_lock(db, employee_id):
-            return attachments.import_files(db, employee_id, payload.links)
+            result = attachments.import_files(db, employee_id, payload.links)
+        if problems := len(result.failed) + len(result.skipped):
+            system_log.record(
+                LogLevel.WARNING,
+                f"{employee.full_name} ({employee.employee_code}): {problems} file chưa lấy được từ Google Drive",
+                source=LogSource.IMPORT,
+                hint="Thường do link Drive chưa chia sẻ cho tài khoản của app, file đã bị xóa hoặc loại file không hỗ trợ.",
+                details={"failed": result.failed, "skipped": result.skipped},
+            )
+        return result
     except google_drive.DriveError as exc:
         raise files.http_error(exc) from exc
 

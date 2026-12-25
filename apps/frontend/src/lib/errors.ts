@@ -1,12 +1,21 @@
+interface FieldError {
+  loc?: (string | number)[];
+  msg?: string;
+}
+
+/**
+ * Câu lỗi để hiện cho người dùng, lấy từ phản hồi của backend. null = không có phản hồi (rớt mạng) hoặc
+ * không có nội dung -> nơi gọi tự đặt câu mặc định.
+ */
 export function getErrorDetail(err: unknown): string | null {
-  if (
-    typeof err === "object" &&
-    err !== null &&
-    "response" in err &&
-    typeof (err as { response?: unknown }).response === "object"
-  ) {
-    const response = (err as { response: { data?: { detail?: string } } }).response;
-    return response?.data?.detail ?? null;
+  const detail = (err as { response?: { data?: { detail?: unknown } } } | null | undefined)?.response?.data?.detail;
+  if (typeof detail === "string") return detail || null;
+  // 422 của FastAPI: danh sách trường sai
+  if (Array.isArray(detail) && detail.length) {
+    const fields = (detail as FieldError[])
+      .slice(0, 3)
+      .map(({ loc, msg }) => [loc?.slice(1).join("."), msg].filter(Boolean).join(": "));
+    return `Dữ liệu không hợp lệ - ${fields.join("; ")}`;
   }
   return null;
 }

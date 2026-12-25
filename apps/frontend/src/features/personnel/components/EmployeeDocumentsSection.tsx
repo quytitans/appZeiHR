@@ -39,7 +39,7 @@ export function EmployeeDocumentsSection({ employee, canManage, onViewDocument }
         try {
           applyUpdated(await uploadEmployeeDocument(employee.id, file, docType));
         } catch (err) {
-          throw new Error(`${file.name}: ${getErrorDetail(err) ?? "không tải lên được. Vui lòng thử lại."}`);
+          throw new Error(`${file.name}: ${getErrorDetail(err) ?? "không tải lên được. Vui lòng thử lại."}`, { cause: err });
         }
       }
     },

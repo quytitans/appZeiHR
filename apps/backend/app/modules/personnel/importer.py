@@ -32,6 +32,7 @@ from app.modules.personnel.schemas import (
     EmployeeImportField,
     EmployeeImportPreview,
     EmployeeImportPreviewRow,
+    EmployeeImportProblem,
     EmployeeImportResult,
     EmployeeImportRow,
 )
@@ -443,6 +444,7 @@ def preview(
     positions = {_key(p.title): p.title for p in db.query(Position)}
     existing = _Existing(db)
     new_positions: dict[str, str] = {}
+    problems: dict[str, list[int]] = {}  # lý do lỗi -> các dòng
     result: list[EmployeeImportPreviewRow] = []
 
     for number, cells in enumerate(rows[header + 1 :], start=header + 2):
@@ -491,6 +493,8 @@ def preview(
             errors.append(f"Số điện thoại không hợp lệ: {values['phone']}, cần sửa lại hoặc có CCCD để kiểm tra trùng")
         if errors:
             out.message = "; ".join(errors)
+            for error in dict.fromkeys(errors):
+                problems.setdefault(error, []).append(number)
             continue
 
         _settle(values, out.warnings)
@@ -514,6 +518,7 @@ def preview(
             labels = {**COLUMNS, "position_title": COLUMNS["position"]}
             bad = dict.fromkeys(labels.get(str(e["loc"][0]), str(e["loc"][0])) for e in exc.errors())
             out.message = f"Không hợp lệ hoặc quá dài: {', '.join(bad)}"
+            problems.setdefault(out.message, []).append(number)
             continue
 
         out.phone, out.national_id, out.position = row.phone, row.national_id, row.position_title
@@ -526,6 +531,7 @@ def preview(
         if row.position_title and _key(row.position_title) not in positions:
             if not can_create_positions:
                 out.message = f"Chưa có chức danh “{row.position_title}”, cần quản trị hệ thống thêm trước"
+                problems.setdefault(out.message, []).append(number)
                 continue
             # Dòng sau viết khác hoa/thường thì dùng chung cách viết của dòng đầu
             row.position_title = new_positions.setdefault(_key(row.position_title), row.position_title)
@@ -535,7 +541,27 @@ def preview(
         raise _bad_file(f"Trang tính “{title}” không có dòng nhân sự nào")
     if len(result) > MAX_ROWS:
         raise _bad_file(f"File có quá {MAX_ROWS} dòng, vui lòng tách nhỏ")
-    return EmployeeImportPreview(rows=result, new_positions=list(new_positions.values()))
+    return EmployeeImportPreview(
+        rows=result,
+        problems=[
+            EmployeeImportProblem(message=message, row_numbers=numbers)
+            for message, numbers in sorted(problems.items(), key=lambda item: -len(item[1]))
+        ],
+        new_positions=list(new_positions.values()),
+    )
+
+
+def problems_hint(problems: list[EmployeeImportProblem]) -> str:
+    """Cách xử lý, ghi kèm trong nhật ký lỗi."""
+    missing = [p.message.startswith(("Chưa có phòng ban", "Chưa có chức danh")) for p in problems]
+    hints = []
+    if any(missing):
+        hints.append(
+            "Thêm phòng ban / chức danh còn thiếu ở Hồ sơ nhân sự › Phòng ban & chức vụ (hoặc sửa tên trong file), rồi nhập lại."
+        )
+    if not all(missing):
+        hints.append("Sửa các ô sai trong file Excel theo số dòng bên dưới, rồi nhập lại.")
+    return " ".join(hints)
 
 
 # ---------- Bước 3: ghi 1 người ----------

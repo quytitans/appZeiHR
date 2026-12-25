@@ -112,6 +112,12 @@ export function HomePage() {
               description="Xem và sửa hiện trạng phân quyền của mọi chức năng, nhóm và tài liệu ở cùng một nơi."
               to="/admin/access"
             />
+            <FeatureCard
+              icon="history"
+              title="Nhật ký lỗi"
+              description="Mọi lỗi xảy ra trong hệ thống: lỗi gì, ở đâu, ai gặp và cách xử lý. Lưu 6 tháng gần nhất."
+              to="/admin/logs"
+            />
           </div>
         </section>
       )}

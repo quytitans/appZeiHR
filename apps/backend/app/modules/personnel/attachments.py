@@ -13,7 +13,7 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from app.common import google_drive
+from app.common import google_drive, system_log
 from app.core.config import settings
 from app.models.personnel import EmployeeDocument
 from app.modules.documents import files
@@ -166,7 +166,7 @@ def import_files(db: Session, employee_id: int, links: Sequence[EmployeeAttachme
 
     attached = 0
     with ThreadPoolExecutor(PARALLEL_COPIES) as pool:
-        for source, copied in zip(todo, pool.map(_copy, todo)):
+        for source, copied in zip(todo, pool.map(system_log.in_worker(_copy), todo)):
             if isinstance(copied, google_drive.DriveError):
                 collector.failed.append(f"{source.name}: {copied}")
                 continue
@@ -175,6 +175,7 @@ def import_files(db: Session, employee_id: int, links: Sequence[EmployeeAttachme
                 attached += 1
             except Exception:
                 db.rollback()
+                files.logger.exception("Không lưu được file vào hồ sơ nhân viên #%s: %s", employee_id, source.name)
                 files.discard_uploaded(copied)
                 collector.failed.append(f"{source.name}: không lưu được vào hồ sơ")
     return EmployeeImportFiles(

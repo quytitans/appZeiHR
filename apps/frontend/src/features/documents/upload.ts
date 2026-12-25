@@ -1,6 +1,7 @@
 import axios from "axios";
 
 import { uploadDocument, type UploadConfig, type UploadDocumentInput } from "@/api/documents";
+import { reportError } from "@/lib/errorReporter";
 import { getErrorDetail } from "@/lib/errors";
 
 const RETRY_DELAYS_MS = [2000, 4000, 8000];
@@ -54,6 +55,7 @@ export async function uploadDocuments(
       try {
         await uploadWithRetry(input);
       } catch (error) {
+        reportError(error);
         const detail = getErrorDetail(error);
         errors.set(
           input.upload_key,

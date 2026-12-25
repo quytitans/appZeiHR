@@ -351,6 +351,8 @@ export interface EmployeeImportPreviewRow {
 
 export interface EmployeeImportPreview {
   rows: EmployeeImportPreviewRow[];
+  /** Lý do lỗi gom lại, kèm số dòng trong file */
+  problems: { message: string; row_numbers: number[] }[];
   /** Chức danh chưa có trong hệ thống, sẽ được tạo khi nhập */
   new_positions: string[];
 }

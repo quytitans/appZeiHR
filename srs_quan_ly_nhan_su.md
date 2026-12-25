@@ -308,6 +308,7 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
 - **Tài liệu:** bảng `employee_documents`.
   - Loại tài liệu: `probation_contract` / `employment_contract` / `confidentiality` / `profile` (2 loại cũ: `contract_appendix`, `other`).
   - File lưu riêng tư trên Google Drive, tải/xem qua API có kiểm tra quyền. Bản ghi cũ từng lưu trên đĩa (`uploads/`) không còn mở được, cần upload lại.
+  - Form upload tự điền Tiêu đề và Mô tả bằng tên file (bỏ đuôi) cho từng file được chọn; người dùng sửa lại được trước khi lưu.
 - **API** (`/api/v1/personnel`):
   - `GET|POST /employees`, `GET|PUT /employees/{id}`, `GET /employees/code-preview?full_name=`
   - `POST /employees/{id}/documents?doc_type=`, `DELETE /employees/{id}/documents/{doc_id}`
@@ -341,6 +342,9 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
 ### 3.2 Hợp đồng, 3.3 Phúc lợi, 3.7 Quản trị
 - Đã có model và API CRUD cơ bản (`/contracts`, `/benefits/plans`, `/benefits/assignments`, `/users`).
 - Frontend còn là trang chờ (`PlaceholderPage`).
+
+### Nhật ký lỗi — ĐÃ TRIỂN KHAI
+Trang `/admin/logs` (chỉ System Admin): tự ghi mọi lỗi của backend, giao diện, nhập Excel, Google Drive; giao diện kiểu terminal; lọc theo mức độ, chức năng, nguồn, ngày, tìm theo mã lỗi; chi tiết có gợi ý xử lý, vị trí code, traceback, nút copy. Lưu 6 tháng, đầu tháng tự xóa tháng quá hạn. Quy tắc: CLAUDE.md mục "Nhật ký lỗi".
 
 ### 3.6 Quản lý tài sản
 - Chỉ có box ở trang chủ và trang chờ `/assets`; chưa có backend.

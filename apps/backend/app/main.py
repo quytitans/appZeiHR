@@ -1,6 +1,10 @@
+import threading
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.common import system_log
 from app.core.config import settings
 from app.modules.access.router import router as access_router
 from app.modules.attendance.router import router as attendance_router
@@ -10,9 +14,23 @@ from app.modules.contracts.router import router as contracts_router
 from app.modules.dev_requests.router import router as dev_requests_router
 from app.modules.documents.router import router as documents_router
 from app.modules.personnel.router import router as personnel_router
+from app.modules.system_logs.router import router as system_logs_router
 from app.modules.users.router import router as users_router
 
-app = FastAPI(title=settings.PROJECT_NAME)
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Đầu mỗi tháng tự xóa nhật ký lỗi quá hạn
+    stop = threading.Event()
+    threading.Thread(target=system_log.run_cleanup, args=(stop,), name="system-log-cleanup", daemon=True).start()
+    yield
+    stop.set()
+
+
+app = FastAPI(title=settings.PROJECT_NAME, lifespan=lifespan)
+
+# Tự ghi mọi lỗi vào nhật ký (trang Quản trị › Nhật ký lỗi). Phải đứng trước CORSMiddleware
+system_log.install(app)
 
 app.add_middleware(
     CORSMiddleware,
@@ -37,6 +55,7 @@ app.include_router(attendance_router, prefix=api_router_prefix)
 app.include_router(documents_router, prefix=api_router_prefix)
 app.include_router(access_router, prefix=api_router_prefix)
 app.include_router(dev_requests_router, prefix=api_router_prefix)
+app.include_router(system_logs_router, prefix=api_router_prefix)
 
 
 @app.get("/health", tags=["health"])

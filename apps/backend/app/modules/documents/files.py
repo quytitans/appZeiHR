@@ -18,7 +18,7 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 from fastapi.responses import StreamingResponse
 
-from app.common import google_drive
+from app.common import google_drive, system_log
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -115,11 +115,13 @@ def delete_many(rows: Sequence) -> tuple[list[int], google_drive.DriveError | No
         try:
             delete_stored(row.drive_file_id, row.preview_drive_file_id)
         except google_drive.DriveError as exc:
+            # Người gọi chỉ báo lỗi đầu tiên -> ghi nhật ký từng file để biết đủ file nào chưa xóa được
+            logger.exception("Không xóa được file trên Drive: %s (dòng #%s)", row.drive_file_id, row.id)
             return exc
         return None
 
     with ThreadPoolExecutor(DELETE_PARALLEL) as pool:
-        errors = list(pool.map(_delete, rows))
+        errors = list(pool.map(system_log.in_worker(_delete), rows))
     done = [row.id for row, error in zip(rows, errors) if error is None]
     return done, next((error for error in errors if error is not None), None)
 

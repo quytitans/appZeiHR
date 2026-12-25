@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { ImportColumnMapping } from "@/features/personnel/components/ImportColumnMapping";
+import { reportError } from "@/lib/errorReporter";
 import { getErrorDetail } from "@/lib/errors";
 import { toast } from "@/lib/toast";
 import type {
@@ -95,6 +96,7 @@ async function attachFiles(row: EmployeeImportPreviewRow, result: RowResult): Pr
       retryFiles: data.failed.length > 0,
     };
   } catch (err) {
+    reportError(err);
     return { ...result, fileNotes: [`Chưa lấy được file đính kèm: ${errorText(err)}`], retryFiles: true };
   }
 }
@@ -214,6 +216,7 @@ export function EmployeeImportModal({ onClose }: { onClose: () => void }) {
           save(row, result);
         }
       } catch (err) {
+        reportError(err);
         save(row, { status: "failed", message: errorText(err) });
         const code = isAxiosError(err) ? err.response?.status : undefined;
         if (code === 401 || code === 403) stopped = "Tài khoản không còn quyền nhập nhân sự";
@@ -362,6 +365,31 @@ export function EmployeeImportModal({ onClose }: { onClose: () => void }) {
               ))}
             </div>
 
+            {preview.problems.length > 0 && (
+              <div className="rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-800" role="alert">
+                <p className="flex items-center gap-2 font-semibold">
+                  <Icon name="alert" className="h-4 w-4 shrink-0" />
+                  {rows.filter((row) => row.status === "error").length} dòng lỗi, không nhập được. Lý do:
+                </p>
+                <ul className="mt-1.5 max-h-40 list-disc space-y-1 overflow-y-auto pl-9">
+                  {preview.problems.map(({ message, row_numbers }) => (
+                    <li key={message}>
+                      <span className="font-medium">{message}</span>{" "}
+                      <span className="text-xs text-red-700">
+                        ({row_numbers.length > 10 ? `${row_numbers.length} dòng: ${row_numbers.slice(0, 10).join(", ")}...` : `dòng ${row_numbers.join(", ")}`})
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {preview.problems.some(({ message }) => /^Chưa có (phòng ban|chức danh)/.test(message)) && (
+                  <p className="mt-2 text-xs">
+                    Thêm phòng ban / chức danh còn thiếu ở nút <strong>Phòng ban &amp; chức vụ</strong> trên trang Hồ sơ nhân
+                    sự (chỉ Quản trị hệ thống), hoặc sửa tên trong file, rồi nhập lại.
+                  </p>
+                )}
+              </div>
+            )}
+
             {!finished && preview.new_positions.length > 0 && (
               <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
                 <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0" />
@@ -417,7 +445,13 @@ export function EmployeeImportModal({ onClose }: { onClose: () => void }) {
                           <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${badge.className}`}>
                             {badge.label}
                           </span>
-                          {message && <p className="mt-1 text-xs text-slate-500">{message}</p>}
+                          {message && (
+                            <p
+                              className={`mt-1 text-xs ${["error", "failed"].includes(result?.status ?? row.status) ? "font-medium text-red-700" : "text-slate-500"}`}
+                            >
+                              {message}
+                            </p>
+                          )}
                           {!result && row.status !== "error" && row.links.length > 0 && (
                             <p className="mt-1 text-xs text-slate-500">
                               File: {row.links.map((link) => link.label).join(", ")}

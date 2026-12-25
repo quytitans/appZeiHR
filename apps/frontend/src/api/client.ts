@@ -16,8 +16,39 @@ apiClient.interceptors.request.use((config) => {
   if (token && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  // Trang đang mở - ghi vào Nhật ký lỗi khi request này lỗi (app/common/system_log.py)
+  config.headers["X-Page"] = window.location.pathname;
   return config;
 });
+
+/** Request không tới được backend (rớt mạng, máy chủ dừng) thì backend không thể tự ghi nhật ký -> giữ lại đây, gửi
+ *  ở lần gọi API thành công kế tiếp. */
+const LOG_PATH = "/system-logs/client";
+const MAX_UNSENT = 20;
+let unsent: string[] = [];
+
+function rememberUnreachable(error: unknown) {
+  if (!axios.isAxiosError(error) || error.config?.url === LOG_PATH || unsent.length >= MAX_UNSENT) return;
+  // Người dùng tự hủy / rời trang
+  if (error.code === "ERR_CANCELED" || error.message === "Request aborted") return;
+  const { response } = error;
+  const fromBackend = String(response?.headers["content-type"] ?? "").includes("application/json");
+  if (response && (response.status < 502 || response.status > 504 || fromBackend)) return;
+  const what = response ? `cổng máy chủ trả ${response.status}` : `không có phản hồi (${error.code ?? error.message})`;
+  unsent.push(
+    `Không kết nối được tới máy chủ: ${error.config?.method?.toUpperCase()} ${error.config?.url} - ${what}, ` +
+      `lúc ${new Date().toLocaleString("vi-VN")}, trang ${window.location.pathname}`,
+  );
+}
+
+function sendUnreachable() {
+  if (!unsent.length || !useAuthStore.getState().token) return;
+  const messages = unsent;
+  unsent = [];
+  for (const message of messages) {
+    apiClient.post(LOG_PATH, { message, error_type: "NetworkError" }).catch(() => undefined);
+  }
+}
 
 /**
  * 401 từ bất kỳ API nào (token hết hạn sau ACCESS_TOKEN_EXPIRE_MINUTES, hoặc bị thu hồi) ->
@@ -28,8 +59,12 @@ apiClient.interceptors.request.use((config) => {
  * nó chỉ là no-op vô hại.
  */
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    sendUnreachable();
+    return response;
+  },
   (error) => {
+    rememberUnreachable(error);
     if (error.response?.status === 401) {
       useAuthStore.getState().logout();
     }

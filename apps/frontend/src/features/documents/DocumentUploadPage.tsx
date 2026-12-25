@@ -38,6 +38,12 @@ function firstMissingField(draft: DraftDocument): string | null {
   return null;
 }
 
+/** Tên file bỏ đuôi, dùng điền sẵn tiêu đề và mô tả. NFC: file từ máy Mac tách rời dấu tiếng Việt. */
+function nameWithoutExtension(fileName: string): string {
+  const name = fileName.normalize("NFC");
+  return name.replace(/\.[^.]+$/, "").trim() || name;
+}
+
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
@@ -213,14 +219,18 @@ export function DocumentUploadPage() {
     if (accepted.length > room) {
       problems.push(`mỗi lần chỉ tải lên tối đa ${config.max_files} tài liệu, đã bỏ bớt ${accepted.length - room} file`);
     }
-    const added = accepted.slice(0, room).map((file) => ({
-      id: nextId.current++,
-      file,
-      title: "",
-      description: "",
-      categoryId: "",
-      uploadKey: createUploadKey(),
-    }));
+    const added = accepted.slice(0, room).map((file) => {
+      // Điền sẵn bằng tên file, người dùng vẫn sửa lại được
+      const name = nameWithoutExtension(file.name);
+      return {
+        id: nextId.current++,
+        file,
+        title: name.slice(0, TITLE_MAX_LENGTH),
+        description: name,
+        categoryId: "",
+        uploadKey: createUploadKey(),
+      };
+    });
     setDrafts((prev) => [...prev, ...added]);
     setShowErrors(false);
     setNotice(problems.length > 0 ? `Có file không được thêm: ${problems.join("; ")}.` : null);
@@ -309,8 +319,8 @@ export function DocumentUploadPage() {
                 </h2>
                 <p className="text-sm text-slate-500">
                   {config
-                    ? `Tối đa ${config.max_files} tài liệu mỗi lần, mỗi file không quá ${config.max_size_mb}MB. Hỗ trợ: ${config.extensions.join(", ")}.`
-                    : "Chọn một hoặc nhiều tài liệu, sau đó nhập thông tin cho từng tài liệu."}
+                    ? `Tối đa ${config.max_files} tài liệu mỗi lần, mỗi file không quá ${config.max_size_mb}MB. Hỗ trợ: ${config.extensions.join(", ")}. Tiêu đề và mô tả được điền sẵn theo tên file, có thể sửa lại.`
+                    : "Chọn một hoặc nhiều tài liệu, sau đó kiểm tra thông tin từng tài liệu."}
                 </p>
               </div>
               <input
