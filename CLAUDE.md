@@ -147,6 +147,11 @@ User chốt: **mọi lỗi phải được ghi lại và nói rõ lỗi gì, ở
 - Trang này cố ý trình bày kiểu terminal (nền tối, monospace, góc vuông), user không muốn "mịn màng" như các trang khác.
 - Lỗi khi backend chưa khởi động được (migration hỏng, sai `.env`) không vào được DB: xem `docker logs`.
 
+## Tình trạng hệ thống (`/admin/status`, chỉ System Admin)
+
+- User chốt: chỉ đo khi mở trang hoặc bấm **Làm mới**; **không lưu DB, không tự cập nhật ngầm**. Đừng thêm `refetchInterval` hay bảng lịch sử.
+- Ngưỡng tốt / cần chú ý / kém: đầu file `app/modules/system_status/service.py` (riêng kết nối từ thiết bị ở `src/api/systemStatus.ts`). Số ổ đĩa, RAM, CPU là của cả VPS, dev và production dùng chung. Dung lượng Drive là của cả tài khoản Google.
+
 ## Quy ước code khi thêm tính năng mới
 
 - Backend: 1 phân hệ = 1 thư mục `app/modules/<domain>/` gồm `router.py` + `schemas.py` (+ `service.py` nếu có logic đáng tách riêng — xem `app/modules/personnel/` làm mẫu đầy đủ nhất). RBAC qua `require_roles(...)` trong `app/common/deps.py`, khớp 4 vai trò ở SRS mục 2.1.

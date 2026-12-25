@@ -15,6 +15,7 @@ from app.modules.dev_requests.router import router as dev_requests_router
 from app.modules.documents.router import router as documents_router
 from app.modules.personnel.router import router as personnel_router
 from app.modules.system_logs.router import router as system_logs_router
+from app.modules.system_status.router import router as system_status_router
 from app.modules.users.router import router as users_router
 
 
@@ -56,6 +57,7 @@ app.include_router(documents_router, prefix=api_router_prefix)
 app.include_router(access_router, prefix=api_router_prefix)
 app.include_router(dev_requests_router, prefix=api_router_prefix)
 app.include_router(system_logs_router, prefix=api_router_prefix)
+app.include_router(system_status_router, prefix=api_router_prefix)
 
 
 @app.get("/health", tags=["health"])

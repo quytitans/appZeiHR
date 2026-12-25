@@ -35,6 +35,14 @@ const ADMIN_LINKS = [
     description: "Mọi lỗi xảy ra trong hệ thống: lỗi gì, ở đâu, ai gặp và cách xử lý. Lưu 6 tháng gần nhất.",
     path: "/admin/logs",
   },
+  {
+    icon: "activity",
+    tileIcon: "activity",
+    title: "Tình trạng hệ thống",
+    shortTitle: "Tình trạng",
+    description: "Kết nối, dung lượng còn lại của máy chủ và Google Drive, sao lưu dữ liệu: đang tốt hay cần xử lý.",
+    path: "/admin/status",
+  },
 ] as const;
 
 export function HomePage() {

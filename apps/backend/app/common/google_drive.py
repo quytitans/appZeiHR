@@ -13,18 +13,21 @@ import threading
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO
 
 import httpx
 from jose import jwt
 
+from app.common.dates import VN_TIMEZONE
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 FILES_URL = "https://www.googleapis.com/drive/v3/files"
+ABOUT_URL = "https://www.googleapis.com/drive/v3/about"
 UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files"
 SCOPE = "https://www.googleapis.com/auth/drive"
 
@@ -36,6 +39,8 @@ RATE_LIMIT_REASONS = {"rateLimitExceeded", "userRateLimitExceeded"}
 _client = httpx.Client(timeout=httpx.Timeout(60, connect=10))
 _token_lock = threading.Lock()
 _token: tuple[str, float] | None = None
+# Lúc refresh token hết hạn (epoch); None = không giới hạn. Google báo kèm mỗi lần cấp access token
+_refresh_expires_at: float | None = None
 
 
 class DriveError(Exception):
@@ -91,7 +96,7 @@ def _token_request_body() -> dict[str, str]:
 
 def _access_token(rejected: str | None = None) -> str:
     """Access token còn hạn (cache chung). `rejected`: token vừa bị Google trả 401, buộc lấy mới."""
-    global _token
+    global _token, _refresh_expires_at
     if not is_configured():
         raise DriveNotConfigured()
     with _token_lock:
@@ -106,6 +111,8 @@ def _access_token(rejected: str | None = None) -> str:
             raise DriveError("Google Drive từ chối đăng nhập. Quản trị hệ thống cần kiểm tra lại cấu hình.")
         data = response.json()
         _token = (data["access_token"], time.time() + data.get("expires_in", 3600) - 120)
+        lifetime = data.get("refresh_token_expires_in")
+        _refresh_expires_at = time.time() + lifetime if lifetime else None
         return _token[0]
 
 
@@ -247,6 +254,42 @@ def iter_download(response: httpx.Response) -> Iterator[bytes]:
         yield from response.iter_bytes(CHUNK_SIZE)
     finally:
         response.close()
+
+
+def warm_up() -> None:
+    """Lấy sẵn access token (nếu token đang giữ hết hạn)."""
+    _access_token()
+
+
+def token_expires_at() -> datetime | None:
+    """Hạn của mã kết nối theo giờ Việt Nam; None = không giới hạn. Gọi sau warm_up()."""
+    if _refresh_expires_at is None:
+        return None
+    return datetime.fromtimestamp(_refresh_expires_at, VN_TIMEZONE).replace(tzinfo=None, microsecond=0)
+
+
+def get_about() -> dict:
+    """Tài khoản Google đang kết nối và dung lượng (tính cả Gmail, Google Photos)."""
+    response = _request("GET", ABOUT_URL, params={"fields": "user(emailAddress),storageQuota"})
+    if response.status_code != 200:
+        raise _to_error(response)
+    return response.json()
+
+
+def list_files(query: str, fields: str) -> list[dict]:
+    files, page_token = [], None
+    while True:
+        params = {"q": query, "fields": f"nextPageToken,files({fields})", "pageSize": 1000}
+        if page_token:
+            params["pageToken"] = page_token
+        response = _request("GET", FILES_URL, params=params)
+        if response.status_code != 200:
+            raise _to_error(response)
+        data = response.json()
+        files += data["files"]
+        page_token = data.get("nextPageToken")
+        if not page_token:
+            return files
 
 
 def get_size(file_id: str) -> int | None:

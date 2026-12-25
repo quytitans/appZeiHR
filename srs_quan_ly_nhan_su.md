@@ -345,6 +345,9 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
 - Đã có model và API CRUD cơ bản (`/contracts`, `/benefits/plans`, `/benefits/assignments`, `/users`).
 - Frontend còn là trang chờ (`PlaceholderPage`).
 
+### Tình trạng hệ thống — ĐÃ TRIỂN KHAI
+Trang `/admin/status` (chỉ System Admin): kết luận chung tốt / cần chú ý / kém kèm việc nên làm; tốc độ kết nối (thiết bị → máy chủ → database, Google Drive); dung lượng còn lại của ổ đĩa máy chủ và Google Drive; RAM, CPU, thời gian chạy; lịch sao lưu 14 ngày. API `/system-status/server` và `/system-status/drive`. Số liệu đo tại chỗ khi mở trang hoặc bấm Làm mới, không lưu DB, không tự cập nhật ngầm.
+
 ### Nhật ký lỗi — ĐÃ TRIỂN KHAI
 Trang `/admin/logs` (chỉ System Admin): tự ghi mọi lỗi của backend, giao diện, nhập Excel, Google Drive; giao diện kiểu terminal; lọc theo mức độ, chức năng, nguồn, ngày, tìm theo mã lỗi; chi tiết có gợi ý xử lý, vị trí code, traceback, nút copy. Lưu 6 tháng, đầu tháng tự xóa tháng quá hạn. Quy tắc: CLAUDE.md mục "Nhật ký lỗi".
 

@@ -102,6 +102,7 @@ FEATURES = (
     ("/dev-requests", "Gửi yêu cầu phát triển"),
     ("/auth", "Đăng nhập & tài khoản"),
     ("/system-logs", "Nhật ký lỗi"),
+    ("/system-status", "Tình trạng hệ thống"),
 )
 OTHER_FEATURE = "Hệ thống"
 FEATURE_NAMES = tuple(dict.fromkeys([name for _, name in FEATURES] + [OTHER_FEATURE]))

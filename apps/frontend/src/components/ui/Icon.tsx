@@ -43,6 +43,8 @@ export type IconName =
   | "more"
   | "filter"
   | "image"
+  | "activity"
+  | "server"
   | "logout";
 
 const paths: Record<IconName, JSX.Element> = {
@@ -80,6 +82,14 @@ const paths: Record<IconName, JSX.Element> = {
     <>
       <path d="M12 3.5 4 6.75V11c0 5 3.4 8.3 8 9.5 4.6-1.2 8-4.5 8-9.5V6.75L12 3.5Z" />
       <path d="M9.25 12.25 11 14l3.75-4" />
+    </>
+  ),
+  activity: <path d="M3 12h4l3-8 4 16 3-8h4" />,
+  server: (
+    <>
+      <rect x="3.5" y="4" width="17" height="7" rx="1.5" />
+      <rect x="3.5" y="13" width="17" height="7" rx="1.5" />
+      <path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6" />
     </>
   ),
   "arrow-right": <path d="M5 12h14M13 6l6 6-6 6" />,
