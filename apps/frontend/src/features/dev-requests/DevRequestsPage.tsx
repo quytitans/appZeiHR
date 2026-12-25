@@ -882,7 +882,6 @@ export function DevRequestsPage() {
               bị xóa vĩnh viễn khỏi Google Drive, không lấy lại được. Nội dung đề xuất vẫn giữ.
             </>
           }
-          confirmPhrase="xóa ảnh"
           confirmLabel="Xác nhận"
           loading={finishMutation.isPending}
           onConfirm={() => finishMutation.mutate(finishing)}

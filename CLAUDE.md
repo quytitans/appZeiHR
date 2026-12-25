@@ -207,7 +207,8 @@ User sẽ áp dụng kiểu phân quyền này ở nhiều chỗ khác. Khi đư
 **Frontend — phần dùng chung trong `src/components/ui/`:**
 - `AccessButton` (nút "Phân quyền", tô nền + chấm khi đang giới hạn) — chỉ render khi `ACCESS_ADMIN_ROLES` (`src/api/access.ts`) chứa role user.
 - `AccessControlModal` (nhận `subjectName`, `loadAccess`, `saveAccess`, `accessQueryKey`, `invalidateKeys`, `loadDefault` = giá trị Reset) — đã gồm `MultiSelectList` 2 cột, dòng trạng thái, Reset/Hủy/Lưu.
-- `ConfirmDialog` — hộp xác nhận chuẩn của app; **không dùng `window.confirm()`** ở bất kỳ đâu (tone `brand` | `danger`; thao tác mất dữ liệu vĩnh viễn phải thêm `confirmPhrase` để bắt gõ chữ xác nhận).
+- `ConfirmDialog` — hộp xác nhận chuẩn của app; **không dùng `window.confirm()`** ở bất kỳ đâu (tone `brand` | `danger`; thao tác mất dữ liệu vĩnh viễn phải thêm `confirmPhrase` để bắt gõ chữ xác nhận; ngoại lệ user chốt: chuyển đề xuất phát triển sang "Đã xử lý" chỉ cần bấm xác nhận).
+- `BlockingLoader` — lớp phủ "đang gửi / đang tải lên" chặn thao tác và hỏi lại khi thoát trang; dùng cho mọi thao tác phải chờ, nhất là có tải file (mẫu: upload tài liệu, gửi đề xuất phát triển).
 - `ModuleGuard` (`components/layout/`) + hook `useVisibleModules` — ẩn/chặn chức năng chính theo quyền.
 
 **File đính kèm của đối tượng được phân quyền:** tải qua endpoint có kiểm tra `can_view_...` (không có link file công khai) — mẫu: Tài liệu văn bản ban hành lưu file riêng tư trên Google Drive (`app/common/google_drive.py`, `app/modules/documents/files.py`), tải qua `GET /documents/{id}/download`. Không trả `file_url` ra API.

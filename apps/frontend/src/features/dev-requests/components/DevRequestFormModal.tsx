@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, type ClipboardEvent, type FormEvent } from "react";
+import { useEffect, useState, type ClipboardEvent, type FormEvent } from "react";
 
 import { createDevRequest, updateDevRequest } from "@/api/devRequests";
+import { BlockingLoader } from "@/components/ui/BlockingLoader";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
@@ -13,6 +14,7 @@ import {
   SavedImage,
 } from "@/features/dev-requests/components/RequestImages";
 import { getErrorDetail } from "@/lib/errors";
+import { toast } from "@/lib/toast";
 import {
   DEV_STATUS_LABELS,
   PRIORITY_LABELS,
@@ -119,8 +121,19 @@ export function DevRequestFormModal({
       onSaved(request ? `Đã lưu thay đổi "${saved.title}".` : `Đã gửi đề xuất "${saved.title}".`);
       onClose();
     },
-    onError: (err) => setError(getErrorDetail(err) ?? "Không gửi được đề xuất. Vui lòng thử lại."),
+    onError: (err) => toast.error(getErrorDetail(err) ?? "Không gửi được đề xuất. Vui lòng thử lại."),
   });
+
+  // Gửi xong ngay thì không hiện lớp chờ, tránh nháy màn hình
+  const [showLoader, setShowLoader] = useState(false);
+  useEffect(() => {
+    if (!mutation.isPending) {
+      setShowLoader(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setShowLoader(true), 300);
+    return () => window.clearTimeout(timer);
+  }, [mutation.isPending]);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -136,6 +149,7 @@ export function DevRequestFormModal({
       setError("Bắt buộc nhập lý do từ chối.");
       return;
     }
+    if (mutation.isPending) return;
     setError(null);
     mutation.mutate();
   }
@@ -332,6 +346,17 @@ export function DevRequestFormModal({
 
         {error && <p className="text-red-600">{error}</p>}
       </form>
+      {showLoader && (
+        <BlockingLoader
+          icon={allowImages && newImages.length ? "upload" : "lightbulb"}
+          title={request ? "Đang lưu thay đổi" : "Đang gửi đề xuất"}
+          message={
+            allowImages && newImages.length
+              ? `Đang tải ${newImages.length} ảnh lên. Vui lòng chờ và không thoát trang khi chưa xong.`
+              : "Vui lòng chờ và không thoát trang khi chưa xong."
+          }
+        />
+      )}
     </Modal>
   );
 }
