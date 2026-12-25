@@ -1,0 +1,27 @@
+/* Trang công khai tĩnh (about.html, privacy.html) - không dùng Tailwind vì không qua Vite */
+* { box-sizing: border-box; }
+body { margin: 0; background: #f3f7ff; color: #334155; font: 16px/1.65 "Segoe UI", system-ui, -apple-system, sans-serif; }
+a { color: #21408f; }
+a:focus-visible { outline: 2px solid #21408f; outline-offset: 3px; border-radius: 4px; }
+header, footer { background: #fff; }
+header { border-bottom: 1px solid #e2e8f0; }
+footer { border-top: 1px solid #e2e8f0; font-size: 14px; color: #64748b; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 0 16px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; min-height: 64px; }
+.bar img { display: block; height: 34px; width: auto; }
+nav { display: flex; gap: 4px; }
+nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; font-size: 15px; font-weight: 500; text-decoration: none; }
+nav a:hover { text-decoration: underline; }
+nav a[aria-current] { color: #0f172a; font-weight: 600; }
+main.wrap { padding: 32px 16px 48px; }
+h1 { margin: 0 0 12px; color: #0f172a; font-size: 30px; line-height: 1.25; }
+h2 { margin: 36px 0 8px; color: #0f172a; font-size: 20px; line-height: 1.35; }
+p, ul { margin: 0 0 14px; }
+ul { padding-left: 22px; }
+li { margin-bottom: 6px; }
+strong { color: #0f172a; }
+.lead { font-size: 18px; }
+.muted { color: #64748b; font-size: 15px; }
+.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 8px; background: #21408f; color: #fff; font-weight: 600; text-decoration: none; }
+.button:hover { background: #1b3576; }
+@media (max-width: 639px) { h1 { font-size: 25px; } .lead { font-size: 17px; } main.wrap { padding-top: 24px; } .bar { padding-top: 10px; } nav { margin-left: -10px; } }

@@ -125,7 +125,7 @@ Cách lấy từng giá trị: README mục "Cấu hình Google Drive". Phần d
 **Biến cần đặt trên hosting** (trong secret manager, không commit): `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REFRESH_TOKEN`, `GOOGLE_DRIVE_FOLDER_ID`. Giá trị không cần dấu `""`. Đổi biến xong phải tạo lại container (`docker compose up -d backend` hoặc redeploy), `restart` không nạp lại.
 
 **Publish app Google trước khi chạy thật.** App OAuth ở chế độ *Testing* thì refresh token hết hạn sau 7 ngày, upload và tải file sẽ ngừng. Trạng thái ngày 22/12/2026: đang *Testing*, token hiện tại hết hạn khoảng **29/12/2026**. Để publish:
-1. Có trang chủ và trang chính sách bảo mật mở được công khai trên tên miền thật, điền vào **Google Auth Platform → Branding** (hai ô này đang trống, nhiều khả năng là lý do nút *Publish app* bị khóa).
+1. **Google Auth Platform → Branding**: Application home page = `https://hkmedione.com/about.html`, Privacy policy link = `https://hkmedione.com/privacy.html`, Authorized domains = `hkmedione.com` → Save. (Hai ô link trống ngày 22/12, nhiều khả năng là lý do nút *Publish app* bị khóa.) Hai trang này là file tĩnh tiếng Anh ở `apps/frontend/public/`; đổi cách app lưu dữ liệu hay dùng Google Drive thì phải sửa `privacy.html` cho khớp.
 2. **Audience → Publish app**, trạng thái chuyển thành *In production*.
 3. Chạy lại `auth` để lấy refresh token mới, vì token cấp lúc *Testing* vẫn hết hạn.
 
