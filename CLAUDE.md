@@ -10,6 +10,15 @@ Stack: Python FastAPI + SQLAlchemy 2.0 + Alembic (backend) · MySQL 8 · React +
 
 **Không đổi stack này khi chưa hỏi user** — đã chốt qua thảo luận trước đó, không phải để tùy nghi.
 
+## Cách làm việc với user (áp dụng ở MỌI máy — bộ nhớ Claude không đồng bộ giữa các máy)
+
+- Trả lời tiếng Việt. User là người code duy nhất. Chất lượng mặc định: senior ở cả dữ liệu, backend, frontend; UI/UX chỉn chu (đủ trạng thái loading/rỗng/lỗi, responsive, focus ring...), không chỉ "chạy được".
+- User hay gửi yêu cầu mới / sửa yêu cầu **giữa lúc đang làm**: coi là spec chính thức, làm luôn, không lập kế hoạch lại từ đầu.
+- **Secret** (`.env`, refresh token Google, mật khẩu): không bao giờ đề nghị hay nhận dán qua chat (tin nhắn không xóa được thật). Chuyển từ file `.env` máy dev lên server qua SSH, không in giá trị (DEPLOYMENT.md mục 0). Cần cho user xem 1 secret (vd mật khẩu admin): user tự chạy lệnh trong terminal của họ, hoặc ghi thẳng ra file trên máy họ.
+- **Server** (`ssh hkmedi-vps`): việc thường (deploy dev, kiểm tra, xem log) thì làm rồi báo; việc xóa dữ liệu, đổi bảo mật, deploy product thì hỏi trước. **Không seed dữ liệu lên dev/product** khi user chưa yêu cầu (hiện 2 DB chỉ có `admin`). Quy trình deploy: DEPLOYMENT.md mục 0.
+- User báo "trình duyệt không thấy / không vào được" mà server đã kiểm tra đúng: sau 1–2 lần hướng dẫn xóa cache không hết thì **dừng đoán cache**, lấy bằng chứng trực tiếp (mã lỗi trên màn hình, DNS của chính mạng user: `nslookup <tên miền> <DNS của máy>`, `curl -v`). Từng gặp: mạng phát từ điện thoại giữ IP cũ của tên miền vài giờ sau khi đổi DNS.
+- Lệnh có thể chạy lâu / cần mạng (pull image, build): bình thường; Docker Desktop hay bị tắt sau khi máy khởi động lại — thấy lỗi `dockerDesktopLinuxEngine` thì bật Docker Desktop rồi chạy lại.
+
 ## Git: 1 người code, nhiều máy — chỉ dùng `main`
 
 User là người code duy nhất nhưng làm trên nhiều máy. Bộ nhớ (memory) của Claude nằm riêng từng máy, nên quy tắc phải ghi ở đây.
@@ -63,7 +72,11 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"   # -> SECRET_KEY
 python -c "import secrets; print(secrets.token_urlsafe(24))"   # -> MYSQL_ROOT_PASSWORD
 python -c "import secrets; print(secrets.token_urlsafe(24))"   # -> MYSQL_PASSWORD (nhớ sửa DATABASE_URL cho khớp password mới)
 ```
-Điền các giá trị này vào `.env`.
+Điền các giá trị này vào `.env`. Thêm (máy dev chạy local):
+- `VITE_API_URL=http://localhost:<BACKEND_PORT>/api/v1` — **bắt buộc ở local**. Để trống thì frontend gọi `/api/v1` tương đối (chỉ đúng trên server, nơi Caddy chuyển `/api` sang backend); ở local sẽ gọi nhầm vào cổng Vite.
+- `APP_ENV` để trống (= `local`).
+- Bộ `GOOGLE_OAUTH_*`: user chép từ trình quản lý mật khẩu / file `.env` máy khác **vào file `.env`** (không dán qua chat). `GOOGLE_DRIVE_FOLDER_ID` của máy dev = thư mục **HKmediOne_LocalLayer** (hỏi user link) — **không bao giờ** dùng thư mục của dev/product trên server (HKmediOne_DevLayer / HKmediOne_ProductionLayer): 2 DB dùng chung 1 thư mục có thể dùng chung file, xóa ở local là mất file thật. Kiểm tra: `docker compose exec backend python scripts/google_drive.py check`.
+- `apps/backend/seed_data/employees.json` (dữ liệu nhân sự thật, không có trong git) chỉ cần khi chạy `seed_company_data.py` — user tự chép tay nếu cần.
 
 ### 3. Kiểm tra xung đột cổng TRƯỚC khi `docker compose up`
 Máy dev có thể đã chạy sẵn project Docker khác chiếm cổng 8000/5173/3306/8080. Kiểm tra:
