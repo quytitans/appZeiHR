@@ -1,0 +1,5 @@
+# Không đóng gói secret, thư viện và bản build cũ vào image (repo công khai)
+.env
+.env.*
+node_modules/
+dist/

@@ -12,6 +12,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from app.core.config import settings
 from app.core.security import hash_password
 from app.db.base import Base  # noqa: F401 - import chuẩn hóa toàn bộ model registry trước khi query
 from app.db.session import SessionLocal
@@ -30,15 +31,23 @@ def main() -> None:
             print(f"System Admin đã tồn tại: {DEFAULT_ADMIN_USERNAME}")
             return
 
+        # Server (dev/product): mật khẩu admin ban đầu do deploy/setup-env.sh sinh ngẫu nhiên vào .env, KHÔNG in
+        # ra log. Product bắt buộc có - không bao giờ tạo admin với mật khẩu mặc định công khai trong README.
+        password = os.environ.get("ADMIN_INITIAL_PASSWORD", "").strip()
+        if not password:
+            if settings.is_product:
+                raise SystemExit("Thiếu ADMIN_INITIAL_PASSWORD trong .env - không tạo admin mật khẩu mặc định trên product.")
+            password = DEFAULT_ADMIN_PASSWORD
         admin = User(
             username=DEFAULT_ADMIN_USERNAME,
-            hashed_password=hash_password(DEFAULT_ADMIN_PASSWORD),
+            hashed_password=hash_password(password),
             role=Role.SYSTEM_ADMIN,
             is_active=True,
         )
         db.add(admin)
         db.commit()
-        print(f"Đã tạo System Admin mặc định: {DEFAULT_ADMIN_USERNAME} / {DEFAULT_ADMIN_PASSWORD}")
+        shown = DEFAULT_ADMIN_PASSWORD if password == DEFAULT_ADMIN_PASSWORD else "(ADMIN_INITIAL_PASSWORD trong .env)"
+        print(f"Đã tạo System Admin: {DEFAULT_ADMIN_USERNAME} / {shown}")
 
         # DB mới (vừa tạo admin lần đầu): mọi chỗ có nút Phân quyền mặc định = System Admin + CEO
         keys_done, groups_done = apply_access_defaults(db)

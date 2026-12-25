@@ -20,6 +20,30 @@ User là người code duy nhất nhưng làm trên nhiều máy. Bộ nhớ (me
 - Trên Windows, commit message có tiếng Việt/dấu ngoặc kép: viết ra file rồi `git commit -F <file>` (Bash heredoc). PowerShell 5.1 làm vỡ chuỗi khi truyền cho git.
 - **Không đi theo git, mỗi máy tự có:** `.env` (secret, gồm bộ `GOOGLE_*`), dữ liệu MySQL, `apps/backend/seed_data/employees.json` (CCCD, ngân hàng của nhân sự - **repo GitHub đang công khai, không bao giờ commit**, chép tay giữa các máy), thư mục ảnh đại diện `apps/backend/avatars/`. Đừng coi dữ liệu nhập ở máy dev này là sẽ có ở máy khác.
 
+## Server production/staging: hosting THỨ 2 (không nhầm với hosting 1)
+
+User có 2 hosting. **HKMedi One chỉ chạy trên hosting thứ 2**: AZDIGI "Pro Platinum VPS - 2", hostname `srv1.hkmedi.one` (IP: xem trang quản lý AZDIGI — KHÔNG ghi IP vào repo vì repo công khai), Ubuntu 24.04 x86_64, 2 core / 2GB RAM / 20GB SSD, KVM. Hosting thứ 1 phục vụ app khác của user — **không bao giờ kết nối, sửa hay deploy gì lên đó từ project này**.
+
+- Kết nối: `ssh hkmedi-vps` (alias trong `~/.ssh/config` của từng máy dev, user `deploy`, key riêng `~/.ssh/hkmedi_vps`, `IdentitiesOnly yes`). Trước khi thao tác: kiểm tra `hostname -f` = `srv1.hkmedi.one`.
+- Đã khóa (2026-12-25): chỉ đăng nhập bằng SSH key, **không cho root qua SSH, không cho mật khẩu**; user `deploy` có sudo không cần mật khẩu + thuộc nhóm `docker`; ufw chỉ mở 22/80/443; fail2ban cho sshd; tự cài bản vá bảo mật; swap 2GB; múi giờ Asia/Ho_Chi_Minh; Docker + Compose plugin, log container giới hạn 10MB x 3.
+- Đường dự phòng khi mất SSH: **Console web trên trang AZDIGI**, đăng nhập `root` bằng mật khẩu root (user giữ). Console gõ tay, không dán được; tắt bộ gõ tiếng Việt khi gõ mật khẩu.
+
+**Máy dev mới (vd máy ở nhà) cần vào server — mỗi máy 1 key riêng, KHÔNG chép private key giữa các máy:**
+1. Trên máy mới: `ssh-keygen -t ed25519 -N "" -C "hkmedi-deploy@<tên-máy>" -f ~/.ssh/hkmedi_vps`, rồi thêm vào `~/.ssh/config`:
+   ```
+   Host hkmedi-vps
+       HostName <IP của VPS-2, lấy trên trang AZDIGI>
+       User deploy
+       IdentityFile ~/.ssh/hkmedi_vps
+       IdentitiesOnly yes
+       ServerAliveInterval 30
+   ```
+2. Đưa **public key** (`~/.ssh/hkmedi_vps.pub`, an toàn để chia sẻ) lên server, chọn 1 trong 2:
+   - Nhờ Claude ở một máy đã vào được: dán dòng public key, chạy `ssh hkmedi-vps 'echo "<public key>" >> ~/.ssh/authorized_keys'`.
+   - Hoặc Console web AZDIGI (root): `echo "<public key>" >> /home/deploy/.ssh/authorized_keys`.
+3. Kiểm tra: `ssh hkmedi-vps 'hostname -f'` ra `srv1.hkmedi.one`.
+- Thu hồi 1 máy: xóa dòng có comment `hkmedi-deploy@<tên-máy>` trong `/home/deploy/.ssh/authorized_keys`.
+
 ## Khôi phục môi trường dev trên máy mới (làm theo đúng thứ tự)
 
 ### 1. Kiểm tra Docker

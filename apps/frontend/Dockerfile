@@ -1,20 +1,17 @@
-# Production image: build tĩnh bằng Vite, phục vụ qua Nginx.
+# Production image: build tĩnh bằng Vite, phục vụ qua Nginx. DÙNG CHUNG cho môi trường dev và product.
 #
-# QUAN TRỌNG: Vite bake biến VITE_API_URL vào bundle JS ngay tại lúc `npm run build`
-# (build-time), KHÔNG đọc lại lúc container chạy như biến môi trường runtime thông thường.
-# => Phải truyền đúng URL backend production qua --build-arg khi build image này:
-#
-#   docker build --build-arg VITE_API_URL=https://api.your-domain.com/api/v1 -t zei-hr-frontend .
-#
-# Xem thêm DEPLOYMENT.md mục "Frontend".
+# VITE_API_URL để trống (mặc định): frontend gọi API bằng đường dẫn tương đối "/api/v1" trên cùng tên miền,
+# Caddy chuyển /api sang backend (xem deploy/Caddyfile). Vì vậy không phải build lại cho từng môi trường.
+# Môi trường (dải "DEV") đọc lúc chạy từ GET /api/v1/meta, không bake lúc build.
+# Image được GitHub Actions build sẵn (.github/workflows/build-images.yml) - KHÔNG build trên VPS 2GB RAM.
 
 FROM node:20-alpine AS build
 WORKDIR /app
-COPY package.json ./
-RUN npm install
+COPY package.json package-lock.json ./
+RUN npm ci
 COPY . .
 
-ARG VITE_API_URL=http://localhost:8000/api/v1
+ARG VITE_API_URL=
 ENV VITE_API_URL=$VITE_API_URL
 
 RUN npm run build

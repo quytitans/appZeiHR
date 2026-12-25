@@ -160,6 +160,10 @@ def _clear_old_seed(db) -> None:
 
 
 def main() -> None:
+    from app.core.config import settings
+
+    if settings.is_product:
+        raise SystemExit("Dữ liệu TEST - không chạy trên product (APP_ENV=product).")
     db = SessionLocal()
     try:
         if db.query(DocumentGroup).filter(DocumentGroup.code == MARKER_GROUP_CODE).first():

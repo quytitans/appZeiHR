@@ -1,0 +1,54 @@
+# Build image backend + frontend lên GitHub Container Registry (không build trên VPS 2GB RAM).
+# Image KHÔNG chứa secret (.env chỉ nằm trên server), nên dùng chung cho dev và product.
+#   push lên main      -> tag "main" + "sha-<7 ký tự>"  (deploy/deploy.sh dev)
+#   push tag v1.2.3    -> tag "v1.2.3"                  (deploy/deploy.sh product v1.2.3)
+name: Build images
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - name: backend
+            context: apps/backend
+          - name: frontend
+            context: apps/frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/quytitans/hkmedi-${{ matrix.name }}
+          tags: |
+            type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
+            type=sha,prefix=sha-,format=short
+            type=ref,event=tag
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}

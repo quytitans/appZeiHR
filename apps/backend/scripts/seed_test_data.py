@@ -135,6 +135,10 @@ def working_days_back(n: int) -> list[date]:
 
 
 def main() -> None:
+    from app.core.config import settings
+
+    if settings.is_product:
+        raise SystemExit("Dữ liệu TEST - không chạy trên product (APP_ENV=product).")
     rnd = random.Random(42)
     db = SessionLocal()
     try:

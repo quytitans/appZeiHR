@@ -42,3 +42,9 @@ app.include_router(dev_requests_router, prefix=api_router_prefix)
 @app.get("/health", tags=["health"])
 def health_check():
     return {"status": "ok"}
+
+
+@app.get(f"{api_router_prefix}/meta", tags=["health"])
+def app_meta():
+    """Công khai: giao diện đọc môi trường lúc chạy (dải "DEV") - cùng 1 image cho dev và product."""
+    return {"env": settings.APP_ENV}

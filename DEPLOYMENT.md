@@ -2,6 +2,51 @@
 
 Ghi chú cấu hình để deploy lên hosting thật (không phải máy dev). Đọc file này TRƯỚC khi deploy lần đầu.
 
+## 0. Cách đang deploy thật: VPS hosting 2 + 2 môi trường (dev, product)
+
+Server: hosting **thứ 2** (`ssh hkmedi-vps`, xem CLAUDE.md mục "Server production/staging"). Hai môi trường chạy **cùng code, cùng image**, chỉ khác file `.env`:
+
+| | dev | product |
+|---|---|---|
+| Tên miền | `dev.hkmedione.com` | `hkmedione.com` (`www` chuyển về) |
+| Database | `hkmedi_dev` (user riêng) | `hkmedi_product` (user riêng) |
+| Thư mục Google Drive | riêng | riêng |
+| `SECRET_KEY`, mật khẩu DB, mật khẩu admin ban đầu | sinh riêng trên server | sinh riêng trên server |
+| Dải cảnh báo "DEV" trên giao diện | có (đọc `APP_ENV` lúc chạy qua `GET /api/v1/meta`) | không |
+| Script dữ liệu test (`seed_test_data.py`, `seed_documents.py`) | chạy được | bị chặn |
+
+`SECRET_KEY` **bắt buộc khác nhau**: dùng chung thì token đăng nhập ở dev dùng được ở product.
+
+**Bố trí trên server** (`/opt/hkmedi`, chủ sở hữu `deploy`):
+```
+/opt/hkmedi/app/            git clone repo (chỉ dùng thư mục deploy/)
+/opt/hkmedi/shared.env      mật khẩu root MySQL            (quyền 600)
+/opt/hkmedi/dev/.env        cấu hình môi trường dev        (quyền 600)
+/opt/hkmedi/product/.env    cấu hình môi trường product    (quyền 600)
+/opt/hkmedi/backups/        backup DB hằng ngày, giữ 14 ngày
+```
+- `deploy/docker-compose.shared.yml`: 1 MySQL (tinh chỉnh cho 2GB, không mở cổng ra ngoài) + Caddy (HTTPS tự động, cổng 80/443).
+- `deploy/docker-compose.app.yml`: backend + frontend của **1** môi trường; chạy 2 lần với 2 file `.env` (project `hkmedi-dev`, `hkmedi-product`).
+- `deploy/Caddyfile`: `/api/*` → backend, còn lại → frontend của đúng môi trường (cùng tên miền → frontend gọi API bằng đường dẫn tương đối, image frontend dùng chung).
+
+**Quy trình đưa code lên:**
+1. Push lên `main` → GitHub Actions (`.github/workflows/build-images.yml`) build image `ghcr.io/quytitans/hkmedi-backend|frontend` tag `main` và `sha-xxxxxxx`. Không build trên VPS (2GB RAM không đủ build frontend).
+2. `ssh hkmedi-vps '/opt/hkmedi/app/deploy/deploy.sh dev'` → thử ở `dev.hkmedione.com`.
+3. Ổn thì gắn tag git `v1.x.y`, đợi Actions build, rồi `deploy.sh product v1.x.y` (tự backup DB product trước khi deploy).
+4. Quay lại bản trước: `deploy.sh product <tag cũ>`.
+
+**Truyền `.env` lên server an toàn** (secret không đi qua git, image hay khung chat):
+- `SECRET_KEY`, mật khẩu MySQL, mật khẩu admin ban đầu: **sinh ngay trên server** bằng `deploy/setup-env.sh <dev|product>` — không rời server.
+- Giá trị `GOOGLE_*` từ máy dev: đẩy thẳng qua SSH (kênh đã mã hóa), không in ra màn hình. Ví dụ chép 3 dòng OAuth từ `.env` máy dev vào `.env` dev trên server:
+  ```bash
+  grep -E '^GOOGLE_OAUTH_(CLIENT_ID|CLIENT_SECRET|REFRESH_TOKEN)=' .env \
+    | ssh hkmedi-vps 'f=/opt/hkmedi/dev/.env; tmp=$(mktemp); grep -vE "^GOOGLE_OAUTH_(CLIENT_ID|CLIENT_SECRET|REFRESH_TOKEN)=" $f > $tmp; cat >> $tmp; install -m 600 $tmp $f; rm $tmp'
+  ```
+  Đổi 1 giá trị không bí mật (vd thư mục Drive): `ssh hkmedi-vps "sed -i 's|^GOOGLE_DRIVE_FOLDER_ID=.*|GOOGLE_DRIVE_FOLDER_ID=<link>|' /opt/hkmedi/product/.env"`.
+- Sau khi đổi `.env`: `deploy.sh <env>` (tạo lại container mới nạp giá trị), rồi kiểm tra Drive: `docker exec hkmedi-<env>-backend-1 python scripts/google_drive.py check`.
+- Xem giá trị trên server (vd mật khẩu admin ban đầu): `ssh hkmedi-vps 'grep ADMIN_INITIAL_PASSWORD /opt/hkmedi/product/.env'` — chạy trong terminal của chính bạn, không dán kết quả vào chat.
+- Giữ 1 bản sao `.env` product trong trình quản lý mật khẩu: file này không nằm trong backup DB, mất VPS cần nó để dựng lại.
+
 ## 1. Danh sách biến môi trường
 
 ### Backend (`apps/backend`)

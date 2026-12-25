@@ -2,8 +2,12 @@ import axios from "axios";
 
 import { useAuthStore } from "@/store/authStore";
 
+/** Dev local: http://localhost:8001/api/v1 (VITE_API_URL). Server: để trống -> "/api/v1" cùng tên miền (Caddy
+ *  chuyển /api sang backend), nhờ vậy 1 bản build dùng chung cho cả dev.hkmedione.com và hkmedione.com. */
+const API_BASE_URL = import.meta.env.VITE_API_URL || "/api/v1";
+
 export const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_URL,
+  baseURL: API_BASE_URL,
 });
 
 apiClient.interceptors.request.use((config) => {
@@ -39,7 +43,7 @@ apiClient.interceptors.response.use(
 );
 
 /** Gốc domain của backend (bỏ hậu tố /api/v1), dùng để dựng URL tuyệt đối tới file tĩnh (/files/...). */
-export const apiOrigin = import.meta.env.VITE_API_URL.replace(/\/api\/v1\/?$/, "");
+export const apiOrigin = API_BASE_URL.replace(/\/api\/v1\/?$/, "");
 
 export function resolveFileUrl(path: string): string {
   return `${apiOrigin}${path}`;

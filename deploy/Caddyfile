@@ -1,0 +1,45 @@
+# Caddy: HTTPS tự động (Let's Encrypt) + chuyển request tới đúng môi trường.
+# /api/* -> backend, còn lại -> frontend (cùng tên miền nên frontend gọi API bằng đường dẫn tương đối).
+# Tên "dev-backend", "product-frontend"... là alias trong mạng "hkmedi" (deploy/docker-compose.app.yml).
+{
+	# Email nhận cảnh báo chứng chỉ (không bắt buộc)
+	# email you@example.com
+}
+
+(hkmedi_app) {
+	encode zstd gzip
+	# Upload tài liệu tối đa 25MB (DOCUMENT_MAX_SIZE_MB) + chừa biên
+	request_body {
+		max_size 30MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+	handle /api/* {
+		reverse_proxy {args[0]}-backend:8000 {
+			transport http {
+				read_timeout 300s
+				write_timeout 300s
+			}
+		}
+	}
+	handle {
+		reverse_proxy {args[0]}-frontend:80
+	}
+}
+
+hkmedione.com {
+	import hkmedi_app product
+}
+
+www.hkmedione.com {
+	redir https://hkmedione.com{uri} permanent
+}
+
+dev.hkmedione.com {
+	import hkmedi_app dev
+}

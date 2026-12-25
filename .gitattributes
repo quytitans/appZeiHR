@@ -1,0 +1,3 @@
+# Script chạy trên server Linux: luôn LF (CRLF làm bash báo lỗi "\r: command not found")
+*.sh text eol=lf
+deploy/** text eol=lf

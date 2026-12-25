@@ -1,0 +1,44 @@
+# 1 MÔI TRƯỜNG (dev hoặc product) - cùng 1 file, cùng image; chỉ khác file .env của môi trường đó:
+#
+#   docker compose -p hkmedi-dev     -f deploy/docker-compose.app.yml --env-file /opt/hkmedi/dev/.env     up -d
+#   docker compose -p hkmedi-product -f deploy/docker-compose.app.yml --env-file /opt/hkmedi/product/.env up -d
+#
+# (deploy/deploy.sh <dev|product> làm việc này.) Cần phần dùng chung (MySQL + Caddy, mạng "hkmedi") chạy trước.
+services:
+  backend:
+    image: ghcr.io/quytitans/hkmedi-backend:${IMAGE_TAG:?thiếu IMAGE_TAG}
+    restart: unless-stopped
+    env_file: ${ENV_FILE:?thiếu ENV_FILE}
+    # 1 instance mỗi môi trường -> chạy migration ngay lúc khởi động là an toàn; seed.py chỉ tạo admin
+    # (mật khẩu ADMIN_INITIAL_PASSWORD) + phân quyền mặc định khi DB còn trống.
+    command: >
+      sh -c "alembic upgrade head &&
+             python scripts/seed.py &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${UVICORN_WORKERS:-2}
+             --proxy-headers --forwarded-allow-ips='*'"
+    volumes:
+      # Ảnh đại diện đã nén - file duy nhất lưu trên server (CLAUDE.md "Lưu trữ file")
+      - avatars:/app/avatars
+    networks:
+      hkmedi:
+        aliases: ["${APP_ENV:?thiếu APP_ENV}-backend"]
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\""]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 60s
+
+  frontend:
+    image: ghcr.io/quytitans/hkmedi-frontend:${IMAGE_TAG}
+    restart: unless-stopped
+    networks:
+      hkmedi:
+        aliases: ["${APP_ENV}-frontend"]
+
+volumes:
+  avatars:
+
+networks:
+  hkmedi:
+    external: true

@@ -1,0 +1,47 @@
+# Phần DÙNG CHUNG cho cả 2 môi trường trên VPS (hosting 2, srv1.hkmedi.one): 1 MySQL + Caddy (HTTPS).
+# Mỗi môi trường (dev, product) là 1 database + 1 user riêng trong MySQL này - xem deploy/setup-env.sh.
+#
+#   cd /opt/hkmedi && docker compose -p hkmedi-shared -f deploy/docker-compose.shared.yml --env-file shared.env up -d
+#
+# shared.env (chỉ có trên server, quyền 600): MYSQL_ROOT_PASSWORD=<sinh ngẫu nhiên trên server>
+name: hkmedi-shared
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?thiếu MYSQL_ROOT_PASSWORD trong shared.env}
+      TZ: Asia/Ho_Chi_Minh
+    # KHÔNG mở cổng ra ngoài: chỉ backend trong mạng hkmedi kết nối được
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql/hkmedi.cnf:/etc/mysql/conf.d/hkmedi.cnf:ro
+    networks: [hkmedi]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [hkmedi]
+
+volumes:
+  mysql_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  hkmedi:
+    name: hkmedi

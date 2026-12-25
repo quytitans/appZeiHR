@@ -7,6 +7,10 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
+    # Môi trường đang chạy: "local" (máy dev, docker-compose.yml), "dev" (dev.hkmedione.com), "product"
+    # (hkmedione.com). Cùng 1 image cho dev và product - chỉ khác .env (DB, thư mục Drive, secret, tên miền).
+    APP_ENV: str = "local"
+
     PROJECT_NAME: str = "HKMedi One API"
     API_V1_PREFIX: str = "/api/v1"
 
@@ -36,6 +40,10 @@ class Settings(BaseSettings):
     # Số tài liệu tối đa trong 1 lần bấm Lưu, và số file 1 người dùng tải lên song song
     DOCUMENT_UPLOAD_MAX_FILES: int = 50
     DOCUMENT_UPLOAD_CONCURRENCY: int = 3
+
+    @property
+    def is_product(self) -> bool:
+        return self.APP_ENV == "product"
 
     @field_validator("GOOGLE_DRIVE_FOLDER_ID")
     @classmethod
