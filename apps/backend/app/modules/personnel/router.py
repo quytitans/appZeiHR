@@ -17,6 +17,7 @@ from app.common.access import (
     personnel_router_guard,
 )
 from app.common.deps import get_current_user, require_roles
+from app.common.excel import read_upload
 from app.core.security import get_default_account_password, hash_password, password_policy_errors
 from app.db.session import get_db
 from app.models.personnel import Department, Employee, EmployeeDocument, EmployeeStatus, Position, PositionLevel
@@ -306,20 +307,6 @@ def export_employees(
 # ---------- Nhập từ file Excel (xem importer.py) ----------
 
 
-def _read_import_file(file: UploadFile) -> bytes:
-    """File chỉ nằm trong bộ nhớ, không lưu lại."""
-    if not (file.filename or "").lower().endswith(".xlsx"):
-        raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Chỉ nhận file Excel định dạng .xlsx"
-        )
-    content = file.file.read(importer.MAX_FILE_MB * 1024 * 1024 + 1)
-    if len(content) > importer.MAX_FILE_MB * 1024 * 1024:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=f"File vượt quá {importer.MAX_FILE_MB}MB"
-        )
-    return content
-
-
 @router.post(
     "/employees/import/columns",
     response_model=EmployeeImportColumns,
@@ -330,7 +317,7 @@ def read_employee_import_columns(
     sheet: str | None = Query(None, description="Trang tính cần đọc, mặc định trang đầu tiên"),
 ):
     """Các cột trong file + cách ghép tự động với trường nhân sự."""
-    return importer.read_columns(_read_import_file(file), sheet)
+    return importer.read_columns(read_upload(file), sheet)
 
 
 @router.post(
@@ -347,7 +334,7 @@ def preview_employee_import(
 ):
     """Đọc + kiểm tra từng dòng theo cách ghép cột đã chọn, không ghi gì."""
     columns = importer.parse_mapping(mapping)
-    result = importer.preview(db, _read_import_file(file), sheet, columns, current_user.role in CONFIG_ROLES)
+    result = importer.preview(db, read_upload(file), sheet, columns, current_user.role in CONFIG_ROLES)
     if result.problems:
         # API vẫn trả 200 (lỗi nằm ở từng dòng) nên phải tự ghi nhật ký
         bad = sum(row.status == "error" for row in result.rows)

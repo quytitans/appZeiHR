@@ -84,11 +84,22 @@ DEFAULT_POSITION_TITLES.update(
 # Chức năng chính có mặc định "chỉ admin" (chưa chọn ai = chỉ System Admin), thay vì "tất cả".
 # Hồ sơ nhân sự chứa thông tin cá nhân của toàn công ty -> admin phải chủ động cấp quyền.
 # Phải khớp `adminOnlyByDefault` trong apps/frontend/src/config/modules.ts.
-ADMIN_DEFAULT_MODULE_KEYS = ("personnel",)
+ADMIN_DEFAULT_MODULE_KEYS = ("personnel", "training")
+# Danh sách phân quyền của các chức năng này = người QUẢN LÝ (toàn quyền bên trong), không phải người được vào:
+# mọi người đều thấy và vào được, chỉ xem phần của mình (vd Đào tạo nội bộ: đề thi được giao). "Chặn tất cả" thì
+# vẫn ẩn với mọi người trừ admin. API quản lý phải dùng require_module_manage, KHÔNG phải require_module_access.
+MANAGED_MODULE_KEYS = ("training",)
 
 
 def module_visible(user: User, module_key: str, position_ids: Iterable[int], user_ids: Iterable[int], is_blocked: bool) -> bool:
-    """Quy tắc xem 1 chức năng chính, gồm cả mặc định "chỉ admin" của ADMIN_DEFAULT_MODULE_KEYS."""
+    """Có thấy và vào được chức năng chính không."""
+    if module_key in MANAGED_MODULE_KEYS:
+        return is_access_admin(user) or not is_blocked
+    return module_granted(user, module_key, position_ids, user_ids, is_blocked)
+
+
+def module_granted(user: User, module_key: str, position_ids: Iterable[int], user_ids: Iterable[int], is_blocked: bool) -> bool:
+    """Có thuộc danh sách phân quyền không, gồm cả mặc định "chỉ admin" của ADMIN_DEFAULT_MODULE_KEYS."""
     position_ids, user_ids = set(position_ids), set(user_ids)
     if module_key in ADMIN_DEFAULT_MODULE_KEYS and not position_ids and not user_ids:
         is_blocked = True
@@ -156,6 +167,14 @@ def can_view_module(db: Session, user: User, module_key: str) -> bool:
     return module_visible(user, module_key, position_ids, user_ids, is_module_blocked(db, module_key))
 
 
+def can_manage_module(db: Session, user: User, module_key: str) -> bool:
+    """Chỉ dùng cho MANAGED_MODULE_KEYS."""
+    if is_access_admin(user):
+        return True
+    position_ids, user_ids = get_module_access(db, module_key)
+    return module_granted(user, module_key, position_ids, user_ids, is_module_blocked(db, module_key))
+
+
 def has_admin_default_access(db: Session, user: User, key: str) -> bool:
     """Dùng cho ADMIN_DEFAULT_KEYS: chưa chọn ai = CHỈ admin có quyền (không phải tất cả)."""
     position_ids, user_ids = get_module_access(db, key)
@@ -193,6 +212,17 @@ def require_module_access(module_key: str):
 
     def _checker(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> User:
         if not can_view_module(db, current_user, module_key):
+            raise MODULE_FORBIDDEN
+        return current_user
+
+    return _checker
+
+
+def require_module_manage(module_key: str):
+    """Dependency chặn API quản lý của chức năng trong MANAGED_MODULE_KEYS với người không được phân quyền."""
+
+    def _checker(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> User:
+        if not can_manage_module(db, current_user, module_key):
             raise MODULE_FORBIDDEN
         return current_user
 

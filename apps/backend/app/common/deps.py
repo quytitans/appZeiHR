@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.common import system_log
 from app.core.config import settings
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token, is_dev_switch
 from app.db.session import get_db
 from app.models.personnel import Employee
 from app.models.user import Role, User
@@ -37,7 +37,12 @@ def get_current_user(
     if user is None or not user.is_active:
         raise CREDENTIALS_ERROR
     system_log.set_user(user)
-    if user.must_change_password and request.url.path.rstrip("/") not in PASSWORD_CHANGE_ALLOWED_PATHS:
+    request.state.dev_switch = is_dev_switch(payload)
+    if (
+        user.must_change_password
+        and not request.state.dev_switch
+        and request.url.path.rstrip("/") not in PASSWORD_CHANGE_ALLOWED_PATHS
+    ):
         # Chặn ở backend, không chỉ ẩn giao diện: chưa đổi mật khẩu mặc định thì chưa dùng được gì
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=PASSWORD_CHANGE_REQUIRED)
     return user

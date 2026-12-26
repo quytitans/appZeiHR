@@ -77,14 +77,15 @@ export const MODULES: ModuleConfig[] = [
     roles: ["employee", "line_manager", "hr_admin", "system_admin"],
   },
   {
-    // Placeholder - chưa có backend, chờ phát triển sau
+    // Phân quyền = quyền QUẢN LÝ; ai cũng vào được để xem đề thi của mình (MANAGED_MODULE_KEYS ở backend)
     key: "training",
     title: "Đào tạo nội bộ",
     shortTitle: "Đào tạo",
-    description: "Khóa học, tài liệu đào tạo và lộ trình phát triển dành cho nhân viên.",
+    description: "Bài thi đánh giá kiến thức, đào tạo nhân viên.",
     path: "/training",
     icon: "training",
     roles: ["employee", "line_manager", "hr_admin", "system_admin"],
+    adminOnlyByDefault: true,
   },
   {
     key: "users",

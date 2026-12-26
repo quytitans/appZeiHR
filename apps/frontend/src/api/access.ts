@@ -19,6 +19,8 @@ export interface VisibleModule {
   key: string;
   is_restricted: boolean;
   is_blocked: boolean;
+  /** Chức năng mà phân quyền = quyền quản lý (Đào tạo nội bộ): tài khoản hiện tại có quản lý được không */
+  can_manage: boolean;
 }
 
 /** Vai trò được cấu hình phân quyền - khớp ACCESS_ADMIN_ROLES ở backend (app/common/access.py) */

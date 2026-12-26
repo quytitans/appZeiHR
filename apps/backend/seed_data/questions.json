@@ -1,0 +1,56 @@
+[
+  {"category": "Hội nhập & văn hóa công ty", "questions": [
+    {"content":"Khi số điện thoại hoặc địa chỉ cá nhân thay đổi, bạn nên làm gì?","type":"single","difficulty":"easy","options":["Chờ tới kỳ rà soát hồ sơ cuối năm","Báo bộ phận nhân sự để cập nhật ngay","Chỉ báo cho đồng nghiệp thân","Không cần báo"],"correct":[1]},
+    {"content":"Khi có vướng mắc trong công việc hằng ngày, bạn nên trao đổi với ai trước tiên?","type":"single","difficulty":"easy","options":["Khách hàng","Quản lý trực tiếp","Đăng lên mạng xã hội để hỏi","Tự xử lý và không báo ai"],"correct":[1]},
+    {"content":"Khi bàn giao công việc cho đồng nghiệp, cần nêu rõ những nội dung nào?","type":"multiple","difficulty":"medium","options":["Việc cần làm và kết quả mong muốn","Thời hạn hoàn thành","Người liên hệ khi có vấn đề","Nhận xét về đời tư của đồng nghiệp"],"correct":[0,1,2]},
+    {"content":"Khi không kịp hoàn thành đúng hạn, nên báo sớm cho người liên quan thay vì chờ tới hạn mới báo.","type":"true_false","difficulty":"easy","correct":true}
+  ]},
+  {"category": "Chăm sóc khách hàng", "questions": [
+    {"content":"Khách hàng phàn nàn vì phải chờ lâu, việc nên làm đầu tiên là gì?","type":"single","difficulty":"easy","options":["Giải thích rằng ai cũng phải chờ","Lắng nghe và xin lỗi vì sự bất tiện","Đề nghị khách quay lại hôm khác","Chuyển ngay cho người khác"],"correct":[1]},
+    {"content":"Khi đặt lịch hẹn, cần xác nhận lại với khách hàng những thông tin nào?","type":"multiple","difficulty":"easy","options":["Họ tên và số điện thoại","Ngày, giờ hẹn","Dịch vụ khách cần","Mật khẩu điện thoại của khách"],"correct":[0,1,2]},
+    {"content":"Khách hỏi một vấn đề chuyên môn mà bạn không chắc câu trả lời, cách xử lý nào đúng?","type":"single","difficulty":"medium","options":["Trả lời theo phỏng đoán để khách yên tâm","Nói rằng đó không phải việc của mình","Ghi nhận và chuyển cho người có chuyên môn trả lời","Khuyên khách tự tìm trên mạng"],"correct":[2]},
+    {"content":"Khi khách hàng lớn tiếng, nên lớn tiếng lại để giữ thế chủ động.","type":"true_false","difficulty":"easy","correct":false},
+    {"content":"Những cách nào giúp làm dịu một khách hàng đang bức xúc?","type":"multiple","difficulty":"hard","options":["Giữ giọng nói bình tĩnh","Mời khách tới chỗ riêng để trao đổi","Ngắt lời để giải thích ngay","Nhắc lại vấn đề để xác nhận mình đã hiểu đúng"],"correct":[0,1,3]}
+  ]},
+  {"category": "Kiểm soát nhiễm khuẩn", "questions": [
+    {"content":"Theo khuyến cáo của Tổ chức Y tế Thế giới (WHO), có mấy thời điểm vệ sinh tay khi chăm sóc người bệnh?","type":"single","difficulty":"easy","options":["3","4","5","7"],"correct":[2]},
+    {"content":"Đeo găng tay thì không cần vệ sinh tay nữa.","type":"true_false","difficulty":"easy","correct":false},
+    {"content":"Khi bàn tay dính máu hoặc dịch tiết nhìn thấy được, nên vệ sinh tay bằng cách nào?","type":"single","difficulty":"medium","options":["Chỉ lau bằng khăn giấy khô","Rửa tay bằng xà phòng và nước","Chỉ xịt dung dịch chứa cồn","Đeo găng tay mới chồng lên"],"correct":[1]},
+    {"content":"Những thời điểm nào thuộc 5 thời điểm vệ sinh tay của WHO?","type":"multiple","difficulty":"hard","options":["Trước khi tiếp xúc người bệnh","Trước khi làm thủ thuật vô khuẩn","Sau khi tiếp xúc vật dụng xung quanh người bệnh","Trước khi nghe điện thoại cá nhân"],"correct":[0,1,2]},
+    {"content":"Phương pháp nào tiêu diệt được cả bào tử vi khuẩn?","type":"single","difficulty":"hard","options":["Làm sạch","Khử khuẩn mức độ thấp","Khử khuẩn mức độ trung bình","Tiệt khuẩn"],"correct":[3]}
+  ]},
+  {"category": "An toàn & phòng cháy chữa cháy", "questions": [
+    {"content":"Số điện thoại gọi lực lượng phòng cháy chữa cháy tại Việt Nam là số nào?","type":"single","difficulty":"easy","options":["113","114","115","111"],"correct":[1]},
+    {"content":"Khi có cháy, nên dùng thang máy để thoát ra ngoài nhanh hơn.","type":"true_false","difficulty":"easy","correct":false},
+    {"content":"Không dùng nước để dập đám cháy ở thiết bị đang có điện.","type":"true_false","difficulty":"medium","correct":true},
+    {"content":"Khi phát hiện cháy, những việc nào cần làm?","type":"multiple","difficulty":"medium","options":["Báo động cho mọi người xung quanh","Gọi 114","Ngắt điện khu vực cháy nếu an toàn","Quay lại lấy đồ cá nhân"],"correct":[0,1,2]},
+    {"content":"Khi phải đi qua khu vực nhiều khói, tư thế nào an toàn hơn?","type":"single","difficulty":"medium","options":["Đi thẳng người, chạy thật nhanh","Cúi thấp người và di chuyển sát sàn","Đứng yên giữa phòng","Trèo lên bàn ghế cao"],"correct":[1]},
+    {"content":"Lối thoát hiểm trong tòa nhà cần được giữ như thế nào?","type":"single","difficulty":"easy","options":["Khóa lại để chống trộm","Dùng làm chỗ để hàng tạm","Luôn thông thoáng, không bị che chắn","Chỉ dọn khi có đoàn kiểm tra"],"correct":[2]},
+    {"content":"Biển báo lối thoát nạn (EXIT) dùng để làm gì?","type":"single","difficulty":"easy","options":["Chỉ hướng thoát ra ngoài khi có sự cố","Báo khu vực cấm vào","Chỉ chỗ để bình chữa cháy","Báo khu vực đang sửa chữa"],"correct":[0]},
+    {"content":"Trước khi ra về, việc nào giúp giảm nguy cơ cháy do điện?","type":"single","difficulty":"easy","options":["Đóng hết rèm cửa","Bật quạt cho phòng thoáng","Để máy sấy ở chế độ chờ","Tắt và rút phích cắm các thiết bị không cần dùng"],"correct":[3]},
+    {"content":"Được hút thuốc trong kho chứa hàng nếu đứng gần cửa sổ.","type":"true_false","difficulty":"easy","correct":false},
+    {"content":"Những vật nào dễ bắt cháy, cần để xa nguồn nhiệt?","type":"multiple","difficulty":"easy","options":["Cồn y tế","Giấy, bìa các-tông","Gạch men","Bông, vải"],"correct":[0,1,3]},
+    {"content":"Mọi nhân viên nên biết vị trí bình chữa cháy và lối thoát hiểm gần chỗ làm việc của mình.","type":"true_false","difficulty":"easy","correct":true},
+    {"content":"Thứ tự thao tác đúng khi dùng bình chữa cháy xách tay là gì?","type":"single","difficulty":"medium","options":["Bóp cò, rút chốt, hướng vòi vào ngọn lửa","Rút chốt, hướng vòi vào gốc lửa, bóp cò","Hướng vòi lên trần, rút chốt, bóp cò","Lắc bình, ném bình vào đám cháy"],"correct":[1]},
+    {"content":"Khi quần áo đang mặc bị bắt lửa, nên làm gì?","type":"single","difficulty":"medium","options":["Chạy thật nhanh để gió dập lửa","Đứng yên và gọi người giúp","Dừng lại, nằm xuống, che mặt và lăn qua lại","Cởi giày rồi chạy ra ngoài"],"correct":[2]},
+    {"content":"Những việc nào làm tăng nguy cơ cháy do điện?","type":"multiple","difficulty":"medium","options":["Cắm nhiều thiết bị công suất lớn vào cùng 1 ổ","Dùng dây điện đã hở, nứt vỏ","Dùng aptomat phù hợp với tải điện","Để vật dễ cháy sát ổ cắm đang dùng"],"correct":[0,1,3]},
+    {"content":"Trước khi mở cửa một phòng nghi có cháy, nên dùng mu bàn tay kiểm tra xem cửa có nóng không.","type":"true_false","difficulty":"medium","correct":true},
+    {"content":"Khi gọi 114 báo cháy, thông tin nào quan trọng nhất cần nói rõ trước tiên?","type":"single","difficulty":"medium","options":["Tên giám đốc công ty","Giá trị tài sản trong nhà","Nguyên nhân gây cháy","Địa chỉ nơi cháy"],"correct":[3]},
+    {"content":"Đám cháy tủ điện đang có điện, nên dùng loại bình chữa cháy nào?","type":"single","difficulty":"hard","options":["Bình khí CO2","Bình bọt (foam)","Bình nước","Loại nào cũng được"],"correct":[0]},
+    {"content":"Vì sao không nên dùng bình CO2 trong phòng kín, nhỏ khi còn người bên trong?","type":"single","difficulty":"hard","options":["CO2 làm lửa cháy to hơn","CO2 dẫn điện rất mạnh","CO2 chiếm chỗ oxy, có thể gây ngạt","CO2 làm hỏng sàn nhà"],"correct":[2]},
+    {"content":"Kim đồng hồ áp suất trên bình bột chữa cháy chỉ vào vạch đỏ phía áp suất thấp, nghĩa là gì?","type":"single","difficulty":"hard","options":["Bình còn đầy, dùng bình thường","Bình thiếu áp suất, cần nạp lại hoặc thay","Bình đang quá nóng","Bình chỉ dùng được cho đám cháy điện"],"correct":[1]},
+    {"content":"Ba yếu tố nào phải có đủ thì sự cháy mới xảy ra?","type":"multiple","difficulty":"hard","options":["Chất cháy","Oxy","Nguồn nhiệt","Độ ẩm cao"],"correct":[0,1,2]},
+    {"content":"Có thể dùng nước để dập đám cháy dầu, mỡ trong chảo đang sôi.","type":"true_false","difficulty":"hard","correct":false},
+    {"content":"Bị kẹt trong phòng vì hành lang đầy khói, cách xử lý nào an toàn nhất?","type":"single","difficulty":"hard","options":["Chạy thật nhanh xuyên qua khói","Mở toang cửa ra hành lang cho thoáng","Trốn vào tủ quần áo","Đóng cửa, chèn khăn ướt vào khe cửa, ra cửa sổ báo hiệu và gọi 114"],"correct":[3]},
+    {"content":"Khi nào nên ngừng tự chữa cháy và thoát ra ngoài ngay?","type":"multiple","difficulty":"hard","options":["Lửa lan nhanh, vượt khả năng của bình chữa cháy","Khói dày, khó thở","Lối thoát sau lưng có nguy cơ bị chặn","Đám cháy nhỏ vừa được dập tắt hẳn"],"correct":[0,1,2]},
+    {"content":"Khi chữa cháy ngoài trời bằng bình bột, nên đứng ở vị trí nào?","type":"single","difficulty":"hard","options":["Ngược chiều gió, đối diện luồng khói","Đầu hướng gió, gió thổi từ sau lưng tới đám cháy","Ngay trên ngọn lửa","Vị trí nào cũng như nhau"],"correct":[1]},
+    {"content":"Sau khi dập tắt ngọn lửa, có thể rời đi ngay vì đám cháy không thể bùng lại.","type":"true_false","difficulty":"hard","correct":false}
+  ]},
+  {"category": "Bảo mật thông tin", "questions": [
+    {"content":"Có thể cho đồng nghiệp mượn tài khoản đăng nhập khi họ cần gấp.","type":"true_false","difficulty":"easy","correct":false},
+    {"content":"Mật khẩu nào dưới đây khó đoán nhất?","type":"single","difficulty":"easy","options":["12345678","Tên và năm sinh của bạn","Một cụm dài gồm nhiều từ ngẫu nhiên, chữ số và ký hiệu","Số điện thoại của bạn"],"correct":[2]},
+    {"content":"Những dấu hiệu nào cho thấy một email có thể là lừa đảo?","type":"multiple","difficulty":"medium","options":["Địa chỉ người gửi lạ hoặc gần giống địa chỉ thật","Thúc giục làm ngay, dọa khóa tài khoản","Yêu cầu cung cấp mật khẩu hoặc mã OTP","Có chữ ký và tên người gửi"],"correct":[0,1,2]},
+    {"content":"Có người gọi điện tự nhận là người thân của khách hàng và hỏi kết quả khám. Bạn nên làm gì?","type":"single","difficulty":"medium","options":["Đọc kết quả qua điện thoại","Từ chối cung cấp khi chưa xác minh và chưa có sự đồng ý của khách hàng","Gửi kết quả qua tin nhắn cho nhanh","Nhờ đồng nghiệp đọc giúp"],"correct":[1]},
+    {"content":"Bạn phát hiện đã gửi nhầm thông tin khách hàng cho người khác. Những việc nào cần làm?","type":"multiple","difficulty":"hard","options":["Báo ngay cho quản lý","Đề nghị người nhận xóa thông tin","Ghi lại sự việc để rút kinh nghiệm","Im lặng nếu chưa ai phát hiện"],"correct":[0,1,2]}
+  ]}
+]

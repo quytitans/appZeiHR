@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
@@ -37,8 +37,10 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 
 
 @router.get("/me", response_model=UserOut)
-def read_me(current_user: User = Depends(get_current_user)):
-    return current_user
+def read_me(request: Request, current_user: User = Depends(get_current_user)):
+    me = UserOut.model_validate(current_user)
+    # Vào thử bằng ô "Dev · đổi tài khoản" (chỉ local): không hiện màn bắt đổi mật khẩu
+    return me.model_copy(update={"must_change_password": False}) if request.state.dev_switch else me
 
 
 @router.get("/me/profile", response_model=MyProfileOut)

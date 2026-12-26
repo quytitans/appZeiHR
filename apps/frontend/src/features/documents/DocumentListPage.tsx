@@ -23,7 +23,7 @@ import { HighlightText } from "@/components/ui/HighlightText";
 import { Icon } from "@/components/ui/Icon";
 import { Pagination } from "@/components/ui/Pagination";
 import { checkboxClass, SelectAllCheckbox } from "@/components/ui/SelectAllCheckbox";
-import { CategoryManagerModal } from "@/features/documents/components/CategoryManagerModal";
+import { DocumentCategoryManagerModal } from "@/features/documents/components/DocumentCategoryManagerModal";
 import {
   BulkDocumentAccessModal,
   DocumentAccessModal,
@@ -1080,7 +1080,7 @@ export function DocumentListPage() {
       )}
 
       {showCategories && (
-        <CategoryManagerModal groupId={groupId} groupName={groupName} onClose={() => setShowCategories(false)} />
+        <DocumentCategoryManagerModal groupId={groupId} groupName={groupName} onClose={() => setShowCategories(false)} />
       )}
 
       {/* Đang gửi file thay thế lên Google Drive: phủ màn hình như lúc upload, không cho rời trang */}

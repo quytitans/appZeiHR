@@ -99,8 +99,10 @@ FEATURES = (
     ("/contracts", "Hợp đồng"),
     ("/access", "Phân quyền"),
     ("/users", "Quản trị hệ thống"),
+    ("/training", "Đào tạo nội bộ"),
     ("/dev-requests", "Gửi yêu cầu phát triển"),
     ("/auth", "Đăng nhập & tài khoản"),
+    ("/dev-tools", "Đăng nhập & tài khoản"),
     ("/system-logs", "Nhật ký lỗi"),
     ("/system-status", "Tình trạng hệ thống"),
 )

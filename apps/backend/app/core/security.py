@@ -12,6 +12,14 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 PASSWORD_MIN_LENGTH = 8
 
+# Token do ô "Dev · đổi tài khoản" cấp (chỉ máy dev, app/modules/dev_tools): vào thử tài khoản người khác nên
+# không bắt đổi mật khẩu lần đầu. Ngoài môi trường local thì bị bỏ qua.
+DEV_SWITCH_CLAIM = "dev_switch"
+
+
+def is_dev_switch(payload: dict | None) -> bool:
+    return settings.is_local and bool(payload and payload.get(DEV_SWITCH_CLAIM))
+
 
 def get_default_account_password() -> str:
     """Mật khẩu mặc định của mọi tài khoản mới tạo; người dùng bắt buộc đổi ở lần đăng nhập đầu.

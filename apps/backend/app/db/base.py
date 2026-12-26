@@ -27,4 +27,12 @@ from app.models.personnel import (  # noqa: F401
     Position,
 )
 from app.models.system_log import SystemLog  # noqa: F401
+from app.models.training import (  # noqa: F401
+    Exam,
+    ExamAttempt,
+    ExamQuestion,
+    Question,
+    QuestionCategory,
+    QuestionOption,
+)
 from app.models.user import User  # noqa: F401

@@ -28,6 +28,17 @@ body {
   to { transform: translateY(0); opacity: 1; }
 }
 
+/* Màn kết quả thi: vòng % chạy từ 0, pháo giấy rơi khi đạt */
+@keyframes ringFill {
+  from { stroke-dashoffset: 1; }
+}
+
+@keyframes confettiFall {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--drift, 0), 100vh, 0) rotate(720deg); }
+}
+
 @layer utilities {
   /* Dải cuộn ngang (tab...) không hiện thanh cuộn */
   .no-scrollbar { scrollbar-width: none; }

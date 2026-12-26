@@ -11,11 +11,16 @@ from app.modules.attendance.router import router as attendance_router
 from app.modules.auth.router import router as auth_router
 from app.modules.benefits.router import router as benefits_router
 from app.modules.contracts.router import router as contracts_router
+from app.modules.dev_tools.router import router as dev_tools_router
 from app.modules.dev_requests.router import router as dev_requests_router
 from app.modules.documents.router import router as documents_router
 from app.modules.personnel.router import router as personnel_router
 from app.modules.system_logs.router import router as system_logs_router
 from app.modules.system_status.router import router as system_status_router
+from app.modules.training.attempt_router import router as my_exam_router
+from app.modules.training.exam_router import router as exam_router
+from app.modules.training.results_router import router as exam_results_router
+from app.modules.training.router import router as training_router
 from app.modules.users.router import router as users_router
 
 
@@ -55,9 +60,16 @@ app.include_router(benefits_router, prefix=api_router_prefix)
 app.include_router(attendance_router, prefix=api_router_prefix)
 app.include_router(documents_router, prefix=api_router_prefix)
 app.include_router(access_router, prefix=api_router_prefix)
+app.include_router(training_router, prefix=api_router_prefix)
+app.include_router(exam_router, prefix=api_router_prefix)
+app.include_router(my_exam_router, prefix=api_router_prefix)
+app.include_router(exam_results_router, prefix=api_router_prefix)
 app.include_router(dev_requests_router, prefix=api_router_prefix)
 app.include_router(system_logs_router, prefix=api_router_prefix)
 app.include_router(system_status_router, prefix=api_router_prefix)
+if settings.is_local:
+    # Đăng nhập nhanh vào bất kỳ tài khoản nào để test - KHÔNG BAO GIỜ gắn ở dev/product
+    app.include_router(dev_tools_router, prefix=api_router_prefix)
 
 
 @app.get("/health", tags=["health"])

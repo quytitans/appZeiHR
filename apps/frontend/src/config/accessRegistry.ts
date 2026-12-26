@@ -18,6 +18,8 @@ export interface AccessKeyItem {
   action: string;
   /** Chưa chọn ai = chỉ System Admin (thay vì tất cả) */
   adminOnlyByDefault: boolean;
+  /** Câu giải thích thêm trong popup */
+  note?: string;
   /** Trang chứa nút Phân quyền gốc của mục này */
   path: string;
   /** Query của các trang hiển thị quyền này - làm mới sau khi lưu ở BẤT KỲ đâu */
@@ -94,10 +96,25 @@ export const DOCUMENT_ACCESS_ITEMS: AccessKeyItem[] = [
   },
 ];
 
+const TRAINING_NOTE = "Người không được chọn vẫn vào được Đào tạo nội bộ nhưng chỉ thấy đề thi được giao cho mình.";
+
 /** Chức năng chính ở trang chủ (mỗi thẻ có nút Phân quyền). "personnel" dùng chung mục với Hồ sơ nhân sự. */
 export const MODULE_ACCESS_ITEMS: AccessKeyItem[] = MODULES.map((m) => {
   const personnel = PERSONNEL_ACCESS_ITEMS.find((p) => p.key === m.key);
   if (personnel) return { ...personnel, title: m.title, icon: m.icon };
+  if (m.key === "training") {
+    return {
+      key: m.key,
+      title: m.title,
+      description: `Toàn quyền với câu hỏi, đề thi, người thi và kết quả. ${TRAINING_NOTE}`,
+      note: TRAINING_NOTE,
+      icon: m.icon,
+      action: "quản lý",
+      adminOnlyByDefault: true,
+      path: m.path,
+      invalidateKeys: [["visible-modules"]],
+    };
+  }
   return {
     key: m.key,
     title: m.title,

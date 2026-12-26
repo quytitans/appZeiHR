@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     DOCUMENT_UPLOAD_CONCURRENCY: int = 3
 
     @property
+    def is_local(self) -> bool:
+        return self.APP_ENV == "local"
+
+    @property
     def is_product(self) -> bool:
         return self.APP_ENV == "product"
 

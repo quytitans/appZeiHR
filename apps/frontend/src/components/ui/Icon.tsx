@@ -27,6 +27,9 @@ export type IconName =
   | "key"
   | "documents"
   | "training"
+  | "question"
+  | "exam"
+  | "chart"
   | "star"
   | "folder"
   | "refresh"
@@ -45,6 +48,7 @@ export type IconName =
   | "image"
   | "activity"
   | "server"
+  | "trophy"
   | "logout";
 
 const paths: Record<IconName, JSX.Element> = {
@@ -181,6 +185,20 @@ const paths: Record<IconName, JSX.Element> = {
       <path d="M6.5 11v4.5c0 1.38 2.46 2.5 5.5 2.5s5.5-1.12 5.5-2.5V11M21.5 9v5" />
     </>
   ),
+  question: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M9.5 9.75a2.5 2.5 0 1 1 3.6 2.25c-.7.35-1.1.9-1.1 1.75M12 16.5h.01" />
+    </>
+  ),
+  exam: (
+    <>
+      <path d="M9 5H6.5A1.5 1.5 0 0 0 5 6.5v13A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-13A1.5 1.5 0 0 0 17.5 5H15" />
+      <rect x="9" y="3" width="6" height="4" rx="1" />
+      <path d="m8 11.5 1 1 1.75-2M8 16.5l1 1 1.75-2M13.5 12H16M13.5 17H16" />
+    </>
+  ),
+  chart: <path d="M4 4v16h16M8.5 16v-4M12.5 16V8M16.5 16v-6" />,
   // Sao 5 cánh - mặc định chỉ viền; thêm class "fill-current" để tô đặc
   star: (
     <path d="M12 3.5l2.6 5.27 5.82.85-4.21 4.1.99 5.79L12 16.77l-5.2 2.74.99-5.79-4.21-4.1 5.82-.85L12 3.5Z" />
@@ -253,6 +271,12 @@ const paths: Record<IconName, JSX.Element> = {
   ),
   more: <path d="M5.5 12h.01M12 12h.01M18.5 12h.01" strokeWidth={3} />,
   filter: <path d="M4 6.5h16M7 12h10M10 17.5h4" />,
+  trophy: (
+    <>
+      <path d="M7.5 4h9v5.5a4.5 4.5 0 0 1-9 0V4Z" />
+      <path d="M7.5 5.5H4.5V7a3 3 0 0 0 3 3M16.5 5.5h3V7a3 3 0 0 1-3 3M12 14v3.5M8.5 20.5h7M9.5 20.5c0-1.7 1-3 2.5-3s2.5 1.3 2.5 3" />
+    </>
+  ),
   logout: (
     <>
       <path d="M14 4.5H6.5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1H14" />

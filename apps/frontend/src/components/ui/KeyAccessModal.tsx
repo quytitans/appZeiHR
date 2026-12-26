@@ -21,6 +21,7 @@ export function KeyAccessModal({
       subjectName={subjectName}
       action={item.action}
       adminOnlyByDefault={item.adminOnlyByDefault}
+      note={item.note}
       accessQueryKey={["module-access", item.key]}
       loadAccess={() => getModuleAccess(item.key)}
       saveAccess={(rule) => updateModuleAccess(item.key, rule)}

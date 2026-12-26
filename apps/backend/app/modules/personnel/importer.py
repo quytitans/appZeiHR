@@ -7,19 +7,17 @@ Gồm 3 bước, không giữ trạng thái (trình duyệt gửi lại file ở
    mới tới người khác -> dừng giữa chừng thì những người đã xong vẫn trọn vẹn, nhập lại file sẽ tự bỏ qua họ.
 """
 
-import io
 import re
 import unicodedata
-import zipfile
 from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException, status
-from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.orm import Session
 
 from app.common.dates import today_vn
+from app.common.excel import bad_file as _bad_file, open_workbook as _open, text_key as _key
 from app.models.personnel import Department, Employee, EmployeeStatus, Gender, Position, PositionLevel
 from app.modules.personnel import service
 from app.modules.personnel.attachments import parse_drive_link
@@ -40,8 +38,6 @@ from app.modules.personnel.schemas import (
     is_valid_phone,
 )
 
-MAX_FILE_MB = 5
-MAX_UNZIPPED_MB = 30  # mở đầy đủ (không phải read_only) mới đọc được link của ô, tốn bộ nhớ hơn
 MAX_ROWS = 2000
 HEADER_SEARCH_ROWS = 10
 
@@ -117,7 +113,7 @@ _RECORD = {"du": "complete", "thieu": "missing"}
 # Trường chọn sẵn -> {giá trị trong file (dạng _key): giá trị lưu}
 CHOICES: dict[str, dict[str, object]] = {
     "gender": {"nam": Gender.MALE, "nu": Gender.FEMALE, "khac": Gender.OTHER},
-    "position_level": {},  # điền ở dưới, sau khi có _key()
+    "position_level": {},  # điền ở dưới
     "probation_status": {"dat": "passed", "khong dat": "failed", "dang thu viec": "in_progress"},
     "probation_contract_status": {"da ky": "signed", "chua ky": "unsigned"},
     "social_insurance_status": {"dang dong": "active", "chua dong": "inactive"},
@@ -131,13 +127,6 @@ CHOICES: dict[str, dict[str, object]] = {
     },
     **{field: _RECORD for field in COLUMNS if field.startswith("hs_")},
 }
-
-
-def _key(value: object) -> str:
-    """Khóa so sánh chữ: bỏ dấu, chữ thường, gộp khoảng trắng và dấu câu."""
-    text = unicodedata.normalize("NFD", str(value or "").replace("Đ", "D").replace("đ", "d"))
-    text = "".join(c for c in text if unicodedata.category(c) != "Mn").lower()
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", text).split())
 
 
 CHOICES["position_level"] = {_key(label): level for level, label in LEVEL_LABELS.items()}
@@ -245,23 +234,6 @@ def _value(field: str, value: object) -> object | None:
 
 
 # ---------- Bước 1: đọc file, ghép cột ----------
-
-
-def _bad_file(detail: str) -> HTTPException:
-    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail)
-
-
-def _open(content: bytes):
-    try:
-        with zipfile.ZipFile(io.BytesIO(content)) as archive:
-            if sum(item.file_size for item in archive.infolist()) > MAX_UNZIPPED_MB * 1024 * 1024:
-                raise _bad_file("File có nội dung quá lớn")
-        # data_only: lấy giá trị đã tính của ô công thức
-        return load_workbook(io.BytesIO(content), data_only=True)
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise _bad_file("Không đọc được file. Vui lòng dùng file Excel định dạng .xlsx") from exc
 
 
 def _read_sheet(content: bytes, sheet_name: str | None) -> tuple[list[str], str, list[tuple], dict]:

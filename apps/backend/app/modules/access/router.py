@@ -6,12 +6,14 @@ from app.common.access import (
     ACCESS_ADMIN_ROLES,
     DOCUMENT_GROUP_DEFAULT_KEY,
     SUB_PERMISSION_KEYS,
+    MANAGED_MODULE_KEYS,
     MODULE_KEYS,
     default_positions,
     get_all_module_access,
     get_blocked_modules,
     get_module_access,
     is_module_blocked,
+    module_granted,
     module_visible,
 )
 from app.common.deps import get_current_user, require_roles
@@ -187,7 +189,12 @@ def list_visible_modules(db: Session = Depends(get_db), current_user: User = Dep
     access = get_all_module_access(db)
     blocked = get_blocked_modules(db)
     return [
-        VisibleModuleOut(key=key, is_restricted=bool(pos or usr), is_blocked=key in blocked)
+        VisibleModuleOut(
+            key=key,
+            is_restricted=bool(pos or usr),
+            is_blocked=key in blocked,
+            can_manage=key in MANAGED_MODULE_KEYS and module_granted(current_user, key, pos, usr, key in blocked),
+        )
         for key, (pos, usr) in access.items()
         if key in MODULE_KEYS and module_visible(current_user, key, pos, usr, key in blocked)
     ]

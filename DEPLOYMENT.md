@@ -187,7 +187,8 @@ Bảng mặc định duy nhất: `DEFAULT_POSITION_TITLES` (`app/common/access.p
 - DB đã có dữ liệu: `docker compose exec backend python scripts/seed_access_defaults.py` chỉ điền chỗ **chưa** cấu hình (không đè cấu hình admin đã đặt); thêm `--reset-all` để đưa **tất cả** về mặc định (ghi đè cả Chặn tất cả - backup DB trước).
 
 Lưu ý:
-- Danh sách **trống** vẫn mang nghĩa cũ: tất cả mọi người (riêng `ADMIN_DEFAULT_KEYS` và `personnel`: chỉ System Admin). Trống chỉ xảy ra khi admin chủ động bỏ hết lựa chọn rồi lưu.
+- Danh sách **trống** vẫn mang nghĩa cũ: tất cả mọi người (riêng `ADMIN_DEFAULT_KEYS`, `personnel` và `training`: chỉ System Admin). Trống chỉ xảy ra khi admin chủ động bỏ hết lựa chọn rồi lưu.
+- Đào tạo nội bộ: danh sách là người **quản lý**; mọi người khác vẫn vào được và chỉ thấy đề thi được giao.
 - Mặc định gắn theo **chức danh** CEO, không theo tài khoản: nhân sự được gán chức danh CEO (tài khoản đã liên kết hồ sơ) thì có quyền. Đổi tên chức danh CEO thì quyền đã gán vẫn giữ (gắn theo id), nhưng Reset / nhóm mới / seed sẽ tìm theo tên "CEO" (seed tạo chức danh mới nếu không thấy).
 
 

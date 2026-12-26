@@ -1,0 +1,96 @@
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from app.models.training import QuestionDifficulty, QuestionType
+
+MAX_CONTENT = 2000
+MAX_CATEGORY = 255
+MAX_OPTION = 500
+
+
+class QuestionCategoryIn(BaseModel):
+    """Dùng cho cả thêm mới và đổi tên danh mục."""
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_CATEGORY)]
+
+
+class QuestionCategoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    # Danh mục "Khác": không sửa/xóa được, nhận câu hỏi của danh mục bị xóa
+    is_default: bool
+
+
+class QuestionCategoryWithCountOut(QuestionCategoryOut):
+    question_count: int
+    difficulty_counts: dict[QuestionDifficulty, int]
+
+
+class QuestionCategoryDeleteOut(BaseModel):
+    moved_count: int
+    default_category_name: str
+
+
+class QuestionOptionIn(BaseModel):
+    content: Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_OPTION)]
+    is_correct: bool = False
+
+
+class QuestionOptionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    content: str
+    is_correct: bool
+
+
+class QuestionIn(BaseModel):
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_CONTENT)]
+    category_id: int
+    difficulty: QuestionDifficulty
+    type: QuestionType
+    # Số phương án / số đáp án đúng theo từng loại: service.check_options
+    options: list[QuestionOptionIn] = Field(max_length=20)
+
+
+class QuestionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    code: str
+    content: str
+    category: QuestionCategoryOut
+    difficulty: QuestionDifficulty
+    type: QuestionType
+    options: list[QuestionOptionOut]
+
+
+class QuestionPage(BaseModel):
+    items: list[QuestionOut]
+    total: int
+
+
+class QuestionImportRow(BaseModel):
+    row_number: int
+    content: str
+    category: str
+    # Danh mục chưa có, sẽ được tạo khi nhập
+    is_new_category: bool = False
+    difficulty: QuestionDifficulty | None = None
+    type: QuestionType | None = None
+    options: list[QuestionOptionIn] = []
+    status: Literal["new", "exists", "error"]
+    message: str | None = None
+
+
+class QuestionImportPreview(BaseModel):
+    rows: list[QuestionImportRow]
+    new_categories: list[str] = Field(description="Danh mục sẽ được tạo thêm")
+
+
+class QuestionImportResult(BaseModel):
+    created: int
+    skipped: int
+    errors: int

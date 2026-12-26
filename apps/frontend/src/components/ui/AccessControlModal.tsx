@@ -31,6 +31,8 @@ interface AccessControlModalProps {
   defaultText?: string;
   /** Câu mô tả khi đã chọn, thay câu mặc định */
   restrictedText?: string;
+  /** Câu giải thích thêm dưới dòng trạng thái */
+  note?: string;
   /** Giá trị "Reset về mặc định" lưu vào, do backend quyết định (vd nhóm tài liệu: chức danh CEO).
    *  Không truyền = mặc định là 2 danh sách trống. */
   loadDefault?: () => Promise<AccessRule>;
@@ -63,6 +65,7 @@ export function AccessControlModal({
   allowBlock = true,
   defaultText,
   restrictedText,
+  note,
   loadDefault,
   onClose,
 }: AccessControlModalProps) {
@@ -196,7 +199,7 @@ export function AccessControlModal({
         ) : (
           <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-brand-50 px-3 py-2.5 text-sm text-brand-800">
             <Icon name="shield" className="mt-0.5 h-4 w-4 shrink-0" />
-            <p>
+            <div>
               {nothingSelected
                 ? (defaultText && `Chưa giới hạn riêng: ${defaultText}.`) ?? (adminOnlyByDefault
                   ? `Chưa chọn ai: chỉ Quản trị hệ thống ${action} được.`
@@ -204,7 +207,8 @@ export function AccessControlModal({
                 : selectionIsDefault && defaultHasItems
                   ? `Mặc định: ${defaultSummary}.`
                   : restrictedText ?? `Chỉ những người có chức danh HOẶC tài khoản được chọn dưới đây mới ${action} được. Quản trị hệ thống luôn ${action} được.`}
-            </p>
+              {note && <p className="mt-1">{note}</p>}
+            </div>
           </div>
         )}
 

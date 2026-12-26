@@ -22,6 +22,11 @@ import { ForcePasswordChangeGate } from "@/features/profile/ForcePasswordChangeG
 import { ProfilePage } from "@/features/profile/ProfilePage";
 import { SystemLogsPage } from "@/features/system-logs/SystemLogsPage";
 import { SystemStatusPage } from "@/features/system-status/SystemStatusPage";
+import { ExamBankPage } from "@/features/training/ExamBankPage";
+import { ExamDetailPage } from "@/features/training/ExamDetailPage";
+import { ExamResultsPage } from "@/features/training/ExamResultsPage";
+import { QuestionBankPage } from "@/features/training/QuestionBankPage";
+import { TakeExamPage } from "@/features/training/TakeExamPage";
 import { TrainingPage } from "@/features/training/TrainingPage";
 
 /** Route của 1 chức năng chính - chặn theo phân quyền (key khớp config/modules.ts) */
@@ -47,6 +52,11 @@ export default function App() {
         <Route path="/documents/:groupId" element={guarded("documents", <DocumentListPage />)} />
         <Route path="/documents/:groupId/upload" element={guarded("documents", <DocumentUploadPage />)} />
         <Route path="/training" element={guarded("training", <TrainingPage />)} />
+        <Route path="/training/questions" element={guarded("training", <QuestionBankPage />)} />
+        <Route path="/training/exams" element={guarded("training", <ExamBankPage />)} />
+        <Route path="/training/exams/:examId" element={guarded("training", <ExamDetailPage />)} />
+        <Route path="/training/results" element={guarded("training", <ExamResultsPage />)} />
+        <Route path="/training/my-exams/:examId" element={guarded("training", <TakeExamPage />)} />
         <Route path="/admin/users" element={guarded("users", <UsersPage />)} />
         {/* Chỉ System Admin (trang tự kiểm tra + API trả 403) - không phải chức năng phân quyền được */}
         <Route path="/admin/access" element={<AccessOverviewPage />} />

@@ -83,7 +83,7 @@ docker compose exec backend python scripts/seed_documents.py
 
 Script chạy lại nhiều lần vẫn an toàn: nếu đã có dữ liệu thì tự bỏ qua. Muốn làm lại từ đầu: `docker compose down -v` rồi `up -d`, sau đó chạy lại lệnh trên.
 
-Khi chạy dev, chân trang có nút **"Dev · đổi tài khoản"** (TẠM THỜI). Bấm vào sẽ mở dropdown gồm mỗi vai trò 1 tài khoản (Nhân viên `lanvt` → Trưởng phòng `ducpm` → Giám đốc `hangvt` là 1 chuỗi duyệt, cộng CEO, HR, Admin); chọn tài khoản nào thì đăng nhập ngay bằng tài khoản đó. Các tài khoản test khác vẫn đăng nhập tay được. Danh sách nằm ở [`DevRoleSwitcher.tsx`](apps/frontend/src/components/layout/DevRoleSwitcher.tsx) và phải khớp với seed. Khi hoàn thiện app thì xóa file này và dòng `<DevRoleSwitcher />` trong `PageShell.tsx`.
+Khi chạy local, chân trang có nút **"Dev · đổi tài khoản"** (TẠM THỜI): mở ra, tìm theo tên / tài khoản / chức danh / phòng ban rồi chọn là vào ngay tài khoản đó, không cần mật khẩu của họ và không bị bắt đổi mật khẩu lần đầu (muốn thử màn đó thì đăng nhập tay). Danh sách lấy từ DB: mọi tài khoản đang hoạt động. Cần đặt `VITE_DEV_ADMIN_PASSWORD` trong `.env` = mật khẩu admin local. API nằm ở `apps/backend/app/modules/dev_tools/`, chỉ được gắn khi `APP_ENV=local`. Khi hoàn thiện app thì xóa thư mục đó, [`DevRoleSwitcher.tsx`](apps/frontend/src/components/layout/DevRoleSwitcher.tsx) và dòng `<DevRoleSwitcher />` trong `PageShell.tsx`.
 
 ## Cấu hình Google Drive (upload Tài liệu văn bản ban hành)
 

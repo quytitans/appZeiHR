@@ -85,3 +85,5 @@ class VisibleModuleOut(BaseModel):
     # Cả 2 cờ dưới đây chỉ có ý nghĩa với admin (người thấy nút Phân quyền)
     is_restricted: bool
     is_blocked: bool = False
+    # Chức năng mà phân quyền = quyền quản lý (MANAGED_MODULE_KEYS): người dùng hiện tại có quản lý được không
+    can_manage: bool = False
