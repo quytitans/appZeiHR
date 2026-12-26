@@ -25,7 +25,7 @@ const CARDS: Card[] = [
   { key: "active", label: "Đang làm việc", short: "Đang làm", icon: "check", filter: { status: "active" }, tone: "brand" },
   { key: "probation", label: "Đang thử việc", short: "Thử việc", icon: "history", filter: { status: "probation" }, tone: "amber" },
   { key: "joined_this_month", label: "Mới vào tháng này", short: "Mới vào", icon: "plus", filter: { period: "joined_month" }, tone: "brand" },
-  { key: "left_this_month", label: "Nghỉ việc tháng này", short: "Nghỉ việc", icon: "arrow-right", filter: { period: "left_month" }, tone: "red" },
+  { key: "terminated", label: "Nghỉ việc", short: "Nghỉ việc", icon: "arrow-right", filter: { status: "terminated" }, tone: "red" },
 ];
 
 const TONES = {

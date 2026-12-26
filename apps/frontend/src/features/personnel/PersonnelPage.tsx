@@ -55,10 +55,9 @@ const STATUS_FILTER_LABELS: Record<EmployeeStatusFilter, string> = {
   ...STATUS_LABELS,
 };
 const STATUSES = Object.keys(STATUS_FILTER_LABELS) as EmployeeStatusFilter[];
-const PERIODS: EmployeePeriod[] = ["joined_month", "left_month"];
+const PERIODS: EmployeePeriod[] = ["joined_month"];
 const PERIOD_LABELS: Record<EmployeePeriod, string> = {
   joined_month: "Mới vào tháng này",
-  left_month: "Nghỉ việc tháng này",
 };
 
 const selectClass =

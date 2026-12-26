@@ -168,14 +168,15 @@ export interface EmployeeStats {
   /** Trong số đang thử việc: đã qua ngày hết thử việc mà chưa có kết quả */
   probation_overdue: number;
   joined_this_month: number;
-  left_this_month: number;
+  /** Mọi người đã nghỉ việc */
+  terminated: number;
 }
 
 /** "employed" = đang làm việc + đang thử việc (thẻ Tổng nhân sự) */
 export type EmployeeStatusFilter = EmployeeStatus | "employed";
 
 /** Lọc nhanh theo thẻ thống kê */
-export type EmployeePeriod = "joined_month" | "left_month";
+export type EmployeePeriod = "joined_month";
 
 /** Các trường nhạy cảm (CCCD, ngân hàng...) là null nếu người xem không có quyền xem chi tiết */
 export interface Employee extends EmployeeProfileFields {

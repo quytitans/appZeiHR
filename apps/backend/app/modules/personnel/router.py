@@ -234,7 +234,7 @@ SortField = Literal[
 ]
 # employed = đang làm việc + đang thử việc
 StatusFilter = Literal["active", "probation", "terminated", "employed"]
-Period = Literal["joined_month", "left_month"]
+Period = Literal["joined_month"]
 
 
 @router.get("/employees", response_model=EmployeePageOut)
@@ -250,7 +250,7 @@ def list_employees(
     without_position: bool = Query(False, description="Chỉ nhân viên chưa có chức danh"),
     level: PositionLevel | None = Query(None, description="Lọc theo Zei Level của chức danh"),
     status_filter: StatusFilter | None = Query(None, alias="status", description="Lọc theo trạng thái"),
-    period: Period | None = Query(None, description="Vào làm / nghỉ việc trong tháng này"),
+    period: Period | None = Query(None, description="Vào làm trong tháng này"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):

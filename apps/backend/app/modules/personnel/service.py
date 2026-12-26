@@ -171,7 +171,7 @@ def filter_employees(
     level: PositionLevel | None = None,
 ):
     """Bộ lọc dùng chung cho danh sách và xuất Excel - để file xuất đúng như đang xem.
-    period: "joined_month" (vào làm trong tháng này) | "left_month" (nghỉ việc trong tháng này)."""
+    period: "joined_month" (vào làm trong tháng này)."""
     if search:
         pattern = f"%{search.strip().lower()}%"
         query = query.filter(
@@ -197,12 +197,9 @@ def filter_employees(
             query = query.filter(Employee.status != EmployeeStatus.TERMINATED)
         else:
             query = query.filter(work_status_clause() == EmployeeStatus(status).value)
-    if period in ("joined_month", "left_month"):
+    if period == "joined_month":
         start, end = month_range()
-        column = Employee.start_date if period == "joined_month" else Employee.termination_date
-        query = query.filter(column >= start, column < end)
-        if period == "left_month":
-            query = query.filter(Employee.status == EmployeeStatus.TERMINATED)
+        query = query.filter(Employee.start_date >= start, Employee.start_date < end)
     return query
 
 
@@ -229,15 +226,6 @@ def employee_stats(db: Session) -> dict:
         .scalar()
     )
     joined = db.query(func.count(Employee.id)).filter(Employee.start_date >= start, Employee.start_date < end).scalar()
-    left = (
-        db.query(func.count(Employee.id))
-        .filter(
-            Employee.status == EmployeeStatus.TERMINATED,
-            Employee.termination_date >= start,
-            Employee.termination_date < end,
-        )
-        .scalar()
-    )
     return {
         # Nhân sự hiện có, không gồm người đã nghỉ việc
         "total": active + probation,
@@ -245,7 +233,7 @@ def employee_stats(db: Session) -> dict:
         "probation": probation,
         "probation_overdue": overdue or 0,
         "joined_this_month": joined or 0,
-        "left_this_month": left or 0,
+        "terminated": counts.get(EmployeeStatus.TERMINATED.value, 0),
     }
 
 

@@ -485,7 +485,7 @@ class EmployeeStatsOut(BaseModel):
     # Trong số đang thử việc: đã qua ngày hết thử việc mà chưa có kết quả
     probation_overdue: int
     joined_this_month: int
-    left_this_month: int
+    terminated: int  # mọi người đã nghỉ việc, không giới hạn thời gian
 
 
 class EmployeePageOut(BaseModel):
