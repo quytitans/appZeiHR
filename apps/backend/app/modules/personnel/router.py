@@ -248,7 +248,7 @@ def list_employees(
     without_department: bool = Query(False, description="Chỉ nhân viên chưa có phòng ban"),
     position_id: int | None = Query(None, description="Lọc theo chức danh"),
     without_position: bool = Query(False, description="Chỉ nhân viên chưa có chức danh"),
-    level: PositionLevel | None = Query(None, description="Lọc theo Zei Level của chức danh"),
+    level: PositionLevel | None = Query(None, description="Lọc theo Zei Level"),
     status_filter: StatusFilter | None = Query(None, alias="status", description="Lọc theo trạng thái"),
     period: Period | None = Query(None, description="Vào làm / nghỉ việc trong tháng này"),
     db: Session = Depends(get_db),

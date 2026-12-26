@@ -82,9 +82,6 @@ export function ImportColumnMapping({ source, mapping, onChange }: ImportColumnM
                       })}
                     </select>
                     {missing && <p className="mt-1 text-xs text-red-600">Bắt buộc, chưa chọn cột</p>}
-                    {field === "position_level" && (
-                      <p className="mt-1 text-xs text-slate-500">Tự lấy theo chức danh, chỉ cần cột này khi file có chức danh mới.</p>
-                    )}
                     {column && (
                       <p className="mt-1 truncate text-xs text-slate-400" title={column.samples.join(" · ")}>
                         {column.samples.length ? `Ví dụ: ${column.samples.join(" · ")}` : "Cột chưa có dữ liệu"}

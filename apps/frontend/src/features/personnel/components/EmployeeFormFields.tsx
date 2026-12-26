@@ -29,6 +29,7 @@ export const EMPTY_EMPLOYEE_FORM: EmployeeFormValues = {
   email: "",
   department_id: "",
   position_id: "",
+  level: "",
   start_date: "",
   permanent_address: "",
   id_issue_date: "",
@@ -76,6 +77,7 @@ export function employeeToFormValues(employee: Employee): EmployeeFormValues {
     email: text(employee.email),
     department_id: employee.department_id ? String(employee.department_id) : "",
     position_id: employee.position_id ? String(employee.position_id) : "",
+    level: employee.level ?? "",
     start_date: text(employee.start_date),
     permanent_address: text(employee.permanent_address),
     id_issue_date: text(employee.id_issue_date),
@@ -126,6 +128,7 @@ export function formToEmployeePayload(form: EmployeeFormValues): CreateEmployeeP
     email: text(form.email),
     department_id: form.department_id ? Number(form.department_id) : null,
     position_id: form.position_id ? Number(form.position_id) : null,
+    level: form.level || null,
     start_date: form.start_date || null,
     permanent_address: text(form.permanent_address),
     id_issue_date: form.id_issue_date || null,
@@ -194,7 +197,7 @@ function Section({ title, alignTop, children }: { title: string; alignTop?: bool
 
 /** Trên điện thoại: các ô ngắn này xếp 2 ô 1 hàng cho form đỡ dài (xếp theo cặp đứng cạnh nhau), ô khác chiếm cả hàng */
 const HALF_ON_PHONE = new Set([
-  "position_id", "position_level",
+  "position_id", "level",
   "gender", "date_of_birth",
   "national_id", "id_issue_date",
   "start_date", "probation_days",
@@ -254,7 +257,6 @@ export function EmployeeFormFields({
   const terminated = form.status === "terminated";
   const computedProbationEnd = computeProbationEnd(form.start_date, form.probation_days);
   const probationEnd = computedProbationEnd || form.probation_end_date;
-  const position = positions.find((p) => String(p.id) === form.position_id);
   const onProbation = isOnProbation(form);
   const probationOverdue = onProbation && !!probationEnd && probationEnd < toIsoDate(new Date());
 
@@ -339,16 +341,7 @@ export function EmployeeFormFields({
         {select("department_id", "Phòng ban / Team", departments.map((d) => [String(d.id), d.name]))}
         {text("full_name", "Họ và tên", { maxLength: 255 })}
         {select("position_id", "Chức danh", positions.map((p) => [String(p.id), p.title]))}
-        <Field id="position_level" label="Zei Level" required>
-          <input
-            id="position_level"
-            readOnly
-            disabled
-            value={position ? POSITION_LEVEL_LABELS[position.level] : "Theo chức danh"}
-            title="Tự lấy theo chức danh. Đổi Zei Level ở Phòng ban & chức vụ"
-            className={`${inputClass} ${okClass}`}
-          />
-        </Field>
+        {select("level", "Zei Level", Object.entries(POSITION_LEVEL_LABELS))}
         {select("gender", "Giới tính", Object.entries(GENDER_LABELS))}
         {date("date_of_birth", "Ngày sinh")}
         {text("phone", "Số điện thoại", { type: "tel", inputMode: "tel", maxLength: 30, placeholder: "vd 0901234567" })}

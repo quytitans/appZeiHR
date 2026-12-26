@@ -53,7 +53,7 @@ COLUMNS: list[Column] = [
     ("Họ và tên", lambda e: e.full_name, 26, False),
     ("Giới tính", lambda e: GENDER_LABELS.get(e.gender, "") if e.gender else "", 9, True),
     ("Chức danh", lambda e: e.position.title if e.position else "", 20, False),
-    ("Zei Level", lambda e: LEVEL_LABELS[e.position.level] if e.position else "", 14, False),
+    ("Zei Level", lambda e: LEVEL_LABELS[e.level] if e.level else "", 14, False),
     ("Ngày sinh", lambda e: _date(e.date_of_birth), 12, True),
     ("Số điện thoại", lambda e: e.phone, 14, False),
     ("Chuyên môn nghiệp vụ", lambda e: e.major, 22, True),

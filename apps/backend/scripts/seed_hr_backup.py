@@ -8,7 +8,7 @@ Mặc định CHỈ CHẠY THỬ (in ra sẽ làm gì, không ghi); thêm --appl
 
   1. Phòng ban: khối văn phòng lấy "dept", khối cơ sở lấy "branch". Mã phòng ban ở seed_data/departments.json;
      phòng ban đã có (cùng mã) được đổi tên theo file đó.
-  2. Chức danh: thêm chức danh chưa có (không phân biệt hoa/thường, dấu); level + cấp duyệt lấy theo bảng quy đổi
+  2. Chức danh: thêm chức danh chưa có (không phân biệt hoa/thường, dấu); cấp duyệt lấy theo bảng quy đổi
      seed_data/positions.json, không có trong bảng thì là "Nhân viên". Chức danh đã có giữ nguyên.
   3. Nhân sự, nhận ra người đã có bằng CCCD / SĐT / họ tên + ngày sinh (như nhập Excel trên web):
      - Đã có: phòng ban + chức danh lấy theo file, các trường khác CHỈ điền khi hồ sơ đang trống. Không đổi trạng
@@ -40,7 +40,7 @@ from app.models.personnel import Department, Employee, EmployeeStatus, Gender, P
 from app.modules.personnel import service
 from app.modules.personnel.importer import _department_key, _Existing, _key, _name_key, _phone, _text
 from app.modules.personnel.schemas import EmployeeDraft, EmployeeImportRow
-from scripts.seed_position_levels import position_config
+from scripts.seed_position_levels import position_config, position_levels
 
 DEPARTMENTS_FILE = ROOT / "seed_data" / "departments.json"
 GENDERS = {"nam": Gender.MALE, "nu": Gender.FEMALE}
@@ -111,6 +111,7 @@ def read_person(raw: dict) -> dict:
     salaries = sorted(raw.get("salaries") or [], key=lambda s: s["date"])
     values = {
         "full_name": _text(raw["name"]),
+        "level": position_levels().get(_key(raw.get("position"))),
         "gender": GENDERS.get(_key(raw["gender"])),
         "date_of_birth": _iso(raw.get("dob")),
         "phone": _phone_number(raw.get("phone")),

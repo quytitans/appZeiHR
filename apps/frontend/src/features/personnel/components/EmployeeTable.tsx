@@ -97,7 +97,7 @@ export function EmployeeTable({
                 <td className="px-4 py-3 text-slate-500">{employee.employee_code}</td>
                 <td className="px-4 py-3 text-slate-500">{employee.position?.title ?? "—"}</td>
                 <td className="px-4 py-3 text-slate-500">
-                  {employee.position ? <LevelBadge level={employee.position.level} /> : "—"}
+                  {employee.level ? <LevelBadge level={employee.level} /> : "—"}
                 </td>
                 <td className="px-4 py-3 text-slate-500">{employee.phone ?? "—"}</td>
                 <td className="px-4 py-3 text-slate-500">{employee.department?.name ?? "—"}</td>

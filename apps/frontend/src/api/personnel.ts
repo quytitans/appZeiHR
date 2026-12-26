@@ -136,6 +136,7 @@ export interface CreateEmployeePayload extends Partial<EmployeeProfileFields> {
   phone?: string | null;
   department_id?: number | null;
   position_id?: number | null;
+  level?: PositionLevel | null;
   start_date?: string | null;
   status?: EmployeeStatus;
   /** Chỉ được lưu khi status = terminated */
@@ -254,7 +255,6 @@ export async function listPositions(): Promise<Position[]> {
 
 export interface PositionPayload {
   title: string;
-  level: PositionLevel;
   approval_level: ApprovalLevel;
 }
 

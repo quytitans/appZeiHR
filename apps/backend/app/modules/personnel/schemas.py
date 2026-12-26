@@ -27,8 +27,6 @@ class DepartmentOut(DepartmentCreate):
 
 class PositionCreate(BaseModel):
     title: str = Field(min_length=1, max_length=255)
-    # Bắt buộc chọn: Zei Level của nhân viên lấy theo chức danh
-    level: PositionLevel
     approval_level: ApprovalLevel = ApprovalLevel.STAFF
 
 
@@ -119,11 +117,12 @@ class EmployeeProfileFields(BaseModel):
 
 # ---------- Trường bắt buộc của hồ sơ nhân sự (user chốt) ----------
 # Dùng chung cho form thêm / sửa và nhập từ file. Sửa quy tắc thì sửa cả frontend:
-# src/features/personnel/employeeValidation.ts. Zei Level cũng bắt buộc nhưng lấy theo chức danh (Position.level).
+# src/features/personnel/employeeValidation.ts.
 EMPLOYEE_REQUIRED_FIELDS = {
     "department_id": "Phòng ban / Team",
     "full_name": "Họ và tên",
     "position_id": "Chức danh",
+    "level": "Zei Level",
     "gender": "Giới tính",
     "date_of_birth": "Ngày sinh",
     "phone": "Số điện thoại",
@@ -199,6 +198,7 @@ class EmployeeDraft(EmployeeProfileFields):
     phone: str | None = None
     department_id: int | None = None
     position_id: int | None = None
+    level: PositionLevel | None = None
     manager_id: int | None = None
     start_date: date | None = None
     # Chỉ phân biệt nghỉ việc / còn làm; "đang thử việc" tự tính (Employee.work_status), gửi lên coi như còn làm
@@ -260,8 +260,7 @@ class EmployeeImportRow(EmployeeProfileFields):
     termination_reason: str | None = Field(default=None, max_length=2000)
     department_id: int | None = None
     position_title: str | None = Field(default=None, max_length=255)
-    # Chỉ dùng khi phải tạo chức danh mới; chức danh đã có thì theo cấu hình của chức danh
-    position_level: PositionLevel | None = None
+    level: PositionLevel | None = None
 
 
 class EmployeeImportField(BaseModel):
@@ -297,7 +296,7 @@ class EmployeeImportPreviewRow(BaseModel):
     national_id: str | None = None
     department: str | None = None
     position: str | None = None
-    position_level: PositionLevel | None = None
+    level: PositionLevel | None = None
     data: EmployeeImportRow | None = None  # có khi status = new, hoặc exists và biết rõ là ai
     links: list[EmployeeAttachmentLink] = []  # link file đính kèm
     employee_id: int | None = None  # người đã có (status = exists), để bổ sung file còn thiếu
@@ -335,6 +334,7 @@ class EmployeeUpdate(EmployeeProfileFields):
     phone: str | None = None
     department_id: int | None = None
     position_id: int | None = None
+    level: PositionLevel | None = None
     manager_id: int | None = None
     start_date: date | None = None
     status: EmployeeStatus | None = None
@@ -362,7 +362,6 @@ class PositionBrief(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     title: str
-    level: PositionLevel
 
 
 # Phải khớp DOCUMENT_TYPE_LABELS ở frontend (src/types/personnel.ts)
@@ -397,6 +396,7 @@ class EmployeeOut(EmployeeProfileFields):
     date_of_birth: date | None
     department_id: int | None
     position_id: int | None
+    level: PositionLevel | None
     manager_id: int | None
     start_date: date | None
     # Trạng thái hiển thị (đã tính thử việc), không phải cột status thô

@@ -169,10 +169,10 @@ export function EmployeeDetailPage() {
               />
               <div className="min-w-0 flex-1">
                 <h1 className="truncate text-xl font-bold text-slate-900">{employee.full_name || "(Chưa có họ tên)"}</h1>
-                {employee.position && (
+                {(employee.position || employee.level) && (
                   <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                    <span className="font-medium text-slate-700">{employee.position.title}</span>
-                    <LevelBadge level={employee.position.level} />
+                    {employee.position && <span className="font-medium text-slate-700">{employee.position.title}</span>}
+                    {employee.level && <LevelBadge level={employee.level} />}
                     {employee.department && <span className="text-slate-500">{employee.department.name}</span>}
                   </div>
                 )}

@@ -48,10 +48,10 @@ export function EmployeeCardList({
                 <StatusBadge status={employee.status} probationOverdue={employee.probation_overdue} />
               </span>
             </div>
-            {employee.position && (
+            {(employee.position || employee.level) && (
               <div className="mt-0.5 flex items-center gap-2">
-                <p className="truncate text-xs font-medium text-slate-700">{employee.position.title}</p>
-                <LevelBadge level={employee.position.level} />
+                {employee.position && <p className="truncate text-xs font-medium text-slate-700">{employee.position.title}</p>}
+                {employee.level && <LevelBadge level={employee.level} />}
               </div>
             )}
             {employee.department?.name && <p className="mt-0.5 truncate text-xs text-slate-500">{employee.department.name}</p>}

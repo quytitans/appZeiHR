@@ -147,7 +147,7 @@ def main() -> None:
             return
 
         departments = {code: Department(code=code, name=name) for code, name in DEPARTMENTS}
-        positions = {title: Position(title=title, level=PositionLevel(level.value), approval_level=level) for title, level in POSITIONS.items()}
+        positions = {title: Position(title=title, approval_level=level) for title, level in POSITIONS.items()}
         db.add_all([*departments.values(), *positions.values()])
 
         benefit_plans = [BenefitPlan(name=name, category=cat) for name, cat in BENEFIT_PLANS]
@@ -182,6 +182,7 @@ def main() -> None:
                 emergency_contact_phone=f"09{rnd.randint(10_000_000, 99_999_999)}",
                 department=departments[dept],
                 position=positions[pos],
+                level=PositionLevel(POSITIONS[pos].value),
                 start_date=start,
                 status=status,
             )
