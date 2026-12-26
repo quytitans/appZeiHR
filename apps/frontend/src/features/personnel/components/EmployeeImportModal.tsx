@@ -13,14 +13,16 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { ImportColumnMapping } from "@/features/personnel/components/ImportColumnMapping";
+import { REQUIRED_EMPLOYEE_FIELDS } from "@/features/personnel/employeeValidation";
 import { reportError } from "@/lib/errorReporter";
 import { getErrorDetail } from "@/lib/errors";
 import { toast } from "@/lib/toast";
-import type {
-  EmployeeImportColumns,
-  EmployeeImportMapping,
-  EmployeeImportPreview,
-  EmployeeImportPreviewRow,
+import {
+  POSITION_LEVEL_LABELS,
+  type EmployeeImportColumns,
+  type EmployeeImportMapping,
+  type EmployeeImportPreview,
+  type EmployeeImportPreviewRow,
 } from "@/types/personnel";
 
 const MAX_MB = 5;
@@ -101,6 +103,41 @@ async function attachFiles(row: EmployeeImportPreviewRow, result: RowResult): Pr
   }
 }
 
+/** Kết quả của 1 dòng: nhãn, lý do lỗi, file đính kèm, cảnh báo */
+function RowOutcome({ row, result }: { row: EmployeeImportPreviewRow; result?: RowResult }) {
+  const badge = BADGES[result?.status ?? row.status];
+  const message = result?.message ?? row.message;
+  return (
+    <>
+      <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${badge.className}`}>
+        {badge.label}
+      </span>
+      {message && (
+        <p
+          className={`mt-1 text-xs ${["error", "failed"].includes(result?.status ?? row.status) ? "font-medium text-red-700" : "text-slate-500"}`}
+        >
+          {message}
+        </p>
+      )}
+      {!result && row.status !== "error" && row.links.length > 0 && (
+        <p className="mt-1 text-xs text-slate-500">
+          File: {row.links.map((link) => link.label).join(", ")}
+        </p>
+      )}
+      {result?.fileNotes?.map((note) => (
+        <p key={note} className="mt-1 break-words text-xs text-red-600">
+          {note}
+        </p>
+      ))}
+      {row.warnings.map((warning) => (
+        <p key={warning} className="mt-1 text-xs text-amber-700">
+          {warning}
+        </p>
+      ))}
+    </>
+  );
+}
+
 /**
  * Nhập danh sách nhân sự từ file Excel: chọn file -> ghép cột trong file với trường nhân sự (file chuẩn thì tự ghép đủ)
  * -> backend kiểm tra từng dòng, xem trước -> thêm lần lượt từng người kèm file đính kèm
@@ -157,13 +194,8 @@ export function EmployeeImportModal({ onClose }: { onClose: () => void }) {
     columnsMutation.mutate({ file: nextFile, sheet });
   }
 
-  const missingField = source?.fields.find(({ field, required }) => required && mapping[field] == null);
-  const hasIdentity = ["phone", "national_id", "date_of_birth"].some((field) => mapping[field] != null);
-  const mappingError = missingField
-    ? `Chưa chọn cột cho ${missingField.label}`
-    : !hasIdentity
-      ? "Cần chọn cột Số điện thoại, CCCD hoặc Ngày sinh để kiểm tra trùng"
-      : null;
+  const missingFields = source?.fields.filter(({ field, required }) => required && mapping[field] == null) ?? [];
+  const mappingError = missingFields.length ? `Chưa chọn cột cho: ${missingFields.map(({ label }) => label).join(", ")}` : null;
 
   function pickFile(picked: File | undefined) {
     if (!picked) return;
@@ -323,6 +355,10 @@ export function EmployeeImportModal({ onClose }: { onClose: () => void }) {
               cột tự ghép đủ. Tên cột khác cũng được, chọn lại ở bước sau.
             </p>
             <p className="mt-1">
+              <span className="font-semibold text-slate-700">Bắt buộc có:</span> {Object.values(REQUIRED_EMPLOYEE_FIELDS).join(", ")}. Zei
+              Level tự lấy theo chức danh. Dòng thiếu hoặc sai các mục này sẽ không được nhập và báo rõ lý do.
+            </p>
+            <p className="mt-1">
               Người trùng số điện thoại, CCCD hoặc trùng cả họ tên và ngày sinh sẽ được bỏ qua. Mã NV
               (tài khoản đăng nhập) do hệ thống tự sinh. File ở các cột HĐ thử việc, HĐLĐ, Cam kết/bảo mật, Link hồ sơ (link Google Drive)
               được sao chép vào hồ sơ từng người.
@@ -381,10 +417,10 @@ export function EmployeeImportModal({ onClose }: { onClose: () => void }) {
                     </li>
                   ))}
                 </ul>
-                {preview.problems.some(({ message }) => /^Chưa có (phòng ban|chức danh)/.test(message)) && (
+                {preview.problems.some(({ message }) => /^(Chưa có (phòng ban|chức danh)|Chức danh mới)/.test(message)) && (
                   <p className="mt-2 text-xs">
                     Thêm phòng ban / chức danh còn thiếu ở nút <strong>Phòng ban &amp; chức vụ</strong> trên trang Hồ sơ nhân
-                    sự (chỉ Quản trị hệ thống), hoặc sửa tên trong file, rồi nhập lại.
+                    sự (chỉ Quản trị hệ thống; chức danh kèm Zei Level), hoặc sửa tên trong file, rồi nhập lại.
                   </p>
                 )}
               </div>
@@ -415,7 +451,30 @@ export function EmployeeImportModal({ onClose }: { onClose: () => void }) {
               </label>
             )}
 
-            <div className="max-h-[45vh] overflow-auto rounded-lg border border-slate-200">
+            {/* Điện thoại, máy tính bảng: danh sách gọn, thấy ngay lý do lỗi mà không phải kéo ngang */}
+            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 lg:hidden">
+              {rows.map((row) => (
+                <li key={row.row_number} className="px-3 py-2.5 text-sm">
+                  <p className="font-medium text-slate-800">
+                    {row.full_name || "(Chưa có họ tên)"}{" "}
+                    <span className="text-xs font-normal text-slate-400">dòng {row.row_number}</span>
+                  </p>
+                  <p className="mb-1.5 mt-0.5 text-xs text-slate-500">
+                    {[
+                      row.position,
+                      row.position_level && POSITION_LEVEL_LABELS[row.position_level],
+                      row.department,
+                      row.phone,
+                      row.national_id && `CCCD ${row.national_id}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "—"}
+                  </p>
+                  <RowOutcome row={row} result={results[row.row_number]} />
+                </li>
+              ))}
+            </ul>
+            <div className="hidden max-h-[45vh] overflow-auto rounded-lg border border-slate-200 lg:block">
               <table className="w-full text-left text-sm">
                 <thead className="sticky top-0 bg-brand-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
@@ -429,8 +488,6 @@ export function EmployeeImportModal({ onClose }: { onClose: () => void }) {
                 <tbody className="divide-y divide-slate-100">
                   {rows.map((row) => {
                     const result = results[row.row_number];
-                    const badge = BADGES[result?.status ?? row.status];
-                    const message = result?.message ?? row.message;
                     return (
                       <tr key={row.row_number} className="align-top">
                         <td className="px-3 py-2 tabular-nums text-slate-400">{row.row_number}</td>
@@ -440,33 +497,11 @@ export function EmployeeImportModal({ onClose }: { onClose: () => void }) {
                           <p className="text-xs text-slate-400">{row.national_id ?? "Chưa có CCCD"}</p>
                         </td>
                         <td className="min-w-[8rem] px-3 py-2 text-slate-500">{row.department ?? "—"}</td>
-                        <td className="min-w-[7rem] px-3 py-2 text-slate-500">{row.position ?? "—"}</td>
+                        <td className="min-w-[7rem] px-3 py-2 text-slate-500">{row.position ?? "—"}
+                          {row.position_level && <p className="text-xs text-slate-400">{POSITION_LEVEL_LABELS[row.position_level]}</p>}
+                        </td>
                         <td className="min-w-[13rem] px-3 py-2">
-                          <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${badge.className}`}>
-                            {badge.label}
-                          </span>
-                          {message && (
-                            <p
-                              className={`mt-1 text-xs ${["error", "failed"].includes(result?.status ?? row.status) ? "font-medium text-red-700" : "text-slate-500"}`}
-                            >
-                              {message}
-                            </p>
-                          )}
-                          {!result && row.status !== "error" && row.links.length > 0 && (
-                            <p className="mt-1 text-xs text-slate-500">
-                              File: {row.links.map((link) => link.label).join(", ")}
-                            </p>
-                          )}
-                          {result?.fileNotes?.map((note) => (
-                            <p key={note} className="mt-1 break-words text-xs text-red-600">
-                              {note}
-                            </p>
-                          ))}
-                          {row.warnings.map((warning) => (
-                            <p key={warning} className="mt-1 text-xs text-amber-700">
-                              {warning}
-                            </p>
-                          ))}
+                          <RowOutcome row={row} result={result} />
                         </td>
                       </tr>
                     );

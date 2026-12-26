@@ -20,6 +20,7 @@ import {
 } from "@/features/personnel/components/EmployeeFormFields";
 import { LevelBadge } from "@/features/personnel/components/LevelBadge";
 import { StatusBadge } from "@/features/personnel/components/StatusBadge";
+import { useEmployeeFormValidation } from "@/features/personnel/useEmployeeFormValidation";
 import { getErrorDetail } from "@/lib/errors";
 import { useAuthStore } from "@/store/authStore";
 import type { EmployeeDocument, EmployeeFormValues } from "@/types/personnel";
@@ -40,7 +41,8 @@ export function EmployeeDetailPage() {
   const canEdit = !!user && ACCESS_ADMIN_ROLES.includes(user.role);
 
   const [form, setForm] = useState<EmployeeFormValues>(EMPTY_FORM);
-  const [error, setError] = useState<string | null>(null);
+  // Hiện ngay những ô bắt buộc mà hồ sơ cũ còn thiếu
+  const validation = useEmployeeFormValidation(form, { showAll: true });
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [viewingDocument, setViewingDocument] = useState<EmployeeDocument | null>(null);
 
@@ -83,10 +85,9 @@ export function EmployeeDetailPage() {
       queryClient.invalidateQueries({ queryKey: ["employee-stats"] });
       queryClient.invalidateQueries({ queryKey: ["my-profile"] });
       setSavedAt(Date.now());
-      setError(null);
     },
     onError: (err) => {
-      setError(getErrorDetail(err) ?? "Không thể lưu thay đổi. Vui lòng thử lại.");
+      validation.showServerError(getErrorDetail(err) ?? "Không thể lưu thay đổi. Vui lòng thử lại.");
       setSavedAt(null);
     },
   });
@@ -94,6 +95,7 @@ export function EmployeeDetailPage() {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSavedAt(null);
+    if (mutation.isPending || !validation.check()) return;
     mutation.mutate();
   }
 
@@ -182,6 +184,7 @@ export function EmployeeDetailPage() {
             </div>
 
             <form
+              noValidate
               onSubmit={handleSubmit}
               className="space-y-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
             >
@@ -190,8 +193,7 @@ export function EmployeeDetailPage() {
                   Bạn chỉ có quyền xem thông tin này. Chỉ Quản trị hệ thống được chỉnh sửa hồ sơ nhân sự.
                 </p>
               )}
-              {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
-              {savedAt && !error && (
+              {savedAt && (
                 <p className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700">
                   Đã lưu thay đổi lúc {new Date(savedAt).toLocaleTimeString("vi-VN")}.
                 </p>
@@ -202,7 +204,10 @@ export function EmployeeDetailPage() {
                 update={update}
                 departments={departments}
                 positions={positions}
-                disabled={!canEdit}
+                disabled={!canEdit || mutation.isPending}
+                // Người chỉ được xem thì không báo lỗi ô nào
+                errors={canEdit ? validation.errors : undefined}
+                onTouch={canEdit ? validation.touch : undefined}
               />
 
               {canEdit && (

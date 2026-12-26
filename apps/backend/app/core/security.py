@@ -1,6 +1,7 @@
 import re
 from datetime import datetime, timedelta, timezone
 
+from fastapi import HTTPException, status
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 
@@ -9,10 +10,18 @@ from app.core.config import settings
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
-# Mật khẩu mặc định của mọi tài khoản mới tạo; người dùng bắt buộc đổi ở lần đăng nhập đầu.
-DEFAULT_ACCOUNT_PASSWORD = "Hkmedi@123"
-
 PASSWORD_MIN_LENGTH = 8
+
+
+def get_default_account_password() -> str:
+    """Mật khẩu mặc định của mọi tài khoản mới tạo; người dùng bắt buộc đổi ở lần đăng nhập đầu.
+    Chỉ nằm trong .env của từng môi trường, không bao giờ ghi vào code / tài liệu (repo công khai)."""
+    if not settings.DEFAULT_ACCOUNT_PASSWORD:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Máy chủ chưa cấu hình mật khẩu mặc định (DEFAULT_ACCOUNT_PASSWORD trong .env)",
+        )
+    return settings.DEFAULT_ACCOUNT_PASSWORD
 
 
 def password_policy_errors(password: str) -> list[str]:

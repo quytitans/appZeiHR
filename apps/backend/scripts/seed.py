@@ -8,6 +8,7 @@ Chạy: python scripts/seed.py
 """
 
 import os
+import secrets
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -20,7 +21,6 @@ from app.models.user import Role, User
 from scripts.seed_access_defaults import apply_access_defaults
 
 DEFAULT_ADMIN_USERNAME = "admin"
-DEFAULT_ADMIN_PASSWORD = "Admin@123"
 
 
 def main() -> None:
@@ -32,12 +32,15 @@ def main() -> None:
             return
 
         # Server (dev/product): mật khẩu admin ban đầu do deploy/setup-env.sh sinh ngẫu nhiên vào .env, KHÔNG in
-        # ra log. Product bắt buộc có - không bao giờ tạo admin với mật khẩu mặc định công khai trong README.
+        # ra log và bắt buộc phải có. Máy dev (local) không đặt thì sinh ngẫu nhiên, in ra log đúng 1 lần này.
         password = os.environ.get("ADMIN_INITIAL_PASSWORD", "").strip()
         if not password:
-            if settings.is_product:
-                raise SystemExit("Thiếu ADMIN_INITIAL_PASSWORD trong .env - không tạo admin mật khẩu mặc định trên product.")
-            password = DEFAULT_ADMIN_PASSWORD
+            if settings.APP_ENV != "local":
+                raise SystemExit("Thiếu ADMIN_INITIAL_PASSWORD trong .env - không tạo được tài khoản admin.")
+            password = secrets.token_urlsafe(12)
+            shown = password
+        else:
+            shown = "(ADMIN_INITIAL_PASSWORD trong .env)"
         admin = User(
             username=DEFAULT_ADMIN_USERNAME,
             hashed_password=hash_password(password),
@@ -46,7 +49,6 @@ def main() -> None:
         )
         db.add(admin)
         db.commit()
-        shown = DEFAULT_ADMIN_PASSWORD if password == DEFAULT_ADMIN_PASSWORD else "(ADMIN_INITIAL_PASSWORD trong .env)"
         print(f"Đã tạo System Admin: {DEFAULT_ADMIN_USERNAME} / {shown}")
 
         # DB mới (vừa tạo admin lần đầu): mọi chỗ có nút Phân quyền mặc định = System Admin + CEO

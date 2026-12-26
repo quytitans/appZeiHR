@@ -51,6 +51,8 @@ export function DateInput({
   id,
   disabled = false,
   inputClassName = "py-1.5",
+  error = false,
+  errorId,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -66,6 +68,9 @@ export function DateInput({
   disabled?: boolean;
   /** Đệm dọc của ô nhập - đổi để cao bằng các ô khác trong form */
   inputClassName?: string;
+  /** Viền đỏ khi form báo lỗi ô này (câu lỗi do form hiện bên dưới, id = errorId) */
+  error?: boolean;
+  errorId?: string;
 }) {
   const [text, setText] = useState(formatViDate(value));
   const [open, setOpen] = useState(false);
@@ -138,7 +143,7 @@ export function DateInput({
     <div ref={rootRef} className={`relative ${className}`}>
       <div
         className={`flex items-center rounded-lg border focus-within:ring-2 ${disabled ? "bg-slate-50" : "bg-white"} ${
-          invalid
+          invalid || error
             ? "border-red-400 focus-within:border-red-500 focus-within:ring-red-500/30"
             : "border-slate-300 focus-within:border-brand-500 focus-within:ring-brand-500/30"
         }`}
@@ -160,7 +165,8 @@ export function DateInput({
           }}
           placeholder={placeholder}
           aria-label={label}
-          aria-invalid={invalid}
+          aria-invalid={invalid || error}
+          aria-describedby={error ? errorId : undefined}
           title={invalid ? "Ngày không hợp lệ, nhập theo dạng ngày/tháng/năm" : undefined}
           inputMode="numeric"
           className={`w-full min-w-0 rounded-lg bg-transparent pl-3 text-sm focus:outline-none disabled:cursor-not-allowed disabled:text-slate-400 ${inputClassName}`}

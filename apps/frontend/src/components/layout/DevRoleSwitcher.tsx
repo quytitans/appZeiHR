@@ -12,6 +12,8 @@ import { useAuthStore } from "@/store/authStore";
  * Khi hoàn thiện app: xóa file này và dòng <DevRoleSwitcher /> trong PageShell.tsx.
  */
 const TEST_PASSWORD = "Test@123";
+/** Mật khẩu admin của máy dev này, đặt trong .env (repo công khai nên không ghi ở đây). Trống = không hiện Admin. */
+const DEV_ADMIN_PASSWORD: string | undefined = import.meta.env.DEV ? import.meta.env.VITE_DEV_ADMIN_PASSWORD : undefined;
 
 interface TestAccount {
   group: string;
@@ -29,7 +31,9 @@ const ACCOUNTS: TestAccount[] = [
   { group: "Giám đốc", name: "Vũ Thị Hằng", username: "hangvt", note: "Vận hành · quản lý Đức" },
   { group: "CEO", name: "Trương Minh Khải", username: "khaitm" },
   { group: "HR", name: "Trần Thị Bình", username: "binhtt" },
-  { group: "Admin", name: "System Admin", username: "admin", password: "Admin@123" },
+  ...(DEV_ADMIN_PASSWORD
+    ? [{ group: "Admin", name: "System Admin", username: "admin", password: DEV_ADMIN_PASSWORD }]
+    : []),
 ];
 
 export function DevRoleSwitcher() {

@@ -17,9 +17,9 @@ from app.common.access import (
     personnel_router_guard,
 )
 from app.common.deps import get_current_user, require_roles
-from app.core.security import DEFAULT_ACCOUNT_PASSWORD, hash_password, password_policy_errors
+from app.core.security import get_default_account_password, hash_password, password_policy_errors
 from app.db.session import get_db
-from app.models.personnel import Employee, EmployeeDocument, EmployeeStatus, PositionLevel
+from app.models.personnel import Department, Employee, EmployeeDocument, EmployeeStatus, Position, PositionLevel
 from app.models.system_log import LogLevel, LogSource
 from app.models.user import Role, User
 from app.modules.documents import files
@@ -487,6 +487,14 @@ def _assert_manager_valid(db: Session, manager_id: int | None, employee_id: int 
         current = db.get(Employee, current.manager_id) if current.manager_id else None
 
 
+def _assert_department_position_exist(db: Session, payload: EmployeeCreate | EmployeeUpdate) -> None:
+    """Danh sách trên form có thể đã cũ: phòng ban / chức danh vừa bị xóa thì báo rõ thay vì lỗi 500."""
+    if payload.department_id is not None and db.get(Department, payload.department_id) is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Phòng ban đã chọn không còn tồn tại")
+    if payload.position_id is not None and db.get(Position, payload.position_id) is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Chức danh đã chọn không còn tồn tại")
+
+
 @router.post(
     "/employees",
     response_model=EmployeeCreateResult,
@@ -498,6 +506,7 @@ def create_employee(payload: EmployeeCreate, db: Session = Depends(get_db)):
     ngay lúc tạo để tránh đụng độ giữa nhiều người dùng cùng thao tác. Luôn tạo kèm tài khoản
     đăng nhập (tài khoản = mã NV) - response.temp_password chỉ xuất hiện đúng lần này."""
     _assert_manager_valid(db, payload.manager_id)
+    _assert_department_position_exist(db, payload)
     with service.identity_lock(db):
         _assert_national_id_not_duplicate(db, payload.national_id)
         _assert_phone_not_duplicate(db, payload.phone)
@@ -522,6 +531,7 @@ def update_employee(
     employee = _get_or_404(db, employee_id)
     if "manager_id" in payload.model_fields_set:
         _assert_manager_valid(db, payload.manager_id, employee_id)
+    _assert_department_position_exist(db, payload)
 
     fields = payload.model_fields_set
     with service.identity_lock(db):
@@ -586,10 +596,11 @@ def set_employee_password(employee_id: int, payload: AdminSetPasswordIn, db: Ses
 def reset_employee_password(employee_id: int, db: Session = Depends(get_db)):
     """Đặt về mật khẩu mặc định và bắt đổi ở lần đăng nhập tới."""
     _, user = _employee_user(db, employee_id)
-    user.hashed_password = hash_password(DEFAULT_ACCOUNT_PASSWORD)
+    password = get_default_account_password()
+    user.hashed_password = hash_password(password)
     user.must_change_password = True
     db.commit()
-    return DefaultPasswordOut(password=DEFAULT_ACCOUNT_PASSWORD)
+    return DefaultPasswordOut(password=password)
 
 
 @router.put(

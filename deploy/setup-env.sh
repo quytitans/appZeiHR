@@ -49,6 +49,8 @@ ACCESS_TOKEN_EXPIRE_MINUTES=480
 CORS_ORIGINS=https://$DOMAIN
 # Mật khẩu ban đầu của tài khoản "admin" (chỉ dùng lúc tạo lần đầu) - đổi ngay sau lần đăng nhập đầu
 ADMIN_INITIAL_PASSWORD=$(rand 20)
+# Mật khẩu ban đầu của tài khoản nhân viên mới tạo (bắt đổi ở lần đăng nhập đầu)
+DEFAULT_ACCOUNT_PASSWORD=Hk@1$(rand 10)
 
 # --- Google Drive: điền bằng cách truyền an toàn từ máy dev ---
 GOOGLE_OAUTH_CLIENT_ID=

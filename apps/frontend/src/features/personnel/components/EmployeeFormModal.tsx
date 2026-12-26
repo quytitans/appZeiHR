@@ -21,6 +21,7 @@ import {
 import { ACCEPTED_FILES_HINT, FilePickButton } from "@/features/personnel/components/FilePickButton";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { reportError } from "@/lib/errorReporter";
+import { useEmployeeFormValidation } from "@/features/personnel/useEmployeeFormValidation";
 import { getErrorDetail } from "@/lib/errors";
 import { ASSIGNABLE_ROLES, ROLE_LABELS, type Role } from "@/types/auth";
 import { toast } from "@/lib/toast";
@@ -51,7 +52,7 @@ export function EmployeeFormModal({ onClose, onCreated }: EmployeeFormModalProps
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
   const [role, setRole] = useState<Role>("employee");
   const [created, setCreated] = useState<EmployeeCreateResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const validation = useEmployeeFormValidation(form);
 
   const { data: departments = [] } = useQuery({
     queryKey: ["departments"],
@@ -102,7 +103,7 @@ export function EmployeeFormModal({ onClose, onCreated }: EmployeeFormModalProps
       setCreated(employee); // hiện tài khoản + mật khẩu ban đầu để gửi cho nhân viên
     },
     onError: (err) => {
-      setError(getErrorDetail(err) ?? "Không thể tạo hồ sơ nhân sự. Vui lòng thử lại.");
+      validation.showServerError(getErrorDetail(err) ?? "Không thể tạo hồ sơ nhân sự. Vui lòng thử lại.");
     },
   });
 
@@ -112,7 +113,7 @@ export function EmployeeFormModal({ onClose, onCreated }: EmployeeFormModalProps
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
+    if (mutation.isPending || !validation.check()) return;
     mutation.mutate();
   }
 
@@ -144,10 +145,7 @@ export function EmployeeFormModal({ onClose, onCreated }: EmployeeFormModalProps
         </>
       }
     >
-      <form id="employee-form" onSubmit={handleSubmit} className="space-y-5">
-        {error && (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>
-        )}
+      <form id="employee-form" noValidate onSubmit={handleSubmit} className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-200 bg-brand-50/60 px-4 py-3">
           <div>
             <p className="text-sm font-medium text-slate-600">
@@ -180,6 +178,9 @@ export function EmployeeFormModal({ onClose, onCreated }: EmployeeFormModalProps
           update={update}
           departments={departments}
           positions={positions}
+          disabled={mutation.isPending}
+          errors={validation.errors}
+          onTouch={validation.touch}
         />
 
         {perms?.can_view_files && (

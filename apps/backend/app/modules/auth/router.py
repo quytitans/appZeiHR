@@ -4,8 +4,8 @@ from sqlalchemy.orm import Session
 
 from app.common.access import can_view_personnel_detail
 from app.common.deps import get_current_user
+from app.core.config import settings
 from app.core.security import (
-    DEFAULT_ACCOUNT_PASSWORD,
     create_access_token,
     hash_password,
     password_policy_errors,
@@ -79,7 +79,7 @@ def change_password(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Mật khẩu mới phải khác mật khẩu hiện tại"
         )
-    if payload.new_password == DEFAULT_ACCOUNT_PASSWORD:
+    if payload.new_password == settings.DEFAULT_ACCOUNT_PASSWORD:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Không được dùng lại mật khẩu mặc định"
         )

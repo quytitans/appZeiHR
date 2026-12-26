@@ -1,6 +1,7 @@
 interface FieldError {
   loc?: (string | number)[];
   msg?: string;
+  type?: string;
 }
 
 /**
@@ -12,6 +13,9 @@ export function getErrorDetail(err: unknown): string | null {
   if (typeof detail === "string") return detail || null;
   // 422 của FastAPI: danh sách trường sai
   if (Array.isArray(detail) && detail.length) {
+    // Câu báo lỗi viết sẵn cho người dùng (trường bắt buộc của hồ sơ nhân sự) -> hiện nguyên câu
+    const messages = (detail as FieldError[]).filter(({ type }) => type === "employee_field").map(({ msg }) => msg);
+    if (messages.length) return messages.join("; ");
     const fields = (detail as FieldError[])
       .slice(0, 3)
       .map(({ loc, msg }) => [loc?.slice(1).join("."), msg].filter(Boolean).join(": "));

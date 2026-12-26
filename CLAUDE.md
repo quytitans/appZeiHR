@@ -74,6 +74,7 @@ python -c "import secrets; print(secrets.token_urlsafe(24))"   # -> MYSQL_ROOT_P
 python -c "import secrets; print(secrets.token_urlsafe(24))"   # -> MYSQL_PASSWORD (nhớ sửa DATABASE_URL cho khớp password mới)
 ```
 Điền các giá trị này vào `.env`. Thêm (máy dev chạy local):
+- `DEFAULT_ACCOUNT_PASSWORD` (mật khẩu ban đầu của nhân viên mới) và `ADMIN_INITIAL_PASSWORD`: user tự điền vào `.env`. **Repo công khai: không bao giờ ghi mật khẩu mặc định vào code, tài liệu, commit message.**
 - `VITE_API_URL=http://localhost:<BACKEND_PORT>/api/v1` — **bắt buộc ở local**. Để trống thì frontend gọi `/api/v1` tương đối (chỉ đúng trên server, nơi Caddy chuyển `/api` sang backend); ở local sẽ gọi nhầm vào cổng Vite.
 - `APP_ENV` để trống (= `local`).
 - Bộ `GOOGLE_OAUTH_*`: user chép từ trình quản lý mật khẩu / file `.env` máy khác **vào file `.env`** (không dán qua chat). `GOOGLE_DRIVE_FOLDER_ID` của máy dev = thư mục **HKmediOne_LocalLayer** (hỏi user link) — **không bao giờ** dùng thư mục của dev/product trên server (HKmediOne_DevLayer / HKmediOne_ProductionLayer): 2 DB dùng chung 1 thư mục có thể dùng chung file, xóa ở local là mất file thật. Kiểm tra: `docker compose exec backend python scripts/google_drive.py check`.
@@ -100,7 +101,7 @@ curl http://localhost:8000/health         # (hoặc BACKEND_PORT đã đổi) ->
 Mở trình duyệt: frontend ở `http://localhost:5173` (hoặc `FRONTEND_PORT` đã đổi). Đăng nhập bằng tài khoản seed mặc định:
 ```
 Tài khoản: admin
-Mật khẩu:  Admin@123
+Mật khẩu:  giá trị ADMIN_INITIAL_PASSWORD trong .env lúc tạo DB lần đầu (để trống thì xem log backend lần đầu)
 ```
 
 ## Lỗi đã từng gặp khi setup — đừng debug lại từ đầu, kiểm tra các fix này còn nguyên vẹn không
@@ -157,6 +158,7 @@ User chốt: **mọi lỗi phải được ghi lại và nói rõ lỗi gì, ở
 - Backend: 1 phân hệ = 1 thư mục `app/modules/<domain>/` gồm `router.py` + `schemas.py` (+ `service.py` nếu có logic đáng tách riêng — xem `app/modules/personnel/` làm mẫu đầy đủ nhất). RBAC qua `require_roles(...)` trong `app/common/deps.py`, khớp 4 vai trò ở SRS mục 2.1.
 - Frontend: 1 phân hệ = 1 thư mục `src/features/<domain>/`, tái dùng component chung ở `src/components/ui/` (Button, Modal, Pagination, Icon...) thay vì viết lại. Xem `src/features/personnel/` làm mẫu tham chiếu (responsive table/card, debounced search, form modal, PDF viewer).
 - **Thông báo kết quả thao tác = toast dùng chung** (user chốt, áp dụng mặc định mỗi khi được yêu cầu "hiện thông báo"): `import { toast } from "@/lib/toast"` rồi `toast.success("Đã lưu ...")` / `toast.error(getErrorDetail(err) ?? "Không ... được")` / `toast.warning(...)`. Hiện nổi ở cuối màn hình, trên cả Modal, tự ẩn (thành công 2,5s, lỗi 5s), rê chuột để giữ. `<Toaster />` đã gắn 1 lần ở `main.tsx` - không render thêm, không tự viết dải thông báo / state `notice` riêng trong trang. Ngoại lệ: lỗi kiểm tra dữ liệu của form (sai định dạng, thiếu trường) vẫn hiện ngay cạnh ô nhập. Đang dùng ở: Gửi yêu cầu phát triển (copy link, gửi / xóa / từ chối), đổi mật khẩu.
+- **Trường bắt buộc của hồ sơ nhân sự** (user chốt: Phòng ban, Họ tên, Chức danh, Zei Level, Giới tính, Ngày sinh, SĐT, CCCD, Quê quán/Địa chỉ): quy tắc nằm ở `check_required_field` (`personnel/schemas.py`) và `features/personnel/employeeValidation.ts`, sửa thì sửa cả 2. Form khác cần báo lỗi từng ô thì theo mẫu `useEmployeeFormValidation` (lỗi dưới ô, bấm Lưu đưa tới ô sai đầu tiên).
 - Chọn ngày: dùng `DateInput` (`components/ui/DateInput.tsx`, tiếng Việt dd/mm/yyyy, lịch T2..CN), không dùng `<input type="date">` (hiện theo ngôn ngữ trình duyệt).
 - Màu sắc: chỉ dùng thang màu `brand-*` định nghĩa ở `apps/frontend/tailwind.config.js` — xem mục "Màu thương hiệu HKMedi" bên dưới. Không tự thêm màu khác cho các phân hệ mới.
 

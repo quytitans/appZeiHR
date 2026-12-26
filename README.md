@@ -49,7 +49,7 @@ Backend tự chạy `alembic upgrade head` rồi seed tài khoản System Admin 
 
 ```
 Tài khoản: admin
-Mật khẩu:  Admin@123   (đổi ngay nếu đây không phải môi trường demo)
+Mật khẩu:  ADMIN_INITIAL_PASSWORD trong .env (để trống thì xem log backend ở lần chạy đầu)
 ```
 
 Mặc định các cổng là `FRONTEND_PORT=5173`, `BACKEND_PORT=8000`, `MYSQL_PORT=3306` — nếu máy bạn đã có project khác chiếm cổng này, đổi trong `.env` (nhớ sửa `VITE_API_URL` cho khớp `BACKEND_PORT` mới).

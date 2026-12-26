@@ -25,6 +25,7 @@ import {
   formToEmployeePayload,
 } from "@/features/personnel/components/EmployeeFormFields";
 import { PasswordChecklist, PasswordInput } from "@/features/profile/ChangePasswordForm";
+import { useEmployeeFormValidation } from "@/features/personnel/useEmployeeFormValidation";
 import { getErrorDetail } from "@/lib/errors";
 import { isStrongPassword } from "@/lib/passwordPolicy";
 import type { Employee, EmployeeDocument, EmployeeFormValues } from "@/types/personnel";
@@ -47,12 +48,12 @@ export function EmployeeEditModal({ employee: initial, onClose }: { employee: Em
   const { data: positions = [] } = useQuery({ queryKey: ["positions"], queryFn: listPositions });
 
   const [form, setForm] = useState<EmployeeFormValues>(() => employeeToFormValues(initial));
-  const [error, setError] = useState<string | null>(null);
+  // Hiện ngay những ô bắt buộc mà hồ sơ cũ còn thiếu
+  const validation = useEmployeeFormValidation(form, { showAll: true });
   const [viewingDocument, setViewingDocument] = useState<EmployeeDocument | null>(null);
 
   function update<K extends keyof EmployeeFormValues>(key: K, value: EmployeeFormValues[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
-    setError(null);
   }
 
   const mutation = useMutation({
@@ -64,12 +65,12 @@ export function EmployeeEditModal({ employee: initial, onClose }: { employee: Em
       queryClient.invalidateQueries({ queryKey: ["my-profile"] });
       onClose();
     },
-    onError: (err) => setError(getErrorDetail(err) ?? "Không lưu được hồ sơ. Vui lòng thử lại."),
+    onError: (err) => validation.showServerError(getErrorDetail(err) ?? "Không lưu được hồ sơ. Vui lòng thử lại."),
   });
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (mutation.isPending) return;
+    if (mutation.isPending || !validation.check()) return;
     mutation.mutate();
   }
 
@@ -89,7 +90,7 @@ export function EmployeeEditModal({ employee: initial, onClose }: { employee: Em
         </div>
       }
     >
-      <form id="employee-edit-form" onSubmit={submit} className="space-y-5">
+      <form id="employee-edit-form" noValidate onSubmit={submit} className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-brand-50 px-4 py-3">
           <AvatarEditor
             fullName={employee.full_name}
@@ -116,14 +117,14 @@ export function EmployeeEditModal({ employee: initial, onClose }: { employee: Em
           </div>
         </div>
 
-        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
-
         <EmployeeFormFields
           form={form}
           update={update}
           departments={departments}
           positions={positions}
           disabled={mutation.isPending}
+          errors={validation.errors}
+          onTouch={validation.touch}
         />
       </form>
 

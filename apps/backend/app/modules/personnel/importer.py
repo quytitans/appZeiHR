@@ -20,11 +20,12 @@ from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.orm import Session
 
 from app.common.dates import today_vn
-from app.models.personnel import Department, Employee, EmployeeStatus, Gender, Position
+from app.models.personnel import Department, Employee, EmployeeStatus, Gender, Position, PositionLevel
 from app.modules.personnel import service
 from app.modules.personnel.attachments import parse_drive_link
+from app.modules.personnel.export import LEVEL_LABELS
 from app.modules.personnel.schemas import (
-    is_valid_phone,
+    EMPLOYEE_REQUIRED_FIELDS,
     EmployeeAttachmentLink,
     EmployeeCreate,
     EmployeeImportColumn,
@@ -35,6 +36,8 @@ from app.modules.personnel.schemas import (
     EmployeeImportProblem,
     EmployeeImportResult,
     EmployeeImportRow,
+    check_required_field,
+    is_valid_phone,
 )
 
 MAX_FILE_MB = 5
@@ -49,6 +52,7 @@ COLUMNS = {
     "full_name": "Họ và tên",
     "gender": "Giới tính",
     "position": "Chức danh",
+    "position_level": "Zei Level",
     "date_of_birth": "Ngày sinh",
     "phone": "Số điện thoại",
     "major": "Chuyên môn nghiệp vụ",
@@ -97,9 +101,12 @@ LINK_FIELDS = {
     "confidentiality": "confidentiality",
     "records_url": "profile",
 }
-# Trường bắt buộc phải ghép cột
-REQUIRED_FIELDS = ("full_name",)
-# Ít nhất 1 trong các trường này, để biết người đó đã có trong hệ thống chưa
+# Trường bắt buộc: phải ghép cột, và ô của người thêm mới không được trống / sai. Tên cột -> tên trường ở hồ sơ.
+# Zei Level không nằm đây: tự lấy theo chức danh, chỉ cần cột này khi file có chức danh mới.
+REQUIRED_FIELDS = {
+    {"department_id": "department", "position_id": "position"}.get(name, name): name for name in EMPLOYEE_REQUIRED_FIELDS
+}
+# Dùng để biết người đó đã có trong hệ thống chưa
 IDENTITY_FIELDS = ("phone", "national_id", "date_of_birth")
 MAX_COLUMNS = 200
 _MAPPING = TypeAdapter(dict[str, int | None])
@@ -110,6 +117,7 @@ _RECORD = {"du": "complete", "thieu": "missing"}
 # Trường chọn sẵn -> {giá trị trong file (dạng _key): giá trị lưu}
 CHOICES: dict[str, dict[str, object]] = {
     "gender": {"nam": Gender.MALE, "nu": Gender.FEMALE, "khac": Gender.OTHER},
+    "position_level": {},  # điền ở dưới, sau khi có _key()
     "probation_status": {"dat": "passed", "khong dat": "failed", "dang thu viec": "in_progress"},
     "probation_contract_status": {"da ky": "signed", "chua ky": "unsigned"},
     "social_insurance_status": {"dang dong": "active", "chua dong": "inactive"},
@@ -130,6 +138,9 @@ def _key(value: object) -> str:
     text = unicodedata.normalize("NFD", str(value or "").replace("Đ", "D").replace("đ", "d"))
     text = "".join(c for c in text if unicodedata.category(c) != "Mn").lower()
     return " ".join(re.sub(r"[^a-z0-9]+", " ", text).split())
+
+
+CHOICES["position_level"] = {_key(label): level for level, label in LEVEL_LABELS.items()}
 
 
 def _name_key(value: str) -> str:
@@ -161,7 +172,7 @@ def _digits(value: object, length: int) -> str | None:
 
 
 def _phone(value: object) -> str | None:
-    """Số đúng dạng thì chuẩn hóa về 0xxxxxxxxx; sai dạng thì giữ nguyên như trong file (preview quyết định có cho nhập)."""
+    """Số đúng dạng thì chuẩn hóa về 0xxxxxxxxx; sai dạng thì giữ nguyên như trong file để báo lỗi (check_required_field)."""
     phone = service.normalize_phone(_digits(value, 10))
     return phone if is_valid_phone(phone) else _text(value)
 
@@ -169,9 +180,8 @@ def _phone(value: object) -> str | None:
 def _national_id(value: object) -> str | None:
     # Ô kiểu số: từ 10 chữ số trở lên là CCCD mất số 0 đầu, ngắn hơn là CMND 9 số
     national_id = _digits(value, 12 if isinstance(value, (int, float)) and value >= 1e9 else 9)
-    if national_id and not re.fullmatch(r"\d{9}|\d{12}", national_id):
-        raise ValueError(f"CCCD không hợp lệ: {_text(value)}")
-    return national_id
+    # Sai dạng thì giữ nguyên như trong file để báo lỗi (check_required_field)
+    return national_id if national_id and re.fullmatch(r"[0-9]{9}|[0-9]{12}", national_id) else _text(value)
 
 
 def _parse_date(value: object) -> date | None:
@@ -334,8 +344,6 @@ def parse_mapping(text: str) -> dict[str, int]:
     missing = [COLUMNS[field] for field in REQUIRED_FIELDS if field not in mapping]
     if missing:
         raise _bad_file(f"Chưa chọn cột cho: {', '.join(missing)}")
-    if not set(IDENTITY_FIELDS) & set(mapping):
-        raise _bad_file("Cần chọn cột Số điện thoại, CCCD hoặc Ngày sinh để kiểm tra trùng")
     return mapping
 
 
@@ -428,10 +436,18 @@ def _settle(values: dict, warnings: list[str]) -> None:
         if end and end != expected:
             warnings.append(f"Ngày hết thử việc tính lại là {expected:%d/%m/%Y} (ngày nhận việc + số ngày thử việc)")
         values["probation_end_date"] = expected
-    if not values["phone"]:
-        warnings.append("Không có số điện thoại")
-    if not values["national_id"]:
-        warnings.append("Không có CCCD")
+
+
+def _required_errors(values: dict) -> list[str]:
+    """Trường bắt buộc còn trống hoặc sai. Trường đã lỗi định dạng từ trước (không có trong values) thì bỏ qua."""
+    errors = []
+    for field, name in REQUIRED_FIELDS.items():
+        if field in values:
+            try:
+                check_required_field(name, values[field])
+            except ValueError as exc:
+                errors.append(str(exc))
+    return errors
 
 
 def preview(
@@ -441,9 +457,9 @@ def preview(
     header = _header_index(rows, title)
 
     departments = {_department_key(d.name): d for d in db.query(Department)}
-    positions = {_key(p.title): p.title for p in db.query(Position)}
+    positions = {_key(p.title): p for p in db.query(Position)}
     existing = _Existing(db)
-    new_positions: dict[str, str] = {}
+    new_positions: dict[str, tuple[str, PositionLevel]] = {}
     problems: dict[str, list[int]] = {}  # lý do lỗi -> các dòng
     result: list[EmployeeImportPreviewRow] = []
 
@@ -475,66 +491,74 @@ def preview(
                 values[field] = _value(field, cell)
             except ValueError as exc:
                 errors.append(str(exc))
-        if not out.full_name:
-            errors.append("Thiếu họ và tên")
-        birthday = values.get("date_of_birth")
-        if isinstance(birthday, date) and birthday >= today_vn():
-            errors.append(f"Ngày sinh không hợp lệ: {birthday:%d/%m/%Y}")
         department = departments.get(_department_key(raw["department"]))
         if department is not None:
             out.department = department.name
         elif out.department:
             errors.append(f"Chưa có phòng ban “{out.department}” trong hệ thống")
-        if not errors and not any(values[field] for field in IDENTITY_FIELDS):
-            errors.append("Cần có số điện thoại, CCCD hoặc ngày sinh để kiểm tra trùng")
-        # Sai số điện thoại vẫn cho nhập khi có CCCD để kiểm tra trùng
-        bad_phone = bool(values.get("phone")) and not is_valid_phone(values["phone"])
-        if bad_phone and not values.get("national_id"):
-            errors.append(f"Số điện thoại không hợp lệ: {values['phone']}, cần sửa lại hoặc có CCCD để kiểm tra trùng")
-        if errors:
-            out.message = "; ".join(errors)
-            for error in dict.fromkeys(errors):
-                problems.setdefault(error, []).append(number)
+        required_errors = _required_errors(values)
+
+        def reject(reasons: list[str]) -> None:
+            out.message = "; ".join(reasons)
+            for reason in dict.fromkeys(reasons):
+                problems.setdefault(reason, []).append(number)
+
+        if errors or not out.full_name:
+            reject(errors + required_errors)
             continue
 
         _settle(values, out.warnings)
-        if bad_phone:
-            out.warnings.append("Số điện thoại không đúng định dạng, vẫn nhập nguyên như trong file")
-        if department is None:
-            out.warnings.append("Không có phòng ban")
         if isinstance(raw["bank_account_number"], (int, float)):
             out.warnings.append("Số tài khoản đang là ô kiểu số, kiểm tra lại số 0 ở đầu")
         out.links = _read_links(raw, targets, out.warnings)
         records_url = targets.get("records_url") or _text(raw["records_url"]) or ""
         values["records_url"] = records_url if re.fullmatch(r"https?://\S{1,490}", records_url) else None
+        file_level = values.pop("position_level")
         del values["department"], values["position"]
+        position = positions.get(_key(out.position)) if out.position else None
         try:
             row = EmployeeImportRow(
                 **values,
                 department_id=department.id if department else None,
-                position_title=positions.get(_key(out.position), out.position) if out.position else None,
+                position_title=position.title if position else out.position,
+                position_level=position.level if position else file_level,
             )
         except ValidationError as exc:
             labels = {**COLUMNS, "position_title": COLUMNS["position"]}
             bad = dict.fromkeys(labels.get(str(e["loc"][0]), str(e["loc"][0])) for e in exc.errors())
-            out.message = f"Không hợp lệ hoặc quá dài: {', '.join(bad)}"
-            problems.setdefault(out.message, []).append(number)
+            reject([f"Không hợp lệ hoặc quá dài: {', '.join(bad)}"])
             continue
 
         out.phone, out.national_id, out.position = row.phone, row.national_id, row.position_title
+        out.position_level = row.position_level
         duplicate, out.employee_id = existing.find(row)
-        existing.add(f"dòng {number} trong file", row.full_name, row.phone, row.national_id, row.date_of_birth)
         if duplicate:
+            # Người đã có thì bỏ qua, không ghi gì -> không cần đủ trường bắt buộc
             out.status, out.message = "exists", duplicate
             out.data = row if out.employee_id else None
             continue
-        if row.position_title and _key(row.position_title) not in positions:
-            if not can_create_positions:
-                out.message = f"Chưa có chức danh “{row.position_title}”, cần quản trị hệ thống thêm trước"
-                problems.setdefault(out.message, []).append(number)
-                continue
-            # Dòng sau viết khác hoa/thường thì dùng chung cách viết của dòng đầu
-            row.position_title = new_positions.setdefault(_key(row.position_title), row.position_title)
+        new_position = None
+        if row.position_title and position is None:
+            # Dòng sau viết khác hoa/thường, khác level thì theo dòng đầu tiên nhập được
+            new_position = new_positions.get(_key(row.position_title))
+            if new_position is None and not can_create_positions:
+                required_errors.append(f"Chưa có chức danh “{row.position_title}”, cần quản trị hệ thống thêm trước")
+            elif new_position is None and file_level is None:
+                required_errors.append(f"Chức danh mới “{row.position_title}” chưa có Zei Level")
+            new_position = new_position or (row.position_title, file_level)
+        if required_errors:
+            reject(required_errors)
+            continue
+        if new_position:
+            new_positions[_key(row.position_title)] = new_position
+            row.position_title, row.position_level = new_position
+            out.position, out.position_level = new_position
+        if file_level and file_level != row.position_level:
+            out.warnings.append(
+                f"Zei Level lấy theo chức danh là {LEVEL_LABELS[row.position_level]} (file ghi {LEVEL_LABELS[file_level]})"
+            )
+        # Chỉ dòng nhập được mới tính là "đã có" với các dòng sau
+        existing.add(f"dòng {number} trong file", row.full_name, row.phone, row.national_id, row.date_of_birth)
         out.status, out.data = "new", row
 
     if not result:
@@ -547,17 +571,17 @@ def preview(
             EmployeeImportProblem(message=message, row_numbers=numbers)
             for message, numbers in sorted(problems.items(), key=lambda item: -len(item[1]))
         ],
-        new_positions=list(new_positions.values()),
+        new_positions=[f"{title} ({LEVEL_LABELS[level]})" for title, level in new_positions.values()],
     )
 
 
 def problems_hint(problems: list[EmployeeImportProblem]) -> str:
     """Cách xử lý, ghi kèm trong nhật ký lỗi."""
-    missing = [p.message.startswith(("Chưa có phòng ban", "Chưa có chức danh")) for p in problems]
+    missing = [p.message.startswith(("Chưa có phòng ban", "Chưa có chức danh", "Chức danh mới")) for p in problems]
     hints = []
     if any(missing):
         hints.append(
-            "Thêm phòng ban / chức danh còn thiếu ở Hồ sơ nhân sự › Phòng ban & chức vụ (hoặc sửa tên trong file), rồi nhập lại."
+            "Thêm phòng ban / chức danh còn thiếu (kèm Zei Level) ở Hồ sơ nhân sự › Phòng ban & chức vụ (hoặc sửa tên trong file), rồi nhập lại."
         )
     if not all(missing):
         hints.append("Sửa các ô sai trong file Excel theo số dòng bên dưới, rồi nhập lại.")
@@ -575,6 +599,17 @@ def import_row(db: Session, row: EmployeeImportRow, can_create_positions: bool) 
     if duplicate:
         return EmployeeImportResult(created=False, employee_id=employee_id, message=duplicate)
 
+    # Kiểm tra đủ trường bắt buộc TRƯỚC khi tạo chức danh mới. Bước xem trước đã chặn, đây là lớp chặn cuối
+    values = row.model_dump(exclude={"position_title", "position_level"})
+    errors = []
+    for name in EMPLOYEE_REQUIRED_FIELDS:
+        try:
+            check_required_field(name, row.position_title if name == "position_id" else values[name])
+        except ValueError as exc:
+            errors.append(str(exc))
+    if errors:
+        raise _bad_file("; ".join(errors))
+
     position_id = None
     if row.position_title:
         position = next((p for p in db.query(Position) if _key(p.title) == _key(row.position_title)), None)
@@ -583,10 +618,12 @@ def import_row(db: Session, row: EmployeeImportRow, can_create_positions: bool) 
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN, detail=f"Chưa có chức danh “{row.position_title}”"
                 )
-            position = Position(title=row.position_title)
+            if row.position_level is None:
+                raise _bad_file(f"Chức danh mới “{row.position_title}” chưa có Zei Level")
+            position = Position(title=row.position_title, level=row.position_level)
             db.add(position)
             db.commit()
         position_id = position.id
-    payload = EmployeeCreate(**row.model_dump(exclude={"position_title"}), position_id=position_id)
+    payload = EmployeeCreate(**values, position_id=position_id)
     employee, _ = service.create_employee(db, payload)
     return EmployeeImportResult(created=True, employee_id=employee.id, employee_code=employee.employee_code)

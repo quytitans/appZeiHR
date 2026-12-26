@@ -39,7 +39,7 @@ from app.db.session import SessionLocal
 from app.models.personnel import Department, Employee, EmployeeStatus, Gender, Position
 from app.modules.personnel import service
 from app.modules.personnel.importer import _department_key, _Existing, _key, _name_key, _phone, _text
-from app.modules.personnel.schemas import EmployeeCreate, EmployeeImportRow
+from app.modules.personnel.schemas import EmployeeDraft, EmployeeImportRow
 from scripts.seed_position_levels import position_config
 
 DEPARTMENTS_FILE = ROOT / "seed_data" / "departments.json"
@@ -256,7 +256,7 @@ def seed_employees(
                 warnings.append(f"{name}: thêm mới nhưng không có CCCD hợp lệ")
             if apply:
                 service.create_employee(
-                    db, EmployeeCreate(**values, department_id=department_id, position_id=position_id)
+                    db, EmployeeDraft(**values, department_id=department_id, position_id=position_id)
                 )
             continue
 

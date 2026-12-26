@@ -369,6 +369,7 @@ export interface EmployeeImportPreviewRow {
   national_id: string | null;
   department: string | null;
   position: string | null;
+  position_level: PositionLevel | null;
   data: EmployeeImportRow | null;
   /** Link Google Drive của file đính kèm */
   links: EmployeeAttachmentLink[];
@@ -380,6 +381,6 @@ export interface EmployeeImportPreview {
   rows: EmployeeImportPreviewRow[];
   /** Lý do lỗi gom lại, kèm số dòng trong file */
   problems: { message: string; row_numbers: number[] }[];
-  /** Chức danh chưa có trong hệ thống, sẽ được tạo khi nhập */
+  /** "Tên chức danh (Zei Level)" chưa có trong hệ thống, sẽ được tạo khi nhập */
   new_positions: string[];
 }

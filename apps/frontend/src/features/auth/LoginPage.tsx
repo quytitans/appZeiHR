@@ -101,11 +101,7 @@ export function LoginPage() {
           </Button>
         </form>
 
-        {/* Chỉ hiện khi chạy dev - không in mật khẩu mặc định ra bản production */}
-        {import.meta.env.DEV && (
-          <p className="mt-6 text-center text-xs text-slate-400">Tài khoản mặc định: admin / Admin@123</p>
-        )}
-        <p className="mt-1 text-center text-[11px] text-slate-300">
+        <p className="mt-6 text-center text-[11px] text-slate-300">
           API: {apiClient.defaults.baseURL}
         </p>
       </div>

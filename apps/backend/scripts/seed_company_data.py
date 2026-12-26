@@ -42,7 +42,7 @@ from app.db.session import SessionLocal
 from app.models.document import DEFAULT_CATEGORY_NAME, DocumentCategory, DocumentGroup
 from app.models.personnel import ApprovalLevel, Department, Employee, EmployeeDocument, Position, PositionLevel
 from app.modules.personnel import service
-from app.modules.personnel.schemas import EmployeeCreate
+from app.modules.personnel.schemas import EmployeeDraft
 
 DATA_DIR = ROOT / "seed_data"
 # Đánh dấu trên file Drive do script này tạo: SOURCE_PROPERTY = id file gốc
@@ -93,7 +93,7 @@ def seed_employees(db: Session, departments: dict[str, int], positions: dict[str
     # Kiểm tra toàn bộ trước khi ghi: 1 dòng sai thì dừng ngay, không seed dở dang
     parsed = []
     for row in _load("employees.json"):
-        payload = EmployeeCreate(
+        payload = EmployeeDraft(
             **row["profile"], department_id=departments[row["department"]], position_id=positions[row["position"]]
         )
         if not payload.national_id:

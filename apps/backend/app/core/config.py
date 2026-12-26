@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 480
 
+    # Mật khẩu ban đầu của mọi tài khoản nhân viên mới tạo (bắt đổi ở lần đăng nhập đầu). Repo công khai nên
+    # KHÔNG đặt giá trị mặc định ở đây; đọc qua get_default_account_password() (app/core/security.py).
+    DEFAULT_ACCOUNT_PASSWORD: str = ""
+
     CORS_ORIGINS: str = "http://localhost:5173"
 
     # Ngưỡng ngày cảnh báo hợp đồng sắp hết hạn (SRS 3.2)

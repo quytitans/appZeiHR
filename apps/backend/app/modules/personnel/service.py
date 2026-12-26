@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.common.dates import today_vn
-from app.core.security import DEFAULT_ACCOUNT_PASSWORD, hash_password
+from app.core.security import get_default_account_password, hash_password
 from app.db.session import engine
 from app.models.personnel import (
     Department,
@@ -26,10 +26,11 @@ from app.models.user import Role, User
 from app.modules.personnel.schemas import (
     DepartmentCreate,
     DepartmentUpdate,
-    EmployeeCreate,
+    EmployeeDraft,
     EmployeeUpdate,
     PositionCreate,
     PositionUpdate,
+    normalize_phone,
 )
 
 # Các field của EmployeeCreate/EmployeeUpdate KHÔNG map trực tiếp vào cột nào của Employee
@@ -325,14 +326,6 @@ def national_id_exists(db: Session, national_id: str, exclude_id: int | None = N
     return db.query(query.exists()).scalar()
 
 
-def normalize_phone(phone: str | None) -> str | None:
-    """Dạng chuẩn để so trùng: bỏ khoảng trắng, dấu chấm..., đổi +84 / 84 thành 0."""
-    digits = re.sub(r"\D", "", phone or "")
-    if len(digits) == 11 and digits.startswith("84"):
-        digits = "0" + digits[2:]
-    return digits or None
-
-
 def phone_exists(db: Session, phone: str | None, exclude_id: int | None = None) -> bool:
     target = normalize_phone(phone)
     if target is None:
@@ -378,7 +371,7 @@ def username_exists(db: Session, username: str) -> bool:
 def generate_temp_password() -> str:
     """Mật khẩu ban đầu của tài khoản mới = mật khẩu mặc định chung; tài khoản tạo kèm cờ
     must_change_password nên người dùng phải đổi ngay lần đăng nhập đầu."""
-    return DEFAULT_ACCOUNT_PASSWORD
+    return get_default_account_password()
 
 
 MAX_EMPLOYEE_CODE_RETRIES = 5
@@ -393,7 +386,7 @@ def _normalize(employee: Employee) -> None:
         employee.status = EmployeeStatus.ACTIVE
 
 
-def create_employee(db: Session, payload: EmployeeCreate) -> tuple[Employee, str]:
+def create_employee(db: Session, payload: EmployeeDraft) -> tuple[Employee, str]:
     """Sinh employee_code và tạo nhân viên trong cùng 1 bước. Mã hiển thị trên form chỉ
     là bản xem trước (GET /employees/code-preview), mã thật được chốt ở đây. Nếu 2 request
     tạo cùng lúc tính ra trùng mã (đụng độ hiếm gặp), PK của EmployeeCodeRegistry sẽ chặn -

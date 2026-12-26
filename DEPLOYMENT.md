@@ -111,7 +111,7 @@ Schema được quản lý bằng Alembic (`apps/backend/alembic/versions/`). Qu
 
 1. Trước khi start server mới, chạy `alembic upgrade head` (một lần, không chạy song song nhiều instance cùng lúc để tránh migration lock conflict).
 2. Nhiều hosting có khái niệm "release command"/"pre-deploy command" riêng biệt với "start command" — đặt `alembic upgrade head` vào đó, `uvicorn app.main:app` vào start command. Không nhét cả hai vào chung 1 lệnh như `docker-compose.yml` local đang làm (cách đó chỉ hợp lý khi chạy 1 instance duy nhất).
-3. `scripts/seed.py` chỉ tạo 1 tài khoản System Admin mặc định (`admin` / `Admin@123`) — **phải sửa `DEFAULT_ADMIN_USERNAME`/`DEFAULT_ADMIN_PASSWORD` trong script trước khi chạy seed trên production**, vì tài khoản seed này không bị bắt đổi mật khẩu ở lần đăng nhập đầu (đổi được sau ở Trang cá nhân). Script in mật khẩu ra log và tạo lại tài khoản mặc định nếu không tìm thấy email đó, nên chỉ chạy seed một lần, không đặt vào start command. Không commit mật khẩu thật.
+3. `scripts/seed.py` chỉ tạo tài khoản System Admin `admin` khi DB chưa có, mật khẩu = `ADMIN_INITIAL_PASSWORD` trong `.env` (server thiếu biến này thì dừng, không có mật khẩu mặc định trong code). Đổi mật khẩu sau ở Trang cá nhân.
 4. Khi thay đổi model (`apps/backend/app/models/`), luôn sinh migration mới bằng `alembic revision --autogenerate -m "..."` và review file sinh ra trước khi commit — không sửa schema production bằng tay.
 
 ## 5. Checklist trước khi deploy lần đầu
@@ -122,7 +122,7 @@ Schema được quản lý bằng Alembic (`apps/backend/alembic/versions/`). Qu
 - [ ] Frontend build với đúng `VITE_API_URL` production (build-arg, không phải env runtime).
 - [ ] Google Drive production đã cấu hình (mục 6) - mọi file đính kèm lưu ở đó; mount volume bền vững cho `AVATAR_DIR` (mục 3).
 - [ ] Chạy `alembic upgrade head` trước khi start server mới.
-- [ ] Đặt tài khoản/mật khẩu admin riêng trong `scripts/seed.py` trước khi seed (không dùng `Admin@123`, không commit), chỉ seed một lần.
+- [ ] `.env` có `ADMIN_INITIAL_PASSWORD` và `DEFAULT_ACCOUNT_PASSWORD` (không commit).
 - [ ] Google Drive: làm hết mục 6, `scripts/google_drive.py check` báo OK cả 3 dòng trên server production.
 - [ ] Không có tài khoản test của `seed_test_data.py` (email `@zeigroup.test`) (mục 8).
 - [ ] Frontend chạy bằng bản build (`apps/frontend/Dockerfile`), không chạy `npm run dev`: bản dev có nút "đổi tài khoản" đăng nhập nhanh không cần mật khẩu.
@@ -178,7 +178,7 @@ Cách lấy từng giá trị: README mục "Cấu hình Google Drive". Phần d
 | Mọi nhóm nghiệp vụ Tài liệu văn bản ban hành (cả nhóm tạo mới) | **System Admin + CEO** | Seed: `scripts/seed_access_defaults.py`; nhóm tạo mới: `create_group` |
 | Từng tài liệu trong nhóm | Theo nhóm (không giới hạn thêm), không khóa | Mặc định của bảng `issued_document_positions` / `issued_document_users` |
 | Chức danh **CEO** | Tự tạo nếu DB chưa có (cấp duyệt CEO) | `scripts/seed_access_defaults.py` (và migration `3bf8d380c260` cũ) |
-| Mật khẩu tài khoản mới tạo | `Hkmedi@123`, bắt đổi ở lần đăng nhập đầu | `DEFAULT_ACCOUNT_PASSWORD` (`app/core/security.py`) |
+| Mật khẩu tài khoản mới tạo | Không ghi ở đây (repo công khai), bắt đổi ở lần đăng nhập đầu | `DEFAULT_ACCOUNT_PASSWORD` trong `.env` của từng môi trường. Đổi giá trị xong: deploy lại, rồi chạy `scripts/rotate_default_password.py` cho tài khoản còn dùng mật khẩu cũ |
 
 Bảng mặc định duy nhất: `DEFAULT_POSITION_TITLES` (`app/common/access.py`) - nút **Reset về mặc định** ở mọi popup và file seed cùng đọc bảng này.
 

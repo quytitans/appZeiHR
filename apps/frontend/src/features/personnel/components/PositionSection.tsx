@@ -20,7 +20,11 @@ export function PositionSection() {
 
   const [editing, setEditing] = useState<Position | "new" | null>(null);
   const [title, setTitle] = useState("");
-  const [level, setLevel] = useState<PositionLevel>("staff");
+  // Zei Level bắt buộc chọn: "" = chưa chọn
+  const [level, setLevel] = useState<PositionLevel | "">("");
+  const [submitted, setSubmitted] = useState(false);
+  const titleError = submitted && !title.trim() ? "Chưa nhập tên chức vụ" : null;
+  const levelError = submitted && !level ? "Chưa chọn Zei Level" : null;
   const [approvalLevel, setApprovalLevel] = useState<ApprovalLevel>("staff");
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Position | null>(null);
@@ -28,7 +32,8 @@ export function PositionSection() {
 
   function openCreate() {
     setTitle("");
-    setLevel("staff");
+    setLevel("");
+    setSubmitted(false);
     setApprovalLevel("staff");
     setError(null);
     setEditing("new");
@@ -37,13 +42,14 @@ export function PositionSection() {
   function openEdit(position: Position) {
     setTitle(position.title);
     setLevel(position.level);
+    setSubmitted(false);
     setApprovalLevel(position.approval_level);
     setError(null);
     setEditing(position);
   }
 
   const saveMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (level: PositionLevel) => {
       const payload = { title: title.trim(), level, approval_level: approvalLevel };
       if (editing && editing !== "new") {
         return updatePosition(editing.id, payload);
@@ -86,7 +92,9 @@ export function PositionSection() {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    saveMutation.mutate();
+    setSubmitted(true);
+    if (!title.trim() || !level) return;
+    saveMutation.mutate(level);
   }
 
   return (
@@ -175,7 +183,7 @@ export function PositionSection() {
             </>
           }
         >
-          <form id="position-form" onSubmit={handleSubmit} className="space-y-4">
+          <form id="position-form" noValidate onSubmit={handleSubmit} className="space-y-4">
             {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="position_title">
@@ -183,28 +191,34 @@ export function PositionSection() {
               </label>
               <input
                 id="position_title"
-                required
+                aria-required
+                aria-invalid={!!titleError}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+                className={`w-full rounded-lg border px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 ${titleError ? "border-red-400" : "border-slate-300"}`}
               />
+              {titleError && <p className="mt-1 text-xs text-red-600">{titleError}</p>}
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="position_level">
-                Zei Level
+                Zei Level <span className="text-red-500">*</span>
               </label>
               <select
                 id="position_level"
                 value={level}
-                onChange={(e) => setLevel(e.target.value as PositionLevel)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+                onChange={(e) => setLevel(e.target.value as PositionLevel | "")}
+                aria-required
+                aria-invalid={!!levelError}
+                className={`w-full rounded-lg border px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 ${levelError ? "border-red-400" : "border-slate-300"}`}
               >
+                {!level && <option value="">— Chọn —</option>}
                 {Object.entries(POSITION_LEVEL_LABELS).map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}
                   </option>
                 ))}
               </select>
+              {levelError && <p className="mt-1 text-xs text-red-600">{levelError}</p>}
               <p className="mt-1 text-xs text-slate-400">Áp dụng ngay cho mọi nhân viên giữ chức vụ này.</p>
             </div>
             <div>

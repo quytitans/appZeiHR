@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import type { CreateEmployeePayload } from "@/api/personnel";
 import { DateInput, toIsoDate } from "@/components/ui/DateInput";
+import { isRequiredField, type EmployeeFormErrors } from "@/features/personnel/employeeValidation";
 import { EmployeeRecordChecklist } from "@/features/personnel/components/EmployeeRecordChecklist";
 import {
   GENDER_LABELS,
@@ -167,18 +168,26 @@ interface EmployeeFormFieldsProps {
   departments: Department[];
   positions: Position[];
   disabled?: boolean;
+  /** Lỗi từng ô (useEmployeeFormValidation) */
+  errors?: EmployeeFormErrors;
+  /** Rời 1 ô: từ đó mới hiện lỗi của ô */
+  onTouch?: (key: string) => void;
 }
 
 const inputClass =
-  "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400";
+  "w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400";
+const okClass = "border-slate-300 focus:border-brand-500 focus:ring-brand-500/30";
+const errorClass = "border-red-400 focus:border-red-500 focus:ring-red-500/30";
+const errorId = (id: string) => `${id}-error`;
 const labelClass = "mb-1 block text-xs font-medium text-slate-600";
 const sectionTitleClass = "mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400";
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** alignTop: khối có ô bắt buộc, nhãn ngắn - căn trên để câu lỗi dưới 1 ô không đẩy lệch ô bên cạnh */
+function Section({ title, alignTop, children }: { title: string; alignTop?: boolean; children: ReactNode }) {
   return (
     <div>
       <h3 className={sectionTitleClass}>{title}</h3>
-      <div className="grid grid-cols-2 items-end gap-x-3 gap-y-3 sm:items-start sm:gap-4 lg:grid-cols-3">{children}</div>
+      <div className={`grid grid-cols-2 gap-x-3 gap-y-3 sm:items-start sm:gap-4 lg:grid-cols-3 ${alignTop ? "items-start" : "items-end"}`}>{children}</div>
     </div>
   );
 }
@@ -197,13 +206,19 @@ const HALF_ON_PHONE = new Set([
   "bank_account_number", "bank_name",
 ]);
 
-function Field({ id, label, hint, wide, children }: { id: string; label: string; hint?: ReactNode; wide?: boolean; children: ReactNode }) {
+function Field({ id, label, hint, wide, required, error, children }: { id: string; label: string; hint?: ReactNode; wide?: boolean; required?: boolean; error?: string; children: ReactNode }) {
   return (
     <div className={wide ? "col-span-full" : HALF_ON_PHONE.has(id) ? undefined : "max-sm:col-span-2"}>
       <label className={labelClass} htmlFor={id}>
         {label}
+        {required && <span className="text-red-600" aria-hidden="true"> *</span>}
       </label>
       {children}
+      {error && (
+        <p id={errorId(id)} className="mt-1 text-xs text-red-600">
+          {error}
+        </p>
+      )}
       {hint && <p className="mt-1 text-[11px] text-slate-400">{hint}</p>}
     </div>
   );
@@ -224,7 +239,18 @@ export function EmployeeFormFields({
   departments,
   positions,
   disabled = false,
+  errors = {},
+  onTouch,
 }: EmployeeFormFieldsProps) {
+  /** Thuộc tính chung của mọi ô nhập: viền đỏ + đọc được lỗi bằng trình đọc màn hình */
+  const control = (key: keyof EmployeeFormValues) => ({
+    onBlur: () => onTouch?.(key),
+    "aria-required": isRequiredField(key) || undefined,
+    "aria-invalid": !!errors[key],
+    "aria-describedby": errors[key] ? errorId(key) : undefined,
+    className: `${inputClass} ${errors[key] ? errorClass : okClass}`,
+  });
+  const field = (key: keyof EmployeeFormValues) => ({ id: key, required: isRequiredField(key), error: errors[key] });
   const terminated = form.status === "terminated";
   const computedProbationEnd = computeProbationEnd(form.start_date, form.probation_days);
   const probationEnd = computedProbationEnd || form.probation_end_date;
@@ -238,12 +264,12 @@ export function EmployeeFormFields({
     label: string,
     { hint, wide, ...props }: { type?: string; placeholder?: string; maxLength?: number; inputMode?: "numeric" | "tel"; min?: number; max?: number; disabled?: boolean; hint?: ReactNode; wide?: boolean } = {},
   ) => (
-    <Field id={key} label={label} hint={hint} wide={wide}>
+    <Field {...field(key)} label={label} hint={hint} wide={wide}>
       <input
         id={key}
         value={form[key]}
         onChange={(e) => update(key, e.target.value as never)}
-        className={inputClass}
+        {...control(key)}
         {...props}
         disabled={disabled || props.disabled}
       />
@@ -251,7 +277,7 @@ export function EmployeeFormFields({
   );
 
   const textarea = (key: TextKey, label: string) => (
-    <Field id={key} label={label} wide>
+    <Field {...field(key)} label={label} wide>
       <textarea
         id={key}
         rows={2}
@@ -259,35 +285,39 @@ export function EmployeeFormFields({
         disabled={disabled}
         value={form[key]}
         onChange={(e) => update(key, e.target.value as never)}
-        className={inputClass}
+        {...control(key)}
       />
     </Field>
   );
 
   const date = (key: TextKey, label: string, inactive = false) => (
-    <Field id={key} label={label}>
-      <DateInput
-        id={key}
-        label={label}
-        disabled={disabled || inactive}
-        value={form[key]}
-        onChange={(value) => update(key, value as never)}
-        inputClassName="py-2"
-      />
+    <Field {...field(key)} label={label}>
+      <div onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && onTouch?.(key)}>
+        <DateInput
+          error={!!errors[key]}
+          errorId={errorId(key)}
+          id={key}
+          label={label}
+          disabled={disabled || inactive}
+          value={form[key]}
+          onChange={(value) => update(key, value as never)}
+          inputClassName="py-2"
+        />
+      </div>
     </Field>
   );
 
   /** Ô chọn từ danh sách [giá trị, nhãn]; allowEmpty = có lựa chọn trống */
   const select = (key: TextKey, label: string, options: [string, string][], allowEmpty = true, hint?: ReactNode) => (
-    <Field id={key} label={label} hint={hint}>
+    <Field {...field(key)} label={label} hint={hint}>
       <select
         id={key}
         disabled={disabled}
         value={form[key]}
         onChange={(e) => update(key, e.target.value as never)}
-        className={inputClass}
+        {...control(key)}
       >
-        {allowEmpty && <option value="">— Không chọn —</option>}
+        {allowEmpty && <option value="">{isRequiredField(key) ? "— Chọn —" : "— Không chọn —"}</option>}
         {options.map(([value, optionLabel]) => (
           <option key={value} value={value}>
             {optionLabel}
@@ -300,26 +330,31 @@ export function EmployeeFormFields({
   // Tên trường theo đúng dòng tiêu đề của file danh sách nhân sự công ty
   return (
     <div className="space-y-6">
-      <Section title="Thông tin nhân sự">
+      {onTouch && (
+        <p className="-mb-2 text-xs text-slate-500">
+          Ô có dấu <span className="font-semibold text-red-600">*</span> là bắt buộc.
+        </p>
+      )}
+      <Section title="Thông tin nhân sự" alignTop>
         {select("department_id", "Phòng ban / Team", departments.map((d) => [String(d.id), d.name]))}
         {text("full_name", "Họ và tên", { maxLength: 255 })}
         {select("position_id", "Chức danh", positions.map((p) => [String(p.id), p.title]))}
-        <Field id="position_level" label="Zei Level">
+        <Field id="position_level" label="Zei Level" required>
           <input
             id="position_level"
             readOnly
             disabled
-            value={position ? POSITION_LEVEL_LABELS[position.level] : "—"}
+            value={position ? POSITION_LEVEL_LABELS[position.level] : "Theo chức danh"}
             title="Tự lấy theo chức danh. Đổi Zei Level ở Phòng ban & chức vụ"
-            className={inputClass}
+            className={`${inputClass} ${okClass}`}
           />
         </Field>
         {select("gender", "Giới tính", Object.entries(GENDER_LABELS))}
         {date("date_of_birth", "Ngày sinh")}
-        {text("phone", "Số điện thoại", { type: "tel", maxLength: 30 })}
+        {text("phone", "Số điện thoại", { type: "tel", inputMode: "tel", maxLength: 30, placeholder: "vd 0901234567" })}
         {text("email", "Email", { type: "email", maxLength: 255, placeholder: "vd ten@gmail.com" })}
         {text("major", "Chuyên môn nghiệp vụ", { maxLength: 255 })}
-        {text("national_id", "CCCD", { maxLength: 50, inputMode: "numeric" })}
+        {text("national_id", "CCCD", { maxLength: 50, inputMode: "numeric", placeholder: "12 số" })}
         {date("id_issue_date", "Ngày cấp CCCD")}
         {text("id_issue_place", "Nơi cấp CCCD", { maxLength: 255 })}
         {text("permanent_address", "Quê quán/Địa chỉ", { wide: true })}
@@ -365,7 +400,7 @@ export function EmployeeFormFields({
               disabled={disabled}
               value={formatThousands(form.current_salary)}
               onChange={(e) => update("current_salary", e.target.value.replace(/\D/g, "").slice(0, 12))}
-              className={`${inputClass} pr-12`}
+              className={`${inputClass} ${okClass} pr-12`}
             />
             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">VND</span>
           </div>
