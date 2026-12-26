@@ -18,6 +18,7 @@ import {
   employeeToFormValues,
   formToEmployeePayload,
 } from "@/features/personnel/components/EmployeeFormFields";
+import { LevelBadge } from "@/features/personnel/components/LevelBadge";
 import { StatusBadge } from "@/features/personnel/components/StatusBadge";
 import { getErrorDetail } from "@/lib/errors";
 import { useAuthStore } from "@/store/authStore";
@@ -166,6 +167,13 @@ export function EmployeeDetailPage() {
               />
               <div className="min-w-0 flex-1">
                 <h1 className="truncate text-xl font-bold text-slate-900">{employee.full_name || "(Chưa có họ tên)"}</h1>
+                {employee.position && (
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                    <span className="font-medium text-slate-700">{employee.position.title}</span>
+                    <LevelBadge level={employee.position.level} />
+                    {employee.department && <span className="text-slate-500">{employee.department.name}</span>}
+                  </div>
+                )}
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
                   <span>Mã NV: {employee.employee_code}</span>
                   <StatusBadge status={employee.status} probationOverdue={employee.probation_overdue} />

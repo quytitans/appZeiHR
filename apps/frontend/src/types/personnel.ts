@@ -16,6 +16,19 @@ export const STATUS_LABELS: Record<EmployeeStatus, string> = {
   terminated: "Đã nghỉ việc",
 };
 
+/** Level của chức danh, chỉ để hiển thị / lọc - khác ApprovalLevel (cấp duyệt đơn nghỉ). Từ thấp đến cao,
+ *  phải khớp PositionLevel ở backend (app/models/personnel.py) */
+export type PositionLevel = "staff" | "team_lead" | "department_head" | "director" | "ceo";
+
+export const POSITION_LEVEL_LABELS: Record<PositionLevel, string> = {
+  staff: "Nhân viên",
+  team_lead: "Trưởng nhóm",
+  department_head: "Trưởng phòng",
+  director: "Giám đốc",
+  ceo: "CEO",
+};
+export const POSITION_LEVELS = Object.keys(POSITION_LEVEL_LABELS) as PositionLevel[];
+
 export interface Department {
   id: number;
   name: string;
@@ -25,6 +38,7 @@ export interface Department {
 export interface Position {
   id: number;
   title: string;
+  level: PositionLevel;
   approval_level: ApprovalLevel;
 }
 
@@ -189,7 +203,7 @@ export interface Employee extends EmployeeProfileFields {
   avatar_version: string | null;
   document_count: number;
   department: { id: number; name: string } | null;
-  position: { id: number; title: string } | null;
+  position: { id: number; title: string; level: PositionLevel } | null;
   contract_document: EmployeeDocument | null;
   /** Toàn bộ tài liệu đính kèm, mới nhất lên đầu */
   documents: EmployeeDocument[];
@@ -257,6 +271,7 @@ export type SortBy =
   | "full_name"
   | "employee_code"
   | "position"
+  | "level"
   | "phone"
   | "department"
   | "status"
@@ -268,6 +283,7 @@ export const SORT_LABELS: Partial<Record<SortBy, string>> = {
   full_name: "Họ và tên",
   employee_code: "Mã NV",
   position: "Chức danh",
+  level: "Zei Level",
   phone: "Số điện thoại",
   department: "Phòng ban / Team",
   status: "Trạng thái NS",

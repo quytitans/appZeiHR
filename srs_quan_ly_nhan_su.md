@@ -51,6 +51,7 @@ Mỗi tài khoản có **đúng 1 vai trò**. Vai trò quyết định *được
 **Quyền duyệt ticket nghỉ** được xác định bởi **cấp duyệt** của người đó trong tổ chức, *không* phụ thuộc vai trò RBAC. Hai yếu tố tạo nên cấp duyệt:
 
 - **Cấp duyệt gắn theo Chức vụ** (cấu hình ở Hồ sơ nhân sự › Phòng ban & chức vụ, mục 3.5). Có 4 cấp: `Nhân viên` < `Trưởng phòng` < `Giám đốc` < `CEO`.
+- **Khác với Zei Level:** Zei Level (mục 3.5) chỉ để hiển thị, lọc, thống kê; không ảnh hưởng luồng duyệt.
 - **Chuỗi quản lý trực tiếp:** mỗi hồ sơ nhân viên có dữ liệu *Quản lý trực tiếp* (cột `manager_id`; đã bỏ khỏi form vì không có trong file nhân sự, giá trị cũ vẫn được dùng), tạo thành chuỗi nhân viên → trưởng phòng → giám đốc → CEO. Hệ thống dùng chuỗi này để điền sẵn người duyệt mặc định.
 
 **Ví dụ:** một kế toán viên có vai trò `employee` và cấp duyệt `Nhân viên`. Trưởng phòng Kế toán có vai trò `line_manager` và cấp duyệt `Trưởng phòng`, vì chức vụ của họ là "Trưởng phòng".
@@ -235,7 +236,8 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
 ## 3.5. Phòng ban & chức vụ (Dữ liệu nền, trước là Master Data)
 - **Vị trí & quyền:** nút **Phòng ban & chức vụ** trong màn Hồ sơ nhân sự, chỉ System Admin thấy và thao tác. Người khác vẫn đọc được danh sách (dropdown trong form).
 - **Phòng ban:** tên, mã (duy nhất). Không cho xóa khi còn nhân viên thuộc phòng ban đó.
-- **Chức vụ:** tên chức vụ và **Cấp duyệt** (Nhân viên / Trưởng phòng / Giám đốc / CEO), dùng cho workflow ở mục 3.4.1. Không cho xóa khi còn nhân viên giữ chức vụ đó.
+- **Zei Level:** mỗi chức vụ có 1 level `Nhân viên` < `Trưởng nhóm` < `Trưởng phòng` < `Giám đốc` < `CEO`. Nhân viên tự có level theo chức danh đang giữ, không nhập riêng từng người; đổi level của chức vụ là áp dụng ngay cho mọi người giữ chức vụ đó. Hiện cạnh chức danh ở danh sách, hồ sơ, trang cá nhân, file Excel; danh sách lọc và sắp xếp được theo level.
+- **Chức vụ:** tên chức vụ, **Zei Level** và **Cấp duyệt** (Nhân viên / Trưởng phòng / Giám đốc / CEO), dùng cho workflow ở mục 3.4.1. Không cho xóa khi còn nhân viên giữ chức vụ đó.
 
 ## 3.6. Quản lý tài sản (Asset Management) — *dự kiến*
 - Theo dõi danh mục tài sản và thiết bị cấp phát cho từng nhân viên.
@@ -339,7 +341,8 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
 
 ### 3.5 Phòng ban & chức vụ — ĐÃ TRIỂN KHAI
 - Popup `OrgStructureModal` mở từ `/personnel` (link `/master-data` cũ tự chuyển về `/personnel`). Ghi chỉ System Admin.
-- API: `/personnel/departments`, `/personnel/positions` (CRUD; chức vụ có `approval_level`).
+- API: `/personnel/departments`, `/personnel/positions` (CRUD; chức vụ có `level` = Zei Level và `approval_level` = cấp duyệt).
+- Bảng quy đổi 70 chức danh → Zei Level user đã duyệt (2026-12-26): `apps/backend/seed_data/positions.json`, gán bằng `scripts/seed_position_levels.py`. Cấp duyệt của cả 70 chức danh đang để **CEO** theo yêu cầu user = đơn nghỉ phép tự được duyệt.
 
 ### 3.2 Hợp đồng, 3.3 Phúc lợi, 3.7 Quản trị
 - Đã có model và API CRUD cơ bản (`/contracts`, `/benefits/plans`, `/benefits/assignments`, `/users`).

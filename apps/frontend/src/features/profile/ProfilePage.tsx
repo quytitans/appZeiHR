@@ -11,12 +11,14 @@ import { AvatarEditor } from "@/features/personnel/components/AvatarEditor";
 import { DocumentList } from "@/features/personnel/components/DocumentList";
 import { EmployeeAvatar } from "@/features/personnel/components/EmployeeAvatar";
 import { EmployeeDocumentsModal } from "@/features/personnel/components/EmployeeDocumentsModal";
+import { LevelBadge } from "@/features/personnel/components/LevelBadge";
 import { StatusBadge } from "@/features/personnel/components/StatusBadge";
 import { formatDate } from "@/lib/format";
 import { useAuthStore } from "@/store/authStore";
 import { APPROVAL_LEVEL_LABELS, ROLE_LABELS } from "@/types/auth";
 import {
   GENDER_LABELS,
+  POSITION_LEVEL_LABELS,
   PROBATION_STATUS_LABELS,
   SOCIAL_INSURANCE_STATUS_LABELS,
   type EmployeeDocument,
@@ -195,6 +197,7 @@ export function ProfilePage() {
                         Mã NV: {employee.employee_code}
                       </span>
                     )}
+                    {employee?.position && <LevelBadge level={employee.position.level} />}
                     {employee && <StatusBadge status={employee.status} />}
                     <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
                       {ROLE_LABELS[profile.role]}
@@ -209,6 +212,7 @@ export function ProfilePage() {
                 <Card title="Công việc" icon="personnel">
                   <Field label="Phòng ban / Team" value={employee.department?.name} />
                   <Field label="Chức danh" value={employee.position?.title} />
+                  <Field label="Zei Level" value={employee.position && POSITION_LEVEL_LABELS[employee.position.level]} />
                   <Field
                     label="Cấp duyệt"
                     value={profile.approval_level ? APPROVAL_LEVEL_LABELS[profile.approval_level] : null}

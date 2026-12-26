@@ -19,7 +19,7 @@ from app.common.access import (
 from app.common.deps import get_current_user, require_roles
 from app.core.security import DEFAULT_ACCOUNT_PASSWORD, hash_password, password_policy_errors
 from app.db.session import get_db
-from app.models.personnel import Employee, EmployeeDocument, EmployeeStatus
+from app.models.personnel import Employee, EmployeeDocument, EmployeeStatus, PositionLevel
 from app.models.system_log import LogLevel, LogSource
 from app.models.user import Role, User
 from app.modules.documents import files
@@ -230,7 +230,7 @@ def my_personnel_permissions(db: Session = Depends(get_db), current_user: User =
 # ---------- Danh sách, thống kê, xuất Excel ----------
 
 SortField = Literal[
-    "full_name", "employee_code", "position", "phone", "department", "status", "document_count", "start_date"
+    "full_name", "employee_code", "position", "level", "phone", "department", "status", "document_count", "start_date"
 ]
 # employed = đang làm việc + đang thử việc
 StatusFilter = Literal["active", "probation", "terminated", "employed"]
@@ -248,6 +248,7 @@ def list_employees(
     without_department: bool = Query(False, description="Chỉ nhân viên chưa có phòng ban"),
     position_id: int | None = Query(None, description="Lọc theo chức danh"),
     without_position: bool = Query(False, description="Chỉ nhân viên chưa có chức danh"),
+    level: PositionLevel | None = Query(None, description="Lọc theo Zei Level của chức danh"),
     status_filter: StatusFilter | None = Query(None, alias="status", description="Lọc theo trạng thái"),
     period: Period | None = Query(None, description="Vào làm / nghỉ việc trong tháng này"),
     db: Session = Depends(get_db),
@@ -255,7 +256,7 @@ def list_employees(
 ):
     items, total = service.list_employees(
         db, search, page, page_size, sort_by, sort_dir, department_id, without_department, status_filter, period,
-        position_id, without_position,
+        position_id, without_position, level,
     )
     perms = _perms(db, current_user)
     return EmployeePageOut(
@@ -278,6 +279,7 @@ def export_employees(
     without_department: bool = Query(False),
     position_id: int | None = Query(None),
     without_position: bool = Query(False),
+    level: PositionLevel | None = Query(None),
     status_filter: StatusFilter | None = Query(None, alias="status"),
     period: Period | None = Query(None),
     db: Session = Depends(get_db),
@@ -289,7 +291,7 @@ def export_employees(
     _require(perms.export, "Bạn không được phân quyền xuất Excel danh sách nhân sự")
     query = service.filter_employees(
         service.employee_query(db), search, department_id, without_department, status_filter, period,
-        position_id, without_position,
+        position_id, without_position, level,
     )
     employees = service.sort_employees(query, sort_by, sort_dir).all()
     content = export.employees_to_xlsx(employees, include_sensitive=perms.detail)

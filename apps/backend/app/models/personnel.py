@@ -17,6 +17,17 @@ class ApprovalLevel(str, enum.Enum):
     CEO = "ceo"
 
 
+class PositionLevel(str, enum.Enum):
+    """Zei Level (tên hiển thị mọi nơi) của Chức danh, chỉ để hiển thị / lọc - KHÔNG quyết định luồng duyệt đơn (đó là ApprovalLevel).
+    Khai từ thấp đến cao: MySQL sắp xếp cột ENUM theo đúng thứ tự khai này."""
+
+    STAFF = "staff"
+    TEAM_LEAD = "team_lead"
+    DEPARTMENT_HEAD = "department_head"
+    DIRECTOR = "director"
+    CEO = "ceo"
+
+
 class EmployeeStatus(str, enum.Enum):
     """Cột employees.status chỉ lưu ACTIVE (còn làm) hoặc TERMINATED. PROBATION KHÔNG lưu mà tự tính từ thông tin
     thử việc - đọc trạng thái hiển thị qua Employee.work_status / work_status_clause()."""
@@ -49,6 +60,10 @@ class Position(TimestampMixin, Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Level của nhân viên lấy theo chức danh đang giữ, không lưu riêng ở employees nên không bao giờ lệch
+    level: Mapped[PositionLevel] = mapped_column(
+        Enum(PositionLevel), default=PositionLevel.STAFF, server_default=PositionLevel.STAFF.name, nullable=False
+    )
     # Cấp trong luồng duyệt đơn (độc lập với role RBAC) - xem app/modules/attendance/service.py
     approval_level: Mapped[ApprovalLevel] = mapped_column(
         Enum(ApprovalLevel), default=ApprovalLevel.STAFF, server_default=ApprovalLevel.STAFF.name, nullable=False

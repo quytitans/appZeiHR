@@ -10,7 +10,7 @@ export function StatusBadge({ status, probationOverdue = false }: { status: Empl
   return (
     <span
       title={probationOverdue ? "Đã qua ngày hết thử việc, chưa có kết quả Đạt / Không đạt" : undefined}
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${STYLES[status]}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${STYLES[status]}`}
     >
       <span className="h-1.5 w-1.5 rounded-full bg-current" />
       {STATUS_LABELS[status]}

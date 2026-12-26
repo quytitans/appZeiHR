@@ -28,7 +28,7 @@ from app.db.base import Base  # noqa: F401 - nạp toàn bộ model registry tr�
 from app.db.session import SessionLocal
 from app.models.access import module_access_positions, module_access_users, module_blocks
 from app.models.document import DocumentGroup
-from app.models.personnel import ApprovalLevel, Position
+from app.models.personnel import ApprovalLevel, Position, PositionLevel
 
 
 def _default_positions(db: Session, key: str) -> list[Position]:
@@ -37,8 +37,12 @@ def _default_positions(db: Session, key: str) -> list[Position]:
     for title in DEFAULT_POSITION_TITLES.get(key, ()):
         position = db.query(Position).filter(Position.title == title).order_by(Position.id).first()
         if position is None:
-            level = ApprovalLevel.CEO if title.upper() == "CEO" else ApprovalLevel.STAFF
-            position = Position(title=title, approval_level=level)
+            is_ceo = title.upper() == "CEO"
+            position = Position(
+                title=title,
+                level=PositionLevel.CEO if is_ceo else PositionLevel.STAFF,
+                approval_level=ApprovalLevel.CEO if is_ceo else ApprovalLevel.STAFF,
+            )
             db.add(position)
             db.flush()
             print(f"  Đã tạo chức danh '{title}'")

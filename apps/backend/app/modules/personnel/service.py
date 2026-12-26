@@ -18,6 +18,7 @@ from app.models.personnel import (
     EmployeeDocument,
     EmployeeStatus,
     Position,
+    PositionLevel,
     on_probation_clause,
     work_status_clause,
 )
@@ -44,12 +45,13 @@ EMPLOYEE_CODE_FALLBACK = "nv"
 # Giá trị lọc trạng thái "đang làm việc + đang thử việc" (thẻ Tổng nhân sự)
 EMPLOYED = "employed"
 
-# Mỗi cột trên bảng Hồ sơ nhân sự sắp xếp được. "department", "position" cần join thêm bảng (xem sort_employees),
+# Mỗi cột trên bảng Hồ sơ nhân sự sắp xếp được. "department", "position", "level" cần join thêm bảng (xem sort_employees),
 # "document_count" đếm tài liệu đính kèm bằng subquery.
 SORTABLE_FIELDS = {
     "full_name": Employee.full_name,
     "employee_code": Employee.employee_code,
     "position": Position.title,
+    "level": Position.level,
     "phone": Employee.phone,
     "department": Department.name,
     # Đang làm việc -> đang thử việc -> đã nghỉ việc (trùng thứ tự chữ cái active, probation, terminated)
@@ -120,7 +122,8 @@ def create_position(db: Session, payload: PositionCreate) -> Position:
 
 
 def update_position(db: Session, position: Position, payload: PositionUpdate) -> Position:
-    for field, value in payload.model_dump().items():
+    # exclude_unset: trang mở từ trước khi có thêm trường (chưa tải lại) không ghi đè trường đó về mặc định
+    for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(position, field, value)
     db.commit()
     db.refresh(position)
@@ -164,6 +167,7 @@ def filter_employees(
     period: str | None = None,
     position_id: int | None = None,
     without_position: bool = False,
+    level: PositionLevel | None = None,
 ):
     """Bộ lọc dùng chung cho danh sách và xuất Excel - để file xuất đúng như đang xem.
     period: "joined_month" (vào làm trong tháng này) | "left_month" (nghỉ việc trong tháng này)."""
@@ -185,6 +189,8 @@ def filter_employees(
         query = query.filter(Employee.position_id.is_(None))
     elif position_id is not None:
         query = query.filter(Employee.position_id == position_id)
+    if level is not None:
+        query = query.filter(Employee.position.has(Position.level == level))
     if status is not None:
         if status == EMPLOYED:
             query = query.filter(Employee.status != EmployeeStatus.TERMINATED)
@@ -202,7 +208,7 @@ def filter_employees(
 def sort_employees(query, sort_by: str, sort_dir: str):
     if sort_by == "department":
         query = query.outerjoin(Department, Employee.department_id == Department.id)
-    elif sort_by == "position":
+    elif sort_by in ("position", "level"):
         query = query.outerjoin(Position, Employee.position_id == Position.id)
     column = SORTABLE_FIELDS.get(sort_by, Employee.full_name)
     # id làm tiêu chí phụ để thứ tự ổn định khi phân trang (nhiều dòng trùng giá trị sắp xếp)
@@ -255,12 +261,14 @@ def list_employees(
     period: str | None = None,
     position_id: int | None = None,
     without_position: bool = False,
+    level: PositionLevel | None = None,
 ) -> tuple[list[Employee], int]:
     """Tìm kiếm đa trường (mã NV, họ tên, email, CCCD), không phân biệt hoa/thường,
     khớp một phần chuỗi - SRS 3.1.2.C."""
 
     query = filter_employees(
-        employee_query(db), search, department_id, without_department, status, period, position_id, without_position
+        employee_query(db), search, department_id, without_department, status, period, position_id, without_position,
+        level,
     )
     total = query.order_by(None).with_entities(func.count(Employee.id)).scalar() or 0
     items = sort_employees(query, sort_by, sort_dir).offset((page - 1) * page_size).limit(page_size).all()

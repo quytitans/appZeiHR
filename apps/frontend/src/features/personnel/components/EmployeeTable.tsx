@@ -2,6 +2,7 @@
 import { Icon } from "@/components/ui/Icon";
 import { EmployeeAvatar } from "@/features/personnel/components/EmployeeAvatar";
 import { EmployeeNameLink } from "@/features/personnel/components/EmployeeNameLink";
+import { LevelBadge } from "@/features/personnel/components/LevelBadge";
 import { StatusBadge } from "@/features/personnel/components/StatusBadge";
 import { SORT_LABELS, type Employee, type SortBy, type SortDir } from "@/types/personnel";
 
@@ -64,7 +65,7 @@ export function EmployeeTable({
   onEdit,
 }: EmployeeTableProps) {
   return (
-    <div className="hidden overflow-x-auto md:block">
+    <div className="hidden overflow-x-auto lg:block">
       <table className="w-full text-left text-sm">
         <thead>
           <tr className="border-b border-slate-200 bg-brand-50/70">
@@ -95,6 +96,9 @@ export function EmployeeTable({
                 </td>
                 <td className="px-4 py-3 text-slate-500">{employee.employee_code}</td>
                 <td className="px-4 py-3 text-slate-500">{employee.position?.title ?? "—"}</td>
+                <td className="px-4 py-3 text-slate-500">
+                  {employee.position ? <LevelBadge level={employee.position.level} /> : "—"}
+                </td>
                 <td className="px-4 py-3 text-slate-500">{employee.phone ?? "—"}</td>
                 <td className="px-4 py-3 text-slate-500">{employee.department?.name ?? "—"}</td>
                 <td className="px-4 py-3">

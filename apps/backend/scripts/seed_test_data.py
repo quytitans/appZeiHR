@@ -29,7 +29,7 @@ from app.db.session import SessionLocal
 from app.models.attendance import AttendanceRecord, LeaveBalance, LeaveType
 from app.models.benefit import BenefitCategory, BenefitPlan, EmployeeBenefit, EmployeeBenefitStatus
 from app.models.contract import Contract, ContractStatus, ContractType
-from app.models.personnel import ApprovalLevel, Department, Employee, EmployeeStatus, EmploymentHistory, Gender, Position
+from app.models.personnel import ApprovalLevel, Department, Employee, EmployeeStatus, EmploymentHistory, Gender, Position, PositionLevel
 from app.models.user import Role, User
 from app.models.personnel import EmployeeCodeRegistry
 from app.modules.attendance import service as leave_service
@@ -147,7 +147,7 @@ def main() -> None:
             return
 
         departments = {code: Department(code=code, name=name) for code, name in DEPARTMENTS}
-        positions = {title: Position(title=title, approval_level=level) for title, level in POSITIONS.items()}
+        positions = {title: Position(title=title, level=PositionLevel(level.value), approval_level=level) for title, level in POSITIONS.items()}
         db.add_all([*departments.values(), *positions.values()])
 
         benefit_plans = [BenefitPlan(name=name, category=cat) for name, cat in BENEFIT_PLANS]

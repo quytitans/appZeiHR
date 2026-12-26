@@ -8,8 +8,8 @@ Mặc định CHỈ CHẠY THỬ (in ra sẽ làm gì, không ghi); thêm --appl
 
   1. Phòng ban: khối văn phòng lấy "dept", khối cơ sở lấy "branch". Mã phòng ban ở seed_data/departments.json;
      phòng ban đã có (cùng mã) được đổi tên theo file đó.
-  2. Chức danh: thêm chức danh chưa có (không phân biệt hoa/thường, dấu), cấp duyệt "Nhân viên" vì file không có
-     thông tin này. Chức danh đã có giữ nguyên cấp duyệt.
+  2. Chức danh: thêm chức danh chưa có (không phân biệt hoa/thường, dấu); level + cấp duyệt lấy theo bảng quy đổi
+     seed_data/positions.json, không có trong bảng thì là "Nhân viên". Chức danh đã có giữ nguyên.
   3. Nhân sự, nhận ra người đã có bằng CCCD / SĐT / họ tên + ngày sinh (như nhập Excel trên web):
      - Đã có: phòng ban + chức danh lấy theo file, các trường khác CHỈ điền khi hồ sơ đang trống. Không đổi trạng
        thái làm việc và tài khoản.
@@ -40,6 +40,7 @@ from app.models.personnel import Department, Employee, EmployeeStatus, Gender, P
 from app.modules.personnel import service
 from app.modules.personnel.importer import _department_key, _Existing, _key, _name_key, _phone, _text
 from app.modules.personnel.schemas import EmployeeCreate, EmployeeImportRow
+from scripts.seed_position_levels import position_config
 
 DEPARTMENTS_FILE = ROOT / "seed_data" / "departments.json"
 GENDERS = {"nam": Gender.MALE, "nu": Gender.FEMALE}
@@ -188,12 +189,13 @@ def seed_positions(db: Session, people: list[dict]) -> dict[str, int]:
     for person in people:
         if title := _text(person.get("position")):
             spellings.setdefault(_key(title), Counter())[title] += 1
+    config = position_config()
     print("2. CHỨC DANH")
     added = []
     for key, titles in spellings.items():
         if key not in ids:
             title = titles.most_common(1)[0][0]
-            position = Position(title=title[0].upper() + title[1:])
+            position = Position(title=title[0].upper() + title[1:], **config.get(key, {}))
             db.add(position)
             db.flush()
             ids[key] = position.id

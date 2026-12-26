@@ -21,6 +21,7 @@ import type {
   EmployeeStatus,
   EmployeeStatusFilter,
   Position,
+  PositionLevel,
   SortBy,
   SortDir,
 } from "@/types/personnel";
@@ -37,6 +38,7 @@ export interface ListEmployeesParams {
   position_id?: number;
   /** Chỉ nhân viên chưa có chức danh */
   without_position?: boolean;
+  level?: PositionLevel;
   status?: EmployeeStatusFilter;
   period?: EmployeePeriod;
 }
@@ -252,6 +254,7 @@ export async function listPositions(): Promise<Position[]> {
 
 export interface PositionPayload {
   title: string;
+  level: PositionLevel;
   approval_level: ApprovalLevel;
 }
 

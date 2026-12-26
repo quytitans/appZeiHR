@@ -40,7 +40,7 @@ from app.core.config import settings
 from app.db.base import Base  # noqa: F401 - nạp toàn bộ model registry trước khi query
 from app.db.session import SessionLocal
 from app.models.document import DEFAULT_CATEGORY_NAME, DocumentCategory, DocumentGroup
-from app.models.personnel import ApprovalLevel, Department, Employee, EmployeeDocument, Position
+from app.models.personnel import ApprovalLevel, Department, Employee, EmployeeDocument, Position, PositionLevel
 from app.modules.personnel import service
 from app.modules.personnel.schemas import EmployeeCreate
 
@@ -75,7 +75,13 @@ def seed_positions(db: Session) -> dict[str, int]:
     created = 0
     for row in _load("positions.json"):
         if db.query(Position).filter(Position.title == row["title"]).first() is None:
-            db.add(Position(title=row["title"], approval_level=ApprovalLevel(row["approval_level"])))
+            db.add(
+                Position(
+                    title=row["title"],
+                    level=PositionLevel(row["level"]),
+                    approval_level=ApprovalLevel(row["approval_level"]),
+                )
+            )
             created += 1
     db.commit()
     print(f"2. Chức danh: thêm {created}")

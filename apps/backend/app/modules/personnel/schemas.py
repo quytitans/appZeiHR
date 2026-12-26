@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.models.personnel import ApprovalLevel, EmployeeStatus, Gender
+from app.models.personnel import ApprovalLevel, EmployeeStatus, Gender, PositionLevel
 from app.models.user import Role
 
 
@@ -24,6 +24,7 @@ class DepartmentOut(DepartmentCreate):
 
 class PositionCreate(BaseModel):
     title: str = Field(min_length=1, max_length=255)
+    level: PositionLevel = PositionLevel.STAFF
     approval_level: ApprovalLevel = ApprovalLevel.STAFF
 
 
@@ -292,6 +293,7 @@ class PositionBrief(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     title: str
+    level: PositionLevel
 
 
 # Phải khớp DOCUMENT_TYPE_LABELS ở frontend (src/types/personnel.ts)

@@ -5,6 +5,7 @@ import { DateInput, toIsoDate } from "@/components/ui/DateInput";
 import { EmployeeRecordChecklist } from "@/features/personnel/components/EmployeeRecordChecklist";
 import {
   GENDER_LABELS,
+  POSITION_LEVEL_LABELS,
   PROBATION_STATUS_LABELS,
   SIGNED_STATUS_LABELS,
   SOCIAL_INSURANCE_STATUS_LABELS,
@@ -184,8 +185,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 /** Trên điện thoại: các ô ngắn này xếp 2 ô 1 hàng cho form đỡ dài (xếp theo cặp đứng cạnh nhau), ô khác chiếm cả hàng */
 const HALF_ON_PHONE = new Set([
-  "gender", "position_id",
-  "date_of_birth", "phone",
+  "position_id", "position_level",
+  "gender", "date_of_birth",
   "national_id", "id_issue_date",
   "start_date", "probation_days",
   "probation_status", "probation_contract_status",
@@ -227,6 +228,7 @@ export function EmployeeFormFields({
   const terminated = form.status === "terminated";
   const computedProbationEnd = computeProbationEnd(form.start_date, form.probation_days);
   const probationEnd = computedProbationEnd || form.probation_end_date;
+  const position = positions.find((p) => String(p.id) === form.position_id);
   const onProbation = isOnProbation(form);
   const probationOverdue = onProbation && !!probationEnd && probationEnd < toIsoDate(new Date());
 
@@ -301,8 +303,18 @@ export function EmployeeFormFields({
       <Section title="Thông tin nhân sự">
         {select("department_id", "Phòng ban / Team", departments.map((d) => [String(d.id), d.name]))}
         {text("full_name", "Họ và tên", { maxLength: 255 })}
-        {select("gender", "Giới tính", Object.entries(GENDER_LABELS))}
         {select("position_id", "Chức danh", positions.map((p) => [String(p.id), p.title]))}
+        <Field id="position_level" label="Zei Level">
+          <input
+            id="position_level"
+            readOnly
+            disabled
+            value={position ? POSITION_LEVEL_LABELS[position.level] : "—"}
+            title="Tự lấy theo chức danh. Đổi Zei Level ở Phòng ban & chức vụ"
+            className={inputClass}
+          />
+        </Field>
+        {select("gender", "Giới tính", Object.entries(GENDER_LABELS))}
         {date("date_of_birth", "Ngày sinh")}
         {text("phone", "Số điện thoại", { type: "tel", maxLength: 30 })}
         {text("email", "Email", { type: "email", maxLength: 255, placeholder: "vd ten@gmail.com" })}

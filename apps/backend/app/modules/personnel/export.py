@@ -8,7 +8,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from app.models.personnel import Employee, EmployeeStatus, Gender
+from app.models.personnel import Employee, EmployeeStatus, Gender, PositionLevel
 
 STATUS_LABELS = {
     EmployeeStatus.ACTIVE: "Đang làm việc",
@@ -17,6 +17,14 @@ STATUS_LABELS = {
 }
 GENDER_LABELS = {Gender.MALE: "Nam", Gender.FEMALE: "Nữ", Gender.OTHER: "Khác"}
 
+# Khớp POSITION_LEVEL_LABELS ở frontend (src/types/personnel.ts)
+LEVEL_LABELS = {
+    PositionLevel.STAFF: "Nhân viên",
+    PositionLevel.TEAM_LEAD: "Trưởng nhóm",
+    PositionLevel.DEPARTMENT_HEAD: "Trưởng phòng",
+    PositionLevel.DIRECTOR: "Giám đốc",
+    PositionLevel.CEO: "CEO",
+}
 PROBATION_LABELS = {"in_progress": "Đang thử việc", "passed": "Đạt", "failed": "Không đạt"}
 SIGNED_LABELS = {"signed": "Đã ký", "unsigned": "Chưa ký"}
 SOCIAL_INSURANCE_LABELS = {"active": "Đang đóng", "inactive": "Chưa đóng"}
@@ -45,6 +53,7 @@ COLUMNS: list[Column] = [
     ("Họ và tên", lambda e: e.full_name, 26, False),
     ("Giới tính", lambda e: GENDER_LABELS.get(e.gender, "") if e.gender else "", 9, True),
     ("Chức danh", lambda e: e.position.title if e.position else "", 20, False),
+    ("Zei Level", lambda e: LEVEL_LABELS[e.position.level] if e.position else "", 14, False),
     ("Ngày sinh", lambda e: _date(e.date_of_birth), 12, True),
     ("Số điện thoại", lambda e: e.phone, 14, False),
     ("Chuyên môn nghiệp vụ", lambda e: e.major, 22, True),

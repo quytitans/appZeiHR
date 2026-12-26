@@ -8,7 +8,8 @@ import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { getErrorDetail } from "@/lib/errors";
 import { APPROVAL_LEVEL_LABELS, type ApprovalLevel } from "@/types/auth";
-import type { Position } from "@/types/personnel";
+import { LevelBadge } from "@/features/personnel/components/LevelBadge";
+import { POSITION_LEVEL_LABELS, type Position, type PositionLevel } from "@/types/personnel";
 
 export function PositionSection() {
   const queryClient = useQueryClient();
@@ -19,6 +20,7 @@ export function PositionSection() {
 
   const [editing, setEditing] = useState<Position | "new" | null>(null);
   const [title, setTitle] = useState("");
+  const [level, setLevel] = useState<PositionLevel>("staff");
   const [approvalLevel, setApprovalLevel] = useState<ApprovalLevel>("staff");
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Position | null>(null);
@@ -26,6 +28,7 @@ export function PositionSection() {
 
   function openCreate() {
     setTitle("");
+    setLevel("staff");
     setApprovalLevel("staff");
     setError(null);
     setEditing("new");
@@ -33,6 +36,7 @@ export function PositionSection() {
 
   function openEdit(position: Position) {
     setTitle(position.title);
+    setLevel(position.level);
     setApprovalLevel(position.approval_level);
     setError(null);
     setEditing(position);
@@ -40,14 +44,17 @@ export function PositionSection() {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const payload = { title: title.trim(), approval_level: approvalLevel };
+      const payload = { title: title.trim(), level, approval_level: approvalLevel };
       if (editing && editing !== "new") {
         return updatePosition(editing.id, payload);
       }
       return createPosition(payload);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["positions"] });
+      // Hồ sơ hiện tên chức danh + level của chức danh
+      for (const key of ["positions", "employees", "employee", "my-profile"]) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
       setEditing(null);
     },
     onError: (err) => {
@@ -105,7 +112,8 @@ export function PositionSection() {
           <thead>
             <tr className="border-b border-slate-100 text-xs font-semibold uppercase tracking-wide text-slate-500">
               <th className="px-5 py-2.5">Tên chức vụ</th>
-              <th className="px-5 py-2.5">Cấp duyệt</th>
+              <th className="hidden px-3 py-2.5 sm:table-cell">Zei Level</th>
+              <th className="hidden px-3 py-2.5 sm:table-cell">Cấp duyệt</th>
               <th className="px-5 py-2.5" />
             </tr>
           </thead>
@@ -114,11 +122,18 @@ export function PositionSection() {
               <tr key={position.id}>
                 <td className="px-5 py-3">
                   <div className="font-medium text-slate-900">{position.title}</div>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 sm:hidden">
+                    <LevelBadge level={position.level} />
+                    Cấp duyệt: {APPROVAL_LEVEL_LABELS[position.approval_level]}
+                  </div>
                   {rowError?.id === position.id && (
                     <p className="mt-1 text-xs text-red-600">{rowError.message}</p>
                   )}
                 </td>
-                <td className="px-5 py-3 text-slate-600">{APPROVAL_LEVEL_LABELS[position.approval_level]}</td>
+                <td className="hidden px-3 py-3 sm:table-cell">
+                  <LevelBadge level={position.level} />
+                </td>
+                <td className="hidden px-3 py-3 text-slate-600 sm:table-cell">{APPROVAL_LEVEL_LABELS[position.approval_level]}</td>
                 <td className="px-5 py-3">
                   <div className="flex justify-end gap-1">
                     <button
@@ -176,10 +191,28 @@ export function PositionSection() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="position_level">
-                Cấp duyệt
+                Zei Level
               </label>
               <select
                 id="position_level"
+                value={level}
+                onChange={(e) => setLevel(e.target.value as PositionLevel)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+              >
+                {Object.entries(POSITION_LEVEL_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-slate-400">Áp dụng ngay cho mọi nhân viên giữ chức vụ này.</p>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="position_approval_level">
+                Cấp duyệt
+              </label>
+              <select
+                id="position_approval_level"
                 value={approvalLevel}
                 onChange={(e) => setApprovalLevel(e.target.value as ApprovalLevel)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
@@ -192,7 +225,7 @@ export function PositionSection() {
               </select>
               <p className="mt-1 text-xs text-slate-400">
                 Quyết định luồng duyệt đơn nghỉ: Nhân viên → Trưởng phòng xác nhận → Giám đốc duyệt;
-                Trưởng phòng → Giám đốc duyệt; Giám đốc → CEO duyệt.
+                Trưởng phòng → Giám đốc duyệt; Giám đốc → CEO duyệt; CEO → đơn tự được duyệt.
               </p>
             </div>
           </form>

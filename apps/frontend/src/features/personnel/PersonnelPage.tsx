@@ -30,11 +30,14 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { reportError } from "@/lib/errorReporter";
 import { useAuthStore } from "@/store/authStore";
 import {
+  POSITION_LEVEL_LABELS,
+  POSITION_LEVELS,
   SORT_LABELS,
   STATUS_LABELS,
   type Employee,
   type EmployeePeriod,
   type EmployeeStatusFilter,
+  type PositionLevel,
   type SortBy,
   type SortDir,
 } from "@/types/personnel";
@@ -93,6 +96,8 @@ export function PersonnelPage() {
   const positionParam = searchParams.get("position") ?? "";
   const positionId = Number(positionParam) || undefined;
   const withoutPosition = positionParam === NO_POSITION;
+  const levelParam = searchParams.get("level") as PositionLevel | null;
+  const level = levelParam && POSITION_LEVELS.includes(levelParam) ? levelParam : undefined;
   const searchFromUrl = searchParams.get("search") ?? "";
   const statusParam = searchParams.get("status") as EmployeeStatusFilter | null;
   const status = statusParam && STATUSES.includes(statusParam) ? statusParam : undefined;
@@ -154,6 +159,7 @@ export function PersonnelPage() {
     without_department: withoutDepartment || undefined,
     position_id: withoutPosition ? undefined : positionId,
     without_position: withoutPosition || undefined,
+    level,
     status,
     period,
     sort_by: sortBy,
@@ -180,7 +186,7 @@ export function PersonnelPage() {
     }
   }
 
-  const hasFilter = !!(searchFromUrl || departmentParam || positionParam || status || period);
+  const hasFilter = !!(searchFromUrl || departmentParam || positionParam || level || status || period);
 
   function handleSortChange(field: SortBy) {
     if (field === sortBy) {
@@ -210,7 +216,7 @@ export function PersonnelPage() {
   }
 
   const employees = data?.items ?? [];
-  const activeFilters = [departmentParam, positionParam, status].filter(Boolean).length;
+  const activeFilters = [departmentParam, positionParam, level, status].filter(Boolean).length;
 
   return (
     <PageShell>
@@ -336,6 +342,19 @@ export function PersonnelPage() {
               <option value={NO_POSITION}>Chưa có chức danh</option>
             </select>
             <select
+              value={level ?? ""}
+              onChange={(e) => updateParams({ level: e.target.value || undefined, page: undefined })}
+              aria-label="Lọc theo Zei Level"
+              className={`${selectClass} sm:w-44`}
+            >
+              <option value="">Tất cả Zei Level</option>
+              {POSITION_LEVELS.map((l) => (
+                <option key={l} value={l}>
+                  {POSITION_LEVEL_LABELS[l]}
+                </option>
+              ))}
+            </select>
+            <select
               value={status ?? ""}
               onChange={(e) => updateParams({ status: e.target.value || undefined, page: undefined })}
               aria-label="Lọc theo trạng thái"
@@ -356,7 +375,7 @@ export function PersonnelPage() {
                 updateParams({ sort_by: field, sort_dir: dir, page: undefined });
               }}
               aria-label="Sắp xếp"
-              className={`${selectClass} md:hidden`}
+              className={`${selectClass} sm:w-52 lg:hidden`}
             >
               {SORT_FIELDS.flatMap((field) =>
                 (["asc", "desc"] as SortDir[]).map((dir) => (

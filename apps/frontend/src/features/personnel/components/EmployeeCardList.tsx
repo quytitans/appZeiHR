@@ -1,6 +1,7 @@
 import { EmployeeDocumentsLink } from "@/features/personnel/components/EmployeeDocumentsLink";
 import { EmployeeAvatar } from "@/features/personnel/components/EmployeeAvatar";
 import { EmployeeNameLink } from "@/features/personnel/components/EmployeeNameLink";
+import { LevelBadge } from "@/features/personnel/components/LevelBadge";
 import { StatusBadge } from "@/features/personnel/components/StatusBadge";
 import { Icon } from "@/components/ui/Icon";
 import type { Employee } from "@/types/personnel";
@@ -23,7 +24,7 @@ export function EmployeeCardList({
   onEdit,
 }: EmployeeCardListProps) {
   return (
-    <div className="divide-y divide-slate-100 md:hidden">
+    <div className="divide-y divide-slate-100 lg:hidden">
       {employees.map((employee) => (
         <div key={employee.id} className="flex gap-3 px-3 py-3 sm:px-4">
           <EmployeeAvatar
@@ -41,15 +42,19 @@ export function EmployeeCardList({
                   canView={canViewDetail}
                   className="block truncate text-sm font-semibold"
                 />
-                <p className="truncate text-xs text-slate-500">
-                  {[employee.employee_code, employee.position?.title].filter(Boolean).join(" · ")}
-                </p>
+                <p className="truncate text-xs text-slate-500">{employee.employee_code}</p>
               </div>
               <span className="shrink-0 whitespace-nowrap">
                 <StatusBadge status={employee.status} probationOverdue={employee.probation_overdue} />
               </span>
             </div>
-            {employee.department?.name && <p className="truncate text-xs text-slate-500">{employee.department.name}</p>}
+            {employee.position && (
+              <div className="mt-0.5 flex items-center gap-2">
+                <p className="truncate text-xs font-medium text-slate-700">{employee.position.title}</p>
+                <LevelBadge level={employee.position.level} />
+              </div>
+            )}
+            {employee.department?.name && <p className="mt-0.5 truncate text-xs text-slate-500">{employee.department.name}</p>}
             <div className="mt-1 flex min-h-[2.25rem] flex-wrap items-center gap-x-4">
               {employee.phone && (
                 <a
