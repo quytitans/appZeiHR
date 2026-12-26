@@ -1,7 +1,12 @@
 [
-  { "code": "BOD", "name": "Ban Giám đốc" },
-  { "code": "HN", "name": "Chi nhánh Hà Nội" },
-  { "code": "SG", "name": "Chi nhánh Sài Gòn" },
-  { "code": "BN", "name": "Chi nhánh Bắc Ninh" },
-  { "code": "PT", "name": "Chi nhánh Phú Thọ" }
+  { "code": "BOD", "name": "Ban Giám Đốc" },
+  { "code": "HN", "name": "Cơ sở Hà Nội" },
+  { "code": "SG", "name": "Cơ sở Sài Gòn" },
+  { "code": "BN", "name": "Cơ sở Bắc Ninh" },
+  { "code": "PT", "name": "Cơ sở Phú Thọ" },
+  { "code": "KDOL", "name": "Phòng Kinh doanh online" },
+  { "code": "STND", "name": "Phòng Sáng tạo nội dung" },
+  { "code": "MKT", "name": "Phòng Marketing" },
+  { "code": "TCNS", "name": "Phòng Tài chính nhân sự" },
+  { "code": "DVKH", "name": "Phòng Dịch vụ khách hàng" }
 ]
