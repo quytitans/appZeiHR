@@ -188,7 +188,7 @@ export function ProfilePage() {
                   <p className="mt-1 text-sm text-slate-500">
                     {employee
                       ? [employee.position?.title, employee.department?.name].filter(Boolean).join(" · ") ||
-                        "Chưa có chức vụ, phòng ban"
+                        "Chưa có chức danh, phòng ban"
                       : "Tài khoản hệ thống"}
                   </p>
                   <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -197,7 +197,7 @@ export function ProfilePage() {
                         Mã NV: {employee.employee_code}
                       </span>
                     )}
-                    {employee?.level && <LevelBadge level={employee.level} />}
+                    {employee?.position && <LevelBadge level={employee.position.level} />}
                     {employee && <StatusBadge status={employee.status} />}
                     <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
                       {ROLE_LABELS[profile.role]}
@@ -212,9 +212,9 @@ export function ProfilePage() {
                 <Card title="Công việc" icon="personnel">
                   <Field label="Phòng ban / Team" value={employee.department?.name} />
                   <Field label="Chức danh" value={employee.position?.title} />
-                  <Field label="Zei Level" value={employee.level && POSITION_LEVEL_LABELS[employee.level]} />
+                  <Field label="Zei Level" value={employee.position && POSITION_LEVEL_LABELS[employee.position.level]} />
                   <Field
-                    label="Cấp duyệt"
+                    label="Quản lý trực tiếp"
                     value={profile.approval_level ? APPROVAL_LEVEL_LABELS[profile.approval_level] : null}
                   />
                   <Field

@@ -46,13 +46,13 @@ EMPLOYEE_CODE_FALLBACK = "nv"
 # Giá trị lọc trạng thái "đang làm việc + đang thử việc" (thẻ Tổng nhân sự)
 EMPLOYED = "employed"
 
-# Mỗi cột trên bảng Hồ sơ nhân sự sắp xếp được. "department", "position" cần join thêm bảng (xem sort_employees),
+# Mỗi cột trên bảng Hồ sơ nhân sự sắp xếp được. "department", "position", "level" cần join thêm bảng (xem sort_employees),
 # "document_count" đếm tài liệu đính kèm bằng subquery.
 SORTABLE_FIELDS = {
     "full_name": Employee.full_name,
     "employee_code": Employee.employee_code,
     "position": Position.title,
-    "level": Employee.level,
+    "level": Position.level,
     "phone": Employee.phone,
     "department": Department.name,
     # Đang làm việc -> đang thử việc -> đã nghỉ việc (trùng thứ tự chữ cái active, probation, terminated)
@@ -191,7 +191,7 @@ def filter_employees(
     elif position_id is not None:
         query = query.filter(Employee.position_id == position_id)
     if level is not None:
-        query = query.filter(Employee.level == level)
+        query = query.filter(Employee.position.has(Position.level == level))
     if status is not None:
         if status == EMPLOYED:
             query = query.filter(Employee.status != EmployeeStatus.TERMINATED)
@@ -209,7 +209,7 @@ def filter_employees(
 def sort_employees(query, sort_by: str, sort_dir: str):
     if sort_by == "department":
         query = query.outerjoin(Department, Employee.department_id == Department.id)
-    elif sort_by == "position":
+    elif sort_by in ("position", "level"):
         query = query.outerjoin(Position, Employee.position_id == Position.id)
     column = SORTABLE_FIELDS.get(sort_by, Employee.full_name)
     # id làm tiêu chí phụ để thứ tự ổn định khi phân trang (nhiều dòng trùng giá trị sắp xếp)

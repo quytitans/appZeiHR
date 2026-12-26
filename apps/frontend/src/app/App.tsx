@@ -53,7 +53,7 @@ export default function App() {
         <Route path="/admin/logs" element={<SystemLogsPage />} />
         <Route path="/admin/status" element={<SystemStatusPage />} />
         <Route path="/dev-requests" element={guarded("dev-requests", <DevRequestsPage />)} />
-        {/* Master Data đã gộp vào Hồ sơ nhân sự (nút "Phòng ban & chức vụ", chỉ admin) - giữ link cũ */}
+        {/* Master Data đã gộp vào Hồ sơ nhân sự (nút "Phòng ban & chức danh", chỉ admin) - giữ link cũ */}
         <Route path="/master-data" element={<Navigate to="/personnel" replace />} />
       </Routes>
     </ForcePasswordChangeGate>

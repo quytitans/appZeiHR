@@ -20,7 +20,7 @@ from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.orm import Session
 
 from app.common.dates import today_vn
-from app.models.personnel import Department, Employee, EmployeeStatus, Gender, Position
+from app.models.personnel import Department, Employee, EmployeeStatus, Gender, Position, PositionLevel
 from app.modules.personnel import service
 from app.modules.personnel.attachments import parse_drive_link
 from app.modules.personnel.export import LEVEL_LABELS
@@ -52,7 +52,7 @@ COLUMNS = {
     "full_name": "Họ và tên",
     "gender": "Giới tính",
     "position": "Chức danh",
-    "level": "Zei Level",
+    "position_level": "Zei Level",
     "date_of_birth": "Ngày sinh",
     "phone": "Số điện thoại",
     "major": "Chuyên môn nghiệp vụ",
@@ -102,6 +102,7 @@ LINK_FIELDS = {
     "records_url": "profile",
 }
 # Trường bắt buộc: phải ghép cột, và ô của người thêm mới không được trống / sai. Tên cột -> tên trường ở hồ sơ.
+# Zei Level không nằm đây: tự lấy theo chức danh, chỉ cần cột này khi file có chức danh mới.
 REQUIRED_FIELDS = {
     {"department_id": "department", "position_id": "position"}.get(name, name): name for name in EMPLOYEE_REQUIRED_FIELDS
 }
@@ -116,7 +117,7 @@ _RECORD = {"du": "complete", "thieu": "missing"}
 # Trường chọn sẵn -> {giá trị trong file (dạng _key): giá trị lưu}
 CHOICES: dict[str, dict[str, object]] = {
     "gender": {"nam": Gender.MALE, "nu": Gender.FEMALE, "khac": Gender.OTHER},
-    "level": {},  # điền ở dưới, sau khi có _key()
+    "position_level": {},  # điền ở dưới, sau khi có _key()
     "probation_status": {"dat": "passed", "khong dat": "failed", "dang thu viec": "in_progress"},
     "probation_contract_status": {"da ky": "signed", "chua ky": "unsigned"},
     "social_insurance_status": {"dang dong": "active", "chua dong": "inactive"},
@@ -139,7 +140,7 @@ def _key(value: object) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", text).split())
 
 
-CHOICES["level"] = {_key(label): level for level, label in LEVEL_LABELS.items()}
+CHOICES["position_level"] = {_key(label): level for level, label in LEVEL_LABELS.items()}
 
 
 def _name_key(value: str) -> str:
@@ -458,7 +459,7 @@ def preview(
     departments = {_department_key(d.name): d for d in db.query(Department)}
     positions = {_key(p.title): p for p in db.query(Position)}
     existing = _Existing(db)
-    new_positions: dict[str, str] = {}
+    new_positions: dict[str, tuple[str, PositionLevel]] = {}
     problems: dict[str, list[int]] = {}  # lý do lỗi -> các dòng
     result: list[EmployeeImportPreviewRow] = []
 
@@ -512,6 +513,7 @@ def preview(
         out.links = _read_links(raw, targets, out.warnings)
         records_url = targets.get("records_url") or _text(raw["records_url"]) or ""
         values["records_url"] = records_url if re.fullmatch(r"https?://\S{1,490}", records_url) else None
+        file_level = values.pop("position_level")
         del values["department"], values["position"]
         position = positions.get(_key(out.position)) if out.position else None
         try:
@@ -519,6 +521,7 @@ def preview(
                 **values,
                 department_id=department.id if department else None,
                 position_title=position.title if position else out.position,
+                position_level=position.level if position else file_level,
             )
         except ValidationError as exc:
             labels = {**COLUMNS, "position_title": COLUMNS["position"]}
@@ -527,22 +530,33 @@ def preview(
             continue
 
         out.phone, out.national_id, out.position = row.phone, row.national_id, row.position_title
-        out.level = row.level
+        out.position_level = row.position_level
         duplicate, out.employee_id = existing.find(row)
         if duplicate:
             # Người đã có thì bỏ qua, không ghi gì -> không cần đủ trường bắt buộc
             out.status, out.message = "exists", duplicate
             out.data = row if out.employee_id else None
             continue
-        if row.position_title and position is None and not can_create_positions:
-            required_errors.append(f"Chưa có chức danh “{row.position_title}”, cần quản trị hệ thống thêm trước")
+        new_position = None
+        if row.position_title and position is None:
+            # Dòng sau viết khác hoa/thường, khác level thì theo dòng đầu tiên nhập được
+            new_position = new_positions.get(_key(row.position_title))
+            if new_position is None and not can_create_positions:
+                required_errors.append(f"Chưa có chức danh “{row.position_title}”, cần quản trị hệ thống thêm trước")
+            elif new_position is None and file_level is None:
+                required_errors.append(f"Chức danh mới “{row.position_title}” chưa có Zei Level")
+            new_position = new_position or (row.position_title, file_level)
         if required_errors:
             reject(required_errors)
             continue
-        if position is None:
-            # Dòng sau viết khác hoa/thường thì dùng chung cách viết của dòng đầu
-            row.position_title = new_positions.setdefault(_key(row.position_title), row.position_title)
-            out.position = row.position_title
+        if new_position:
+            new_positions[_key(row.position_title)] = new_position
+            row.position_title, row.position_level = new_position
+            out.position, out.position_level = new_position
+        if file_level and file_level != row.position_level:
+            out.warnings.append(
+                f"Zei Level lấy theo chức danh là {LEVEL_LABELS[row.position_level]} (file ghi {LEVEL_LABELS[file_level]})"
+            )
         # Chỉ dòng nhập được mới tính là "đã có" với các dòng sau
         existing.add(f"dòng {number} trong file", row.full_name, row.phone, row.national_id, row.date_of_birth)
         out.status, out.data = "new", row
@@ -557,17 +571,17 @@ def preview(
             EmployeeImportProblem(message=message, row_numbers=numbers)
             for message, numbers in sorted(problems.items(), key=lambda item: -len(item[1]))
         ],
-        new_positions=list(new_positions.values()),
+        new_positions=[f"{title} ({LEVEL_LABELS[level]})" for title, level in new_positions.values()],
     )
 
 
 def problems_hint(problems: list[EmployeeImportProblem]) -> str:
     """Cách xử lý, ghi kèm trong nhật ký lỗi."""
-    missing = [p.message.startswith(("Chưa có phòng ban", "Chưa có chức danh")) for p in problems]
+    missing = [p.message.startswith(("Chưa có phòng ban", "Chưa có chức danh", "Chức danh mới")) for p in problems]
     hints = []
     if any(missing):
         hints.append(
-            "Thêm phòng ban / chức danh còn thiếu ở Hồ sơ nhân sự › Phòng ban & chức vụ (hoặc sửa tên trong file), rồi nhập lại."
+            "Thêm phòng ban / chức danh còn thiếu (kèm Zei Level) ở Hồ sơ nhân sự › Phòng ban & chức danh (hoặc sửa tên trong file), rồi nhập lại."
         )
     if not all(missing):
         hints.append("Sửa các ô sai trong file Excel theo số dòng bên dưới, rồi nhập lại.")
@@ -586,7 +600,7 @@ def import_row(db: Session, row: EmployeeImportRow, can_create_positions: bool) 
         return EmployeeImportResult(created=False, employee_id=employee_id, message=duplicate)
 
     # Kiểm tra đủ trường bắt buộc TRƯỚC khi tạo chức danh mới. Bước xem trước đã chặn, đây là lớp chặn cuối
-    values = row.model_dump(exclude={"position_title"})
+    values = row.model_dump(exclude={"position_title", "position_level"})
     errors = []
     for name in EMPLOYEE_REQUIRED_FIELDS:
         try:
@@ -604,7 +618,9 @@ def import_row(db: Session, row: EmployeeImportRow, can_create_positions: bool) 
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN, detail=f"Chưa có chức danh “{row.position_title}”"
                 )
-            position = Position(title=row.position_title)
+            if row.position_level is None:
+                raise _bad_file(f"Chức danh mới “{row.position_title}” chưa có Zei Level")
+            position = Position(title=row.position_title, level=row.position_level)
             db.add(position)
             db.commit()
         position_id = position.id

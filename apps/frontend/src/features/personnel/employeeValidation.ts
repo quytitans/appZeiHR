@@ -3,14 +3,13 @@ import type { EmployeeFormValues } from "@/types/personnel";
 
 /**
  * Trường bắt buộc của hồ sơ nhân sự (user chốt). Phải khớp EMPLOYEE_REQUIRED_FIELDS + check_required_field ở
- * backend (app/modules/personnel/schemas.py) - sửa thì sửa cả 2 nơi.
+ * backend (app/modules/personnel/schemas.py) - sửa thì sửa cả 2 nơi. Zei Level cũng bắt buộc nhưng tự lấy theo Chức danh.
  * Xếp theo thứ tự trên form để đưa tới ô sai đầu tiên.
  */
 export const REQUIRED_EMPLOYEE_FIELDS = {
   department_id: "Phòng ban / Team",
   full_name: "Họ và tên",
   position_id: "Chức danh",
-  level: "Zei Level",
   gender: "Giới tính",
   date_of_birth: "Ngày sinh",
   phone: "Số điện thoại",
@@ -23,7 +22,7 @@ export type EmployeeFormErrors = Partial<Record<keyof EmployeeFormValues, string
 
 export const isRequiredField = (key: string): key is RequiredEmployeeField => key in REQUIRED_EMPLOYEE_FIELDS;
 
-const SELECT_FIELDS = new Set<string>(["department_id", "position_id", "level", "gender"]);
+const SELECT_FIELDS = new Set<string>(["department_id", "position_id", "gender"]);
 const MIN_BIRTH_YEAR = 1930;
 const MIN_AGE = 15;
 

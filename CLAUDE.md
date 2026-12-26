@@ -121,7 +121,7 @@ Xem [README.md](README.md) mục "Chạy thủ công". Lưu ý: file đính kèm
 ## Nguyên tắc thiết kế: admin cấu hình ngay tại màn tương ứng
 
 User chốt hướng thiết kế: **System Admin (`ACCESS_ADMIN_ROLES`) có quyền cấu hình và phân quyền tối cao, và thực hiện ngay trong màn của chức năng đó** — không gom vào trang quản trị/“Master Data” riêng.
-- Dữ liệu cấu hình của 1 chức năng (danh mục, phòng ban, chức vụ...) = nút chỉ admin thấy, đặt trong màn đó, mở popup/modal quản lý. Ví dụ: nút **Danh mục** trong trang nhóm tài liệu; nút **Phòng ban & chức vụ** trong Hồ sơ nhân sự (thay cho trang `/master-data` cũ, link cũ tự chuyển về `/personnel`).
+- Dữ liệu cấu hình của 1 chức năng (danh mục, phòng ban, chức danh...) = nút chỉ admin thấy, đặt trong màn đó, mở popup/modal quản lý. Ví dụ: nút **Danh mục** trong trang nhóm tài liệu; nút **Phòng ban & chức danh** trong Hồ sơ nhân sự (thay cho trang `/master-data` cũ, link cũ tự chuyển về `/personnel`).
 - Người không phải admin: nút **không hiển thị** (không hiện mờ), API ghi trả 403 qua `require_roles(*ACCESS_ADMIN_ROLES)`; API đọc dùng chung (dropdown) vẫn mở.
 - Phân quyền xem dùng mẫu ở mục "Phân quyền xem theo chức danh / tài khoản" bên dưới.
 
@@ -193,7 +193,7 @@ User chốt: **luôn phải tính tới người dùng trên điện thoại có
 User sẽ áp dụng kiểu phân quyền này ở nhiều chỗ khác. Khi được yêu cầu "phân quyền" cho 1 đối tượng mới (nhóm, thư mục, khóa đào tạo...), làm **đúng theo mẫu này**, không tự nghĩ cơ chế khác. Bản gốc: nhóm nghiệp vụ của Tài liệu văn bản ban hành.
 
 **Quy tắc (giữ nguyên giữa các chỗ):**
-- Mỗi đối tượng có 2 danh sách: **chức danh được xem** (`Position`, cấu hình ở Hồ sơ nhân sự › Phòng ban & chức vụ) và **tài khoản được xem** (`User`).
+- Mỗi đối tượng có 2 danh sách: **chức danh được xem** (`Position`, cấu hình ở Hồ sơ nhân sự › Phòng ban & chức danh) và **tài khoản được xem** (`User`).
 - **Mặc định của MỌI chỗ có nút Phân quyền = System Admin + chức danh CEO** (user chốt): seed ở `scripts/seed_access_defaults.py` (DB mới tự chạy qua `scripts/seed.py`), nút **Reset** đưa về đúng giá trị này - cả hai đọc `DEFAULT_POSITION_TITLES` (`app/common/access.py`). Thêm chỗ phân quyền mới thì thêm khóa vào bảng đó. Riêng từng tài liệu mặc định "theo nhóm". Danh sách trống (admin chủ động bỏ hết rồi lưu) = tất cả được xem. Đối tượng mới có mặc định khác trống thì thêm vào bảng đó + endpoint `.../default` + prop `loadDefault` của `AccessControlModal`.
 - Có chọn ⇒ người dùng xem được khi **chức danh của hồ sơ nhân viên gắn với tài khoản** nằm trong danh sách chức danh **HOẶC** tài khoản nằm trong danh sách tài khoản (OR, không phải AND).
 - **System Admin luôn xem được tất cả** và là vai trò duy nhất được cấu hình phân quyền (trừ khi user chỉ định thêm vai trò khác).
@@ -206,7 +206,7 @@ User sẽ áp dụng kiểu phân quyền này ở nhiều chỗ khác. Khi đư
 - Chức năng không có nút Phân quyền = công khai theo thiết kế, không liệt kê.
 
 **Backend — phần dùng chung, KHÔNG viết lại:**
-- `app/common/access.py`: `user_can_view(user, position_ids, user_ids)` là nơi DUY NHẤT chứa quy tắc; `ACCESS_ADMIN_ROLES`; `MODULE_KEYS` (phải khớp `key` trong `apps/frontend/src/config/modules.ts`); dependency `require_module_access("<key>")` gắn ở cấp router của phân hệ (đã gắn: documents, benefits, attendance, dev-requests; `/personnel` dùng `personnel_router_guard`: chặn `/employees*` theo "personnel", GET phòng ban/chức vụ để mở cho dropdown, ghi phòng ban/chức vụ chỉ admin).
+- `app/common/access.py`: `user_can_view(user, position_ids, user_ids)` là nơi DUY NHẤT chứa quy tắc; `ACCESS_ADMIN_ROLES`; `MODULE_KEYS` (phải khớp `key` trong `apps/frontend/src/config/modules.ts`); dependency `require_module_access("<key>")` gắn ở cấp router của phân hệ (đã gắn: documents, benefits, attendance, dev-requests; `/personnel` dùng `personnel_router_guard`: chặn `/employees*` theo "personnel", GET phòng ban/chức danh để mở cho dropdown, ghi phòng ban/chức danh chỉ admin).
 - `app/modules/access/`: `GET /access/options` (chức danh + tài khoản active cho popup), `GET /access/modules` (chức năng chính user được xem + cờ `is_restricted`), `GET|PUT /access/modules/{key}`; `validate_access_rule()` và schema `AccessRule {position_ids, user_ids}` dùng lại cho đối tượng khác.
 - Đối tượng có bảng riêng (vd `DocumentGroup`): 2 bảng nối `<object>_positions` / `<object>_users` (PK kép, FK `ondelete="CASCADE"`), relationship `allowed_positions` / `allowed_users` (`lazy="selectin"`) + property `is_restricted`; `GET|PUT .../{id}/access` dùng `AccessRule` + `validate_access_rule`. Đối tượng tĩnh (chức năng chính) thì 2 bảng nối theo mã (`module_access_*`).
 - Thêm chức năng chính mới: thêm key vào `MODULE_KEYS` + `config/modules.ts`, bọc route bằng `guarded("<key>", ...)` trong `App.tsx`, và gắn `require_module_access("<key>")` vào router backend của nó.

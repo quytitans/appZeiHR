@@ -16,7 +16,7 @@ export const STATUS_LABELS: Record<EmployeeStatus, string> = {
   terminated: "Đã nghỉ việc",
 };
 
-/** Zei Level, chọn riêng cho từng nhân viên, chỉ để hiển thị / lọc - khác ApprovalLevel (cấp duyệt đơn nghỉ). Từ thấp đến cao,
+/** Level của chức danh, chỉ để hiển thị / lọc - khác ApprovalLevel (cấp duyệt đơn nghỉ). Từ thấp đến cao,
  *  phải khớp PositionLevel ở backend (app/models/personnel.py) */
 export type PositionLevel = "staff" | "team_lead" | "department_head" | "director" | "ceo";
 
@@ -38,6 +38,7 @@ export interface Department {
 export interface Position {
   id: number;
   title: string;
+  level: PositionLevel;
   approval_level: ApprovalLevel;
 }
 
@@ -189,8 +190,6 @@ export interface Employee extends EmployeeProfileFields {
   date_of_birth: string | null;
   department_id: number | null;
   position_id: number | null;
-  /** Zei Level */
-  level: PositionLevel | null;
   start_date: string | null;
   status: EmployeeStatus;
   probation_overdue: boolean;
@@ -204,7 +203,7 @@ export interface Employee extends EmployeeProfileFields {
   avatar_version: string | null;
   document_count: number;
   department: { id: number; name: string } | null;
-  position: { id: number; title: string } | null;
+  position: { id: number; title: string; level: PositionLevel } | null;
   contract_document: EmployeeDocument | null;
   /** Toàn bộ tài liệu đính kèm, mới nhất lên đầu */
   documents: EmployeeDocument[];
@@ -232,7 +231,6 @@ export interface EmployeeFormValues {
   phone: string;
   department_id: string;
   position_id: string;
-  level: PositionLevel | "";
   start_date: string;
   permanent_address: string;
   id_issue_date: string;
@@ -371,7 +369,7 @@ export interface EmployeeImportPreviewRow {
   national_id: string | null;
   department: string | null;
   position: string | null;
-  level: PositionLevel | null;
+  position_level: PositionLevel | null;
   data: EmployeeImportRow | null;
   /** Link Google Drive của file đính kèm */
   links: EmployeeAttachmentLink[];
@@ -383,6 +381,6 @@ export interface EmployeeImportPreview {
   rows: EmployeeImportPreviewRow[];
   /** Lý do lỗi gom lại, kèm số dòng trong file */
   problems: { message: string; row_numbers: number[] }[];
-  /** Chức danh chưa có trong hệ thống, sẽ được tạo khi nhập */
+  /** "Tên chức danh (Zei Level)" chưa có trong hệ thống, sẽ được tạo khi nhập */
   new_positions: string[];
 }

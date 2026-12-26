@@ -1,6 +1,6 @@
 """Luồng duyệt đơn nghỉ phép (SRS 3.4.1 - "Workflow duyệt ticket nghỉ").
 
-Cấp duyệt lấy theo Chức vụ (Position.approval_level), KHÔNG theo role RBAC. Người tạo
+Cấp duyệt lấy theo Chức danh (Position.approval_level), KHÔNG theo role RBAC. Người tạo
 đơn tự chọn người duyệt cho từng bước trong số nhân viên giữ đúng cấp của bước đó;
 người duyệt mặc định (điền sẵn trên form) là người đầu tiên giữ đúng cấp khi đi ngược
 chuỗi quản lý trực tiếp (Employee.manager_id) của người tạo đơn.

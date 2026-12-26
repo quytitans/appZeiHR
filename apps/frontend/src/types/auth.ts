@@ -1,6 +1,6 @@
 export type Role = "employee" | "line_manager" | "hr_admin" | "system_admin";
 
-/** Cấp trong luồng duyệt đơn - gắn theo Chức vụ, độc lập với Role (RBAC) */
+/** Cấp trong luồng duyệt đơn - gắn theo Chức danh, độc lập với Role (RBAC) */
 export type ApprovalLevel = "staff" | "department_head" | "director" | "ceo";
 
 export const APPROVAL_LEVEL_LABELS: Record<ApprovalLevel, string> = {

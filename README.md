@@ -10,7 +10,7 @@ Nền tảng web vận hành nội bộ **HKMedi One** của Zei Group (gom các
   - Trưởng phòng → Giám đốc duyệt.
   - Giám đốc → CEO duyệt.
 
-  Cấp duyệt gắn theo Chức vụ (Hồ sơ nhân sự › Phòng ban & chức vụ). Nhân viên chỉ thấy ticket của mình; cấp quản lý có thêm tab "Chờ tôi xử lý". Có quỹ ngày nghỉ theo từng loại: form chặn gửi khi vượt quỹ, HR cấu hình quỹ cho từng nhân viên. Chi tiết ở SRS mục 3.4.1 và 3.4.2.
+  Cấp duyệt gắn theo Chức danh (Hồ sơ nhân sự › Phòng ban & chức danh). Nhân viên chỉ thấy ticket của mình; cấp quản lý có thêm tab "Chờ tôi xử lý". Có quỹ ngày nghỉ theo từng loại: form chặn gửi khi vượt quỹ, HR cấu hình quỹ cho từng nhân viên. Chi tiết ở SRS mục 3.4.1 và 3.4.2.
 - **Hợp đồng, Phúc lợi, Quản lý tài sản**: frontend còn là trang placeholder (`/contracts`, `/benefits`, `/assets`), triển khai chi tiết ở các lần sau.
 - **Auth/RBAC**: JWT + 4 vai trò hoạt động đầy đủ, khớp bảng phân quyền SRS mục 2.1.
 - **Database**: MySQL, schema quản lý bằng Alembic migration (không dùng `create_all`).
@@ -65,7 +65,7 @@ docker compose exec backend python scripts/seed_test_data.py
 ```
 
 Lệnh này seed các dữ liệu sau:
-- Phòng ban, chức vụ (đã gán cấp duyệt) và 17 nhân viên kèm tài khoản: 10 nhân viên, 3 trưởng phòng, 2 giám đốc, 1 CEO, 1 HR. Cộng thêm `admin` là đủ 18 tài khoản.
+- Phòng ban, chức danh (đã gán cấp duyệt) và 17 nhân viên kèm tài khoản: 10 nhân viên, 3 trưởng phòng, 2 giám đốc, 1 CEO, 1 HR. Cộng thêm `admin` là đủ 18 tài khoản.
 - Chuỗi quản lý: nhân viên → trưởng phòng → Giám đốc → CEO.
 - Hợp đồng, phúc lợi, chấm công 2 tuần gần nhất, và đơn nghỉ ở đủ các trạng thái của workflow.
 

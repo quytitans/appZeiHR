@@ -9,7 +9,7 @@ from app.db.base_class import Base, TimestampMixin
 
 
 class ApprovalLevel(str, enum.Enum):
-    """Cấp duyệt gắn theo Chức vụ, quyết định luồng duyệt đơn nghỉ phép."""
+    """Cấp duyệt gắn theo Chức danh, quyết định luồng duyệt đơn nghỉ phép."""
 
     STAFF = "staff"
     DEPARTMENT_HEAD = "department_head"
@@ -60,7 +60,7 @@ class Position(TimestampMixin, Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
-    # KHÔNG còn dùng ở app: Zei Level chọn riêng cho từng nhân viên (Employee.level). Chỉ giữ lại để không mất dữ liệu cũ
+    # Level của nhân viên lấy theo chức danh đang giữ, không lưu riêng ở employees nên không bao giờ lệch
     level: Mapped[PositionLevel] = mapped_column(
         Enum(PositionLevel), default=PositionLevel.STAFF, server_default=PositionLevel.STAFF.name, nullable=False
     )
@@ -170,8 +170,6 @@ class Employee(TimestampMixin, Base):
         ForeignKey("departments.id"), nullable=True
     )
     position_id: Mapped[int | None] = mapped_column(ForeignKey("positions.id"), nullable=True)
-    # Zei Level: người nhập chọn cho từng nhân viên, bắt buộc ở form và nhập từ file (EMPLOYEE_REQUIRED_FIELDS)
-    level: Mapped[PositionLevel | None] = mapped_column(Enum(PositionLevel), nullable=True)
     manager_id: Mapped[int | None] = mapped_column(ForeignKey("employees.id"), nullable=True)
     start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[EmployeeStatus] = mapped_column(
@@ -315,7 +313,7 @@ class EmployeeDocument(Base):
 
 
 class EmploymentHistory(Base):
-    """Lịch sử thay đổi vị trí/chức vụ/phòng ban."""
+    """Lịch sử thay đổi vị trí/chức danh/phòng ban."""
 
     __tablename__ = "employment_history"
 

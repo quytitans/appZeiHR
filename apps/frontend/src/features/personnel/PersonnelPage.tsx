@@ -73,7 +73,7 @@ const selectClass =
 export function PersonnelPage() {
   const user = useAuthStore((state) => state.user);
   const canManage = !!user && MANAGE_ROLES.includes(user.role);
-  // Admin cấu hình phòng ban / chức vụ ngay tại màn này (không còn trang Master Data riêng)
+  // Admin cấu hình phòng ban / chức danh ngay tại màn này (không còn trang Master Data riêng)
   const isAdmin = !!user && ACCESS_ADMIN_ROLES.includes(user.role);
   const [showOrgModal, setShowOrgModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
@@ -247,7 +247,7 @@ export function PersonnelPage() {
                   onClick: handleExport,
                   disabled: exporting || !data?.total,
                 },
-                isAdmin && { icon: "database", label: "Phòng ban & chức vụ", onClick: () => setShowOrgModal(true) },
+                isAdmin && { icon: "database", label: "Phòng ban & chức danh", onClick: () => setShowOrgModal(true) },
                 isAdmin && { icon: "shield", label: "Phân quyền", onClick: () => setShowAccessModal(true) },
               ]}
             />
@@ -262,7 +262,7 @@ export function PersonnelPage() {
             {isAdmin && (
               <Button variant="secondary" onClick={() => setShowOrgModal(true)}>
                 <Icon name="database" className="h-4 w-4" />
-                Phòng ban & chức vụ
+                Phòng ban & chức danh
               </Button>
             )}
             {perms?.can_export && (

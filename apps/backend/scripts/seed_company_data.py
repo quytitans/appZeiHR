@@ -40,7 +40,7 @@ from app.core.config import settings
 from app.db.base import Base  # noqa: F401 - nạp toàn bộ model registry trước khi query
 from app.db.session import SessionLocal
 from app.models.document import DEFAULT_CATEGORY_NAME, DocumentCategory, DocumentGroup
-from app.models.personnel import ApprovalLevel, Department, Employee, EmployeeDocument, Position
+from app.models.personnel import ApprovalLevel, Department, Employee, EmployeeDocument, Position, PositionLevel
 from app.modules.personnel import service
 from app.modules.personnel.schemas import EmployeeDraft
 
@@ -78,6 +78,7 @@ def seed_positions(db: Session) -> dict[str, int]:
             db.add(
                 Position(
                     title=row["title"],
+                    level=PositionLevel(row["level"]),
                     approval_level=ApprovalLevel(row["approval_level"]),
                 )
             )
@@ -90,13 +91,10 @@ def seed_positions(db: Session) -> dict[str, int]:
 def seed_employees(db: Session, departments: dict[str, int], positions: dict[str, int]) -> list[tuple[int, list[dict]]]:
     """Trả về [(id nhân viên, danh sách file của người đó)]. Nhận ra người đã có bằng CCCD."""
     # Kiểm tra toàn bộ trước khi ghi: 1 dòng sai thì dừng ngay, không seed dở dang
-    levels = {row["title"]: row["level"] for row in _load("positions.json")}
     parsed = []
     for row in _load("employees.json"):
         payload = EmployeeDraft(
-            **{"level": levels.get(row["position"]), **row["profile"]},
-            department_id=departments[row["department"]],
-            position_id=positions[row["position"]],
+            **row["profile"], department_id=departments[row["department"]], position_id=positions[row["position"]]
         )
         if not payload.national_id:
             raise ValueError(f"Dòng mã {row['sheet_code']} thiếu CCCD - không nhận diện được khi chạy lại")

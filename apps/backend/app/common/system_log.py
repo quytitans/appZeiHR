@@ -90,8 +90,8 @@ def in_worker(fn):
 # Tiền tố đường dẫn (sau /api/v1) -> tên chức năng; khớp từ trên xuống
 FEATURES = (
     ("/personnel/employees/import", "Nhập nhân sự từ Excel"),
-    ("/personnel/departments", "Phòng ban & chức vụ"),
-    ("/personnel/positions", "Phòng ban & chức vụ"),
+    ("/personnel/departments", "Phòng ban & chức danh"),
+    ("/personnel/positions", "Phòng ban & chức danh"),
     ("/personnel", "Hồ sơ nhân sự"),
     ("/documents", "Tài liệu văn bản ban hành"),
     ("/attendance", "Chấm công & Nghỉ phép"),

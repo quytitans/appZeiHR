@@ -10,7 +10,6 @@ const SERVER_ERROR_FIELDS: [RegExp, keyof EmployeeFormValues][] = [
   [/CCCD/, "national_id"],
   [/Phòng ban/, "department_id"],
   [/Chức danh/, "position_id"],
-  [/Zei Level/, "level"],
   [/Họ và tên/, "full_name"],
   [/Ngày sinh/, "date_of_birth"],
   [/Giới tính/, "gender"],

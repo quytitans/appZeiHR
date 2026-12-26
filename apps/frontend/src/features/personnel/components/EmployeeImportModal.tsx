@@ -355,8 +355,8 @@ export function EmployeeImportModal({ onClose }: { onClose: () => void }) {
               cột tự ghép đủ. Tên cột khác cũng được, chọn lại ở bước sau.
             </p>
             <p className="mt-1">
-              <span className="font-semibold text-slate-700">Bắt buộc có:</span> {Object.values(REQUIRED_EMPLOYEE_FIELDS).join(", ")}.
-              Dòng thiếu hoặc sai các mục này sẽ không được nhập và báo rõ lý do.
+              <span className="font-semibold text-slate-700">Bắt buộc có:</span> {Object.values(REQUIRED_EMPLOYEE_FIELDS).join(", ")}. Zei
+              Level tự lấy theo chức danh. Dòng thiếu hoặc sai các mục này sẽ không được nhập và báo rõ lý do.
             </p>
             <p className="mt-1">
               Người trùng số điện thoại, CCCD hoặc trùng cả họ tên và ngày sinh sẽ được bỏ qua. Mã NV
@@ -417,10 +417,10 @@ export function EmployeeImportModal({ onClose }: { onClose: () => void }) {
                     </li>
                   ))}
                 </ul>
-                {preview.problems.some(({ message }) => /^(Chưa có (phòng ban|chức danh))/.test(message)) && (
+                {preview.problems.some(({ message }) => /^(Chưa có (phòng ban|chức danh)|Chức danh mới)/.test(message)) && (
                   <p className="mt-2 text-xs">
-                    Thêm phòng ban / chức danh còn thiếu ở nút <strong>Phòng ban &amp; chức vụ</strong> trên trang Hồ sơ nhân
-                    sự (chỉ Quản trị hệ thống), hoặc sửa tên trong file, rồi nhập lại.
+                    Thêm phòng ban / chức danh còn thiếu ở nút <strong>Phòng ban &amp; chức danh</strong> trên trang Hồ sơ nhân
+                    sự (chỉ Quản trị hệ thống; chức danh kèm Zei Level), hoặc sửa tên trong file, rồi nhập lại.
                   </p>
                 )}
               </div>
@@ -462,7 +462,7 @@ export function EmployeeImportModal({ onClose }: { onClose: () => void }) {
                   <p className="mb-1.5 mt-0.5 text-xs text-slate-500">
                     {[
                       row.position,
-                      row.level && POSITION_LEVEL_LABELS[row.level],
+                      row.position_level && POSITION_LEVEL_LABELS[row.position_level],
                       row.department,
                       row.phone,
                       row.national_id && `CCCD ${row.national_id}`,
@@ -498,7 +498,7 @@ export function EmployeeImportModal({ onClose }: { onClose: () => void }) {
                         </td>
                         <td className="min-w-[8rem] px-3 py-2 text-slate-500">{row.department ?? "—"}</td>
                         <td className="min-w-[7rem] px-3 py-2 text-slate-500">{row.position ?? "—"}
-                          {row.level && <p className="text-xs text-slate-400">{POSITION_LEVEL_LABELS[row.level]}</p>}
+                          {row.position_level && <p className="text-xs text-slate-400">{POSITION_LEVEL_LABELS[row.position_level]}</p>}
                         </td>
                         <td className="min-w-[13rem] px-3 py-2">
                           <RowOutcome row={row} result={result} />

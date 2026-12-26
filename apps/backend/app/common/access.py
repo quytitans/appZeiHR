@@ -202,7 +202,7 @@ def require_module_access(module_key: str):
 def personnel_router_guard(
     request: Request, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
 ) -> None:
-    """/employees* thuộc chức năng chính "Hồ sơ nhân sự". Phòng ban/chức vụ: GET là tra cứu dùng chung
+    """/employees* thuộc chức năng chính "Hồ sơ nhân sự". Phòng ban/chức danh: GET là tra cứu dùng chung
     (form nhân viên, popup phân quyền...) nên không chặn; ghi thì chỉ admin (require_roles ở từng route)."""
     if "/employees" not in request.url.path or can_view_module(db, current_user, "personnel"):
         return

@@ -19,7 +19,7 @@ Tài liệu này mô tả yêu cầu chức năng và phi chức năng cho **HKM
 
 ## 1.2. Phạm vi sản phẩm
 HKMedi One số hóa các nghiệp vụ vận hành nội bộ trên cùng một nền tảng:
-- **Nhân sự:** hồ sơ nhân viên, tài liệu đính kèm, dữ liệu nền (phòng ban, chức vụ).
+- **Nhân sự:** hồ sơ nhân viên, tài liệu đính kèm, dữ liệu nền (phòng ban, chức danh).
 - **Hợp đồng lao động** và **phúc lợi**.
 - **Chấm công & nghỉ phép:** ticket nghỉ duyệt nhiều cấp, quỹ ngày nghỉ theo loại.
 - **Quản lý tài sản** cấp phát cho nhân viên (dự kiến).
@@ -45,16 +45,16 @@ Mỗi tài khoản có **đúng 1 vai trò**. Vai trò quyết định *được
 | **Nhân viên** | `employee` | Xem hồ sơ; gửi ticket nghỉ phép và theo dõi trạng thái; xem quỹ ngày nghỉ và chấm công của mình. |
 | **Quản lý trực tiếp** | `line_manager` | Như Nhân viên, cộng thêm xử lý ticket của cấp dưới khi được chọn làm người duyệt (xem mục 2.2 và 3.4.1). |
 | **Quản trị nhân sự** | `hr_admin` | Quản lý toàn bộ hồ sơ nhân sự, tài liệu, hợp đồng, phúc lợi; xem mọi ticket và chấm công toàn công ty; cấu hình quỹ ngày nghỉ. |
-| **Quản trị hệ thống** | `system_admin` | Toàn bộ quyền của HR, cộng thêm quản lý tài khoản, phân quyền và mọi cấu hình (phòng ban, chức vụ, danh mục...) — thực hiện ngay trong màn của từng chức năng. |
+| **Quản trị hệ thống** | `system_admin` | Toàn bộ quyền của HR, cộng thêm quản lý tài khoản, phân quyền và mọi cấu hình (phòng ban, chức danh, danh mục...) — thực hiện ngay trong màn của từng chức năng. |
 
 ## 2.2. Cấp duyệt tổ chức (Approval Level)
 **Quyền duyệt ticket nghỉ** được xác định bởi **cấp duyệt** của người đó trong tổ chức, *không* phụ thuộc vai trò RBAC. Hai yếu tố tạo nên cấp duyệt:
 
-- **Cấp duyệt gắn theo Chức vụ** (cấu hình ở Hồ sơ nhân sự › Phòng ban & chức vụ, mục 3.5). Có 4 cấp: `Nhân viên` < `Trưởng phòng` < `Giám đốc` < `CEO`.
+- **Cấp duyệt gắn theo Chức danh** (cấu hình ở Hồ sơ nhân sự › Phòng ban & chức danh, mục 3.5). Có 4 cấp: `Nhân viên` < `Trưởng phòng` < `Giám đốc` < `CEO`.
 - **Khác với Zei Level:** Zei Level (mục 3.5) chỉ để hiển thị, lọc, thống kê; không ảnh hưởng luồng duyệt.
 - **Chuỗi quản lý trực tiếp:** mỗi hồ sơ nhân viên có dữ liệu *Quản lý trực tiếp* (cột `manager_id`; đã bỏ khỏi form vì không có trong file nhân sự, giá trị cũ vẫn được dùng), tạo thành chuỗi nhân viên → trưởng phòng → giám đốc → CEO. Hệ thống dùng chuỗi này để điền sẵn người duyệt mặc định.
 
-**Ví dụ:** một kế toán viên có vai trò `employee` và cấp duyệt `Nhân viên`. Trưởng phòng Kế toán có vai trò `line_manager` và cấp duyệt `Trưởng phòng`, vì chức vụ của họ là "Trưởng phòng".
+**Ví dụ:** một kế toán viên có vai trò `employee` và cấp duyệt `Nhân viên`. Trưởng phòng Kế toán có vai trò `line_manager` và cấp duyệt `Trưởng phòng`, vì chức danh của họ là "Trưởng phòng".
 
 ## 2.3. Danh sách phân hệ
 | Mục | Phân hệ | Route frontend | Trạng thái (chi tiết ở mục 6.3) |
@@ -63,7 +63,7 @@ Mỗi tài khoản có **đúng 1 vai trò**. Vai trò quyết định *được
 | 3.2 | Hợp đồng | `/contracts` | Có API cơ bản, UI là trang chờ |
 | 3.3 | Phúc lợi | `/benefits` | Có API cơ bản, UI là trang chờ |
 | 3.4 | Chấm công & Nghỉ phép | `/attendance` | Ticket nghỉ + workflow + quỹ ngày nghỉ đã triển khai |
-| 3.5 | Phòng ban & chức vụ (trước là Master Data) | nút trong `/personnel`, chỉ System Admin | Đã triển khai |
+| 3.5 | Phòng ban & chức danh (trước là Master Data) | nút trong `/personnel`, chỉ System Admin | Đã triển khai |
 | 3.6 | Quản lý tài sản | `/assets` | Trang chờ, phát triển sau |
 | 3.7 | Quản trị hệ thống | `/admin/users` | Có API cơ bản, UI là trang chờ |
 
@@ -101,7 +101,7 @@ HR có thể thêm mới, tra cứu nhanh và quản lý hồ sơ nhân viên, k
   - **Xem trước:** form hiển thị rõ mã dự kiến, cập nhật ngay khi gõ họ tên.
   - **Chốt mã:** mã thật được chốt lúc bấm *Lưu*. Nếu có người khác vừa tạo trùng mã thì số đuôi tự tăng, không báo lỗi.
 - **Kiểm tra hợp lệ:**
-  - **Bắt buộc (form thêm, form sửa, nhập từ file):** Phòng ban / Team, Họ và tên, Chức danh, Zei Level (người nhập chọn từ dropdown), Giới tính, Ngày sinh, Số điện thoại, CCCD, Quê quán/Địa chỉ. Quy tắc: họ tên không chứa số; ngày sinh từ 1930 và đủ 15 tuổi; SĐT 10 số bắt đầu bằng 0 (nhận +84, tự bỏ khoảng trắng / dấu chấm); CCCD 12 số hoặc CMND 9 số. Lỗi hiện ngay dưới từng ô, bấm Lưu thì đưa tới ô sai đầu tiên. Quy tắc nằm ở `check_required_field` (`personnel/schemas.py`) và `employeeValidation.ts`, sửa thì sửa cả 2. Hồ sơ cũ còn thiếu vẫn xem được, khi sửa phải bổ sung đủ mới lưu được.
+  - **Bắt buộc (form thêm, form sửa, nhập từ file):** Phòng ban / Team, Họ và tên, Chức danh, Zei Level (tự lấy theo chức danh, bắt buộc chọn khi tạo chức danh), Giới tính, Ngày sinh, Số điện thoại, CCCD, Quê quán/Địa chỉ. Quy tắc: họ tên không chứa số; ngày sinh từ 1930 và đủ 15 tuổi; SĐT 10 số bắt đầu bằng 0 (nhận +84, tự bỏ khoảng trắng / dấu chấm); CCCD 12 số hoặc CMND 9 số. Lỗi hiện ngay dưới từng ô, bấm Lưu thì đưa tới ô sai đầu tiên. Quy tắc nằm ở `check_required_field` (`personnel/schemas.py`) và `employeeValidation.ts`, sửa thì sửa cả 2. Hồ sơ cũ còn thiếu vẫn xem được, khi sửa phải bổ sung đủ mới lưu được.
   - Kiểm tra trùng *CCCD*.
 
 #### B. Danh sách nhân sự
@@ -233,11 +233,11 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
 - **Mọi nhân viên:** popup *"Quỹ ngày nghỉ của tôi"* (chọn được năm) hiển thị từng loại nghỉ, gồm số còn lại / được cấp và thanh tiến độ (đã dùng; đang chờ duyệt).
 - **HR / Admin:** tab *"Quỹ ngày nghỉ"* là bảng mọi nhân viên × loại nghỉ (còn lại / được cấp, kèm số chờ duyệt). Có tìm theo tên/mã và chọn năm. Bấm *Sửa* để cấu hình số ngày được cấp từng loại.
 
-## 3.5. Phòng ban & chức vụ (Dữ liệu nền, trước là Master Data)
-- **Vị trí & quyền:** nút **Phòng ban & chức vụ** trong màn Hồ sơ nhân sự, chỉ System Admin thấy và thao tác. Người khác vẫn đọc được danh sách (dropdown trong form).
+## 3.5. Phòng ban & chức danh (Dữ liệu nền, trước là Master Data)
+- **Vị trí & quyền:** nút **Phòng ban & chức danh** trong màn Hồ sơ nhân sự, chỉ System Admin thấy và thao tác. Người khác vẫn đọc được danh sách (dropdown trong form).
 - **Phòng ban:** tên, mã (duy nhất). Không cho xóa khi còn nhân viên thuộc phòng ban đó.
-- **Zei Level:** chọn riêng cho từng nhân viên (dropdown, bắt buộc, không tự lấy theo chức danh; cột `employees.level`): `Nhân viên` < `Trưởng nhóm` < `Trưởng phòng` < `Giám đốc` < `CEO`. Hiện cạnh chức danh ở danh sách, hồ sơ, trang cá nhân, file Excel; danh sách lọc và sắp xếp được theo level.
-- **Chức vụ:** tên chức vụ và **Cấp duyệt** (Nhân viên / Trưởng phòng / Giám đốc / CEO), dùng cho workflow ở mục 3.4.1. Không cho xóa khi còn nhân viên giữ chức vụ đó.
+- **Zei Level:** mỗi chức danh có 1 level `Nhân viên` < `Trưởng nhóm` < `Trưởng phòng` < `Giám đốc` < `CEO`. Nhân viên tự có level theo chức danh đang giữ, không nhập riêng từng người; đổi level của chức danh là áp dụng ngay cho mọi người giữ chức danh đó. Hiện cạnh chức danh ở danh sách, hồ sơ, trang cá nhân, file Excel; danh sách lọc và sắp xếp được theo level.
+- **Chức danh:** tên chức danh, **Zei Level** (đổi được ngay trên bảng) và **Quản lý trực tiếp** (tên hiển thị của *cấp duyệt* `approval_level`; Nhân viên / Trưởng phòng / Giám đốc / CEO), dùng cho workflow ở mục 3.4.1. Không cho xóa khi còn nhân viên giữ chức danh đó.
 
 ## 3.6. Quản lý tài sản (Asset Management) — *dự kiến*
 - Theo dõi danh mục tài sản và thiết bị cấp phát cho từng nhân viên.
@@ -319,7 +319,7 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
 - **Cột không còn dùng:** `personal_email`, `address`, `emergency_contact_*`, `tax_code`, `social_insurance_number`, `education_level`, `marital_status`, `dependents_count` đã gỡ khỏi form, API và Excel, còn giữ trong bảng `employees` để không mất dữ liệu cũ.
 - **Sửa hồ sơ:** chỉ System Admin (`PUT /employees/{id}`, cập nhật đúng các trường gửi lên — trường không gửi giữ nguyên). Sửa ngay trên dòng ở bảng danh sách (họ tên, điện thoại, phòng ban, trạng thái) hoặc đầy đủ ở trang chi tiết. HR Admin vẫn thêm nhân viên, quản lý tài liệu, tạo tài khoản.
 - **Trang cá nhân `/me`:** mở từ ảnh đại diện + tên ở header; mọi tài khoản xem hồ sơ của chính mình qua `GET /auth/me/profile` (không cần quyền chức năng Hồ sơ nhân sự), chỉ xem. Ảnh đại diện: tự tải lên / đổi / xóa; chọn ảnh xong mở popup căn chỉnh (`AvatarCropModal`: kéo, phóng to / thu nhỏ) rồi mới lưu, backend nén còn 192px (vài KB) và lưu ở `AVATAR_DIR`. Admin đổi ảnh cho nhân viên trong popup sửa hồ sơ.
-- **Nhập từ file Excel** (nút **Nhập từ file**, HR + System Admin; `personnel/importer.py`, `EmployeeImportModal.tsx`, `ImportColumnMapping.tsx`): tải lên file .xlsx, chuẩn là file danh sách nhân sự của công ty (file Xuất Excel cũng nhập lại được). (1) `POST /personnel/employees/import/columns` đọc tên cột, tự ghép theo tên chuẩn (`COLUMNS`); màn ghép cột: trái = trường nhân sự, phải = dropdown cột trong file, chọn lại được, bắt buộc ghép đủ cột của các trường bắt buộc (mục A). (2) `POST .../import/preview` đánh giá từng dòng (sẽ thêm / đã có / lỗi), không ghi DB, không lưu file. (3) Trình duyệt gọi `POST .../import/row` lần lượt từng người, xong người này mới tới người khác, kiểm tra trùng lại ngay trước khi ghi; trong lúc chạy màn hình bị khóa và cảnh báo khi rời trang; đứt giữa chừng thì nhập lại, người đã thêm tự bỏ qua. Cột HĐ thử việc, HĐLĐ, Cam kết/bảo mật, Link hồ sơ (link Google Drive, file hoặc thư mục): ngay sau khi thêm mỗi người, `POST /personnel/employees/{id}/import-files` (`personnel/attachments.py`) sao chép file sang thư mục Drive riêng của app và gắn vào hồ sơ, gọi lại được (file trùng loại + tên + dung lượng thì bỏ qua); file lỗi không làm mất hồ sơ, bấm nhập lại để thử tiếp. Link hồ sơ còn lưu vào `employees.records_url` (thông tin nội bộ của HR, nhân viên không thấy). Người đã có: tick chọn để chỉ bổ sung file + link hồ sơ còn thiếu. Không nhập: STT, Mã NV (hệ thống tự sinh). Chức danh chưa có: System Admin nhập thì tự tạo (cấp duyệt mặc định Nhân viên), HR thì báo lỗi dòng đó. Phòng ban chưa có = lỗi dòng. Người thêm mới thiếu hoặc sai trường bắt buộc = lỗi dòng, liệt kê hết lý do trong 1 lần; người đã có trong hệ thống thì vẫn bỏ qua như cũ.
+- **Nhập từ file Excel** (nút **Nhập từ file**, HR + System Admin; `personnel/importer.py`, `EmployeeImportModal.tsx`, `ImportColumnMapping.tsx`): tải lên file .xlsx, chuẩn là file danh sách nhân sự của công ty (file Xuất Excel cũng nhập lại được). (1) `POST /personnel/employees/import/columns` đọc tên cột, tự ghép theo tên chuẩn (`COLUMNS`); màn ghép cột: trái = trường nhân sự, phải = dropdown cột trong file, chọn lại được, bắt buộc ghép đủ cột của các trường bắt buộc (mục A). (2) `POST .../import/preview` đánh giá từng dòng (sẽ thêm / đã có / lỗi), không ghi DB, không lưu file. (3) Trình duyệt gọi `POST .../import/row` lần lượt từng người, xong người này mới tới người khác, kiểm tra trùng lại ngay trước khi ghi; trong lúc chạy màn hình bị khóa và cảnh báo khi rời trang; đứt giữa chừng thì nhập lại, người đã thêm tự bỏ qua. Cột HĐ thử việc, HĐLĐ, Cam kết/bảo mật, Link hồ sơ (link Google Drive, file hoặc thư mục): ngay sau khi thêm mỗi người, `POST /personnel/employees/{id}/import-files` (`personnel/attachments.py`) sao chép file sang thư mục Drive riêng của app và gắn vào hồ sơ, gọi lại được (file trùng loại + tên + dung lượng thì bỏ qua); file lỗi không làm mất hồ sơ, bấm nhập lại để thử tiếp. Link hồ sơ còn lưu vào `employees.records_url` (thông tin nội bộ của HR, nhân viên không thấy). Người đã có: tick chọn để chỉ bổ sung file + link hồ sơ còn thiếu. Không nhập: STT, Mã NV (hệ thống tự sinh). Chức danh chưa có: System Admin nhập thì tự tạo theo cột Zei Level trong file (thiếu Zei Level = lỗi dòng; cấp duyệt mặc định Nhân viên), HR thì báo lỗi dòng đó. Phòng ban chưa có = lỗi dòng. Người thêm mới thiếu hoặc sai trường bắt buộc = lỗi dòng, liệt kê hết lý do trong 1 lần; người đã có trong hệ thống thì vẫn bỏ qua như cũ.
 - **Chống trùng nhân sự:** SĐT (so sau khi bỏ dấu cách, +84 → 0) và CCCD không được trùng ở mọi đường ghi (thêm tay, sửa, nhập file); nhập file còn so họ tên + ngày sinh. Đoạn kiểm tra + ghi nằm trong `service.identity_lock(db)` (MySQL GET_LOCK) để 2 người thao tác cùng lúc không tạo trùng.
 
 ### 3.4 Chấm công & Nghỉ phép
@@ -339,10 +339,10 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
   - **Chấm công:** `GET /records?scope=mine|all`, `POST /check-in/{employee_id}`, `POST /check-out/{employee_id}` (chưa có UI)
 - **Chưa làm:** xem mục 5.
 
-### 3.5 Phòng ban & chức vụ — ĐÃ TRIỂN KHAI
+### 3.5 Phòng ban & chức danh — ĐÃ TRIỂN KHAI
 - Popup `OrgStructureModal` mở từ `/personnel` (link `/master-data` cũ tự chuyển về `/personnel`). Ghi chỉ System Admin.
-- API: `/personnel/departments`, `/personnel/positions` (CRUD; chức vụ có `approval_level` = cấp duyệt).
-- Bảng quy đổi 70 chức danh → Zei Level user đã duyệt (2026-12-26): `apps/backend/seed_data/positions.json`, dùng để điền Zei Level cho nhân viên khi seed (`scripts/seed_position_levels.py`). Cột `positions.level` không còn dùng. Cấp duyệt của cả 70 chức danh đang để **CEO** theo yêu cầu user = đơn nghỉ phép tự được duyệt.
+- API: `/personnel/departments`, `/personnel/positions` (CRUD; chức danh có `level` = Zei Level và `approval_level` = cấp duyệt).
+- Bảng quy đổi 70 chức danh → Zei Level user đã duyệt (2026-12-26): `apps/backend/seed_data/positions.json`, gán bằng `scripts/seed_position_levels.py`. Cấp duyệt của cả 70 chức danh đang để **CEO** theo yêu cầu user = đơn nghỉ phép tự được duyệt.
 
 ### 3.2 Hợp đồng, 3.3 Phúc lợi, 3.7 Quản trị
 - Đã có model và API CRUD cơ bản (`/contracts`, `/benefits/plans`, `/benefits/assignments`, `/users`).

@@ -53,7 +53,7 @@ from app.modules.personnel.schemas import (
     PositionUpdate,
 )
 
-# /employees* chặn theo phân quyền chức năng chính "personnel"; GET phòng ban/chức vụ là tra cứu dùng chung
+# /employees* chặn theo phân quyền chức năng chính "personnel"; GET phòng ban/chức danh là tra cứu dùng chung
 router = APIRouter(
     prefix="/personnel",
     tags=["personnel"],
@@ -61,7 +61,7 @@ router = APIRouter(
 )
 
 MANAGE_ROLES = (Role.HR_ADMIN, Role.SYSTEM_ADMIN)
-# Phòng ban / chức vụ là cấu hình nền: chỉ admin thêm/sửa/xóa (ngay trong màn Hồ sơ nhân sự)
+# Phòng ban / chức danh là cấu hình nền: chỉ admin thêm/sửa/xóa (ngay trong màn Hồ sơ nhân sự)
 CONFIG_ROLES = ACCESS_ADMIN_ROLES
 
 
@@ -136,7 +136,7 @@ def create_position(payload: PositionCreate, db: Session = Depends(get_db)):
 def update_position(position_id: int, payload: PositionUpdate, db: Session = Depends(get_db)):
     position = service.get_position(db, position_id)
     if not position:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy chức vụ")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy chức danh")
     return service.update_position(db, position, payload)
 
 
@@ -148,11 +148,11 @@ def update_position(position_id: int, payload: PositionUpdate, db: Session = Dep
 def delete_position(position_id: int, db: Session = Depends(get_db)):
     position = service.get_position(db, position_id)
     if not position:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy chức vụ")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy chức danh")
     if service.position_in_use(db, position_id):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Không thể xóa: đang có nhân viên giữ chức vụ này",
+            detail="Không thể xóa: đang có nhân viên giữ chức danh này",
         )
     service.delete_position(db, position)
 
@@ -248,7 +248,7 @@ def list_employees(
     without_department: bool = Query(False, description="Chỉ nhân viên chưa có phòng ban"),
     position_id: int | None = Query(None, description="Lọc theo chức danh"),
     without_position: bool = Query(False, description="Chỉ nhân viên chưa có chức danh"),
-    level: PositionLevel | None = Query(None, description="Lọc theo Zei Level"),
+    level: PositionLevel | None = Query(None, description="Lọc theo Zei Level của chức danh"),
     status_filter: StatusFilter | None = Query(None, alias="status", description="Lọc theo trạng thái"),
     period: Period | None = Query(None, description="Vào làm / nghỉ việc trong tháng này"),
     db: Session = Depends(get_db),
