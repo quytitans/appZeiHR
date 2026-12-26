@@ -1,9 +1,14 @@
-import type { CSSProperties } from "react";
-import { Link } from "react-router-dom";
+import { useState, type CSSProperties } from "react";
+import { Link, useNavigate } from "react-router-dom";
 
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/Icon";
+import { formatDateTime } from "@/features/documents/format";
+import { OutcomeBadge } from "@/features/training/components/OutcomeBadge";
+import { ReviewWarningDialog } from "@/features/training/components/ReviewWarningDialog";
+import { useStartExam } from "@/features/training/useStartExam";
 import { useAuthStore } from "@/store/authStore";
-import { formatDuration, formatPercent, formatPoints, type AttemptResult, type MyExam } from "@/types/exam";
+import { formatDuration, formatPercent, formatPoints, type AttemptResult, type MyExamDetail } from "@/types/exam";
 
 const CONFETTI_COLORS = ["#fde68a", "#ffffff", "#a7f3d0", "#fbbf24", "#6ee7b7"];
 // Vị trí cố định, rải đều theo bước nguyên tố: không nhảy khi vẽ lại
@@ -79,11 +84,25 @@ const END_NOTES: Record<AttemptResult["end_reason"], string | null> = {
   timed_out: "Hết giờ, bài được nộp tự động.",
 };
 
-/** Kết quả của chính người thi. Đạt: nền xanh lá + pháo giấy (user chốt, ngoại lệ của bảng màu thương hiệu). */
-export function ExamResultView({ exam, result }: { exam: MyExam; result: AttemptResult }) {
+/** Kết quả của chính người thi. Thi nhiều lần thì phần lớn trên cùng là lần điểm cao nhất. Đạt: nền xanh lá + pháo giấy (user chốt, ngoại lệ của bảng màu thương hiệu). */
+export function ExamResultView({ exam, result }: { exam: MyExamDetail; result: AttemptResult }) {
+  const navigate = useNavigate();
+  const start = useStartExam(exam.id);
+  const [dialog, setDialog] = useState<"retake" | "review" | null>(null);
   const user = useAuthStore((state) => state.user);
   const { passed } = result;
   const endNote = END_NOTES[result.end_reason];
+  const { attempts } = exam;
+  const best = attempts.find((a) => a.result.submitted_at === result.submitted_at && a.result.score === result.score);
+  const last = attempts[attempts.length - 1];
+  const review = (confirm: boolean) => navigate(`/training/my-exams/${exam.id}/review`, { state: { confirm } });
+  const mainButton = `mt-3 flex min-h-[3rem] w-full items-center justify-center gap-2 rounded-xl text-base font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
+    passed ? "focus-visible:ring-emerald-500" : "focus-visible:ring-brand-500"
+  }`;
+  const solid = passed ? "bg-emerald-700 text-white hover:bg-emerald-800" : "bg-brand-700 text-white hover:bg-brand-800";
+  const outline = passed
+    ? "border border-emerald-200 text-emerald-800 hover:bg-emerald-50"
+    : "border border-brand-200 text-brand-700 hover:bg-brand-50";
   const facts = [
     { label: "Câu đúng", value: `${result.correct_count}/${result.question_count}` },
     { label: "Điểm", value: `${formatPoints(result.score)}/${formatPoints(result.total_points)}` },
@@ -135,24 +154,81 @@ export function ExamResultView({ exam, result }: { exam: MyExam; result: Attempt
               </div>
             ))}
           </dl>
-          <Link
-            to="/training"
-            className={`mt-6 flex min-h-[3rem] items-center justify-center rounded-xl text-base font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
-              passed
-                ? "bg-emerald-700 hover:bg-emerald-800 focus-visible:ring-emerald-500"
-                : "bg-brand-700 hover:bg-brand-800 focus-visible:ring-brand-500"
-            }`}
-          >
-            Về Đào tạo nội bộ
-          </Link>
-          <Link
-            to="/training/results"
-            className="mt-1 flex min-h-[2.75rem] items-center justify-center rounded-xl text-sm font-medium text-slate-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-          >
-            Các bài đã thi
-          </Link>
+          {attempts.length > 1 && (
+            <div className="mt-5">
+              <h2 className="text-sm font-semibold text-slate-900">{attempts.length} lần thi, lấy kết quả cao nhất</h2>
+              {best && last.attempt_no !== best.attempt_no && (
+                <p className="mt-1 text-sm text-slate-600">
+                  Lần {last.attempt_no} vừa rồi được {formatPercent(last.result.percent)}, kết quả vẫn tính theo lần{" "}
+                  {best.attempt_no}.
+                </p>
+              )}
+              <ul className="mt-2 max-h-52 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
+                {[...attempts].reverse().map((attempt) => (
+                  <li
+                    key={attempt.attempt_no}
+                    className={`flex min-h-[2.75rem] items-center gap-2 px-3 py-1.5 text-sm ${attempt === best ? "bg-slate-50 font-semibold" : ""}`}
+                  >
+                    <span className="shrink-0 text-slate-900">Lần {attempt.attempt_no}</span>
+                    <span className="min-w-0 flex-1 text-xs font-normal text-slate-500">
+                      {formatDateTime(attempt.result.submitted_at)}
+                    </span>
+                    <span className="shrink-0 tabular-nums text-slate-900">{formatPercent(attempt.result.percent)}</span>
+                    <OutcomeBadge passed={attempt.result.passed} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="mt-6">
+            {exam.can_retake && (
+              <button type="button" onClick={() => setDialog("retake")} className={`${mainButton} ${solid}`}>
+                <Icon name="refresh" className="h-5 w-5" />
+                Thi lại
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => (exam.can_retake ? setDialog("review") : review(false))}
+              className={`${mainButton} ${exam.can_retake ? outline : solid}`}
+            >
+              <Icon name="eye" className="h-5 w-5" />
+              Xem lại bài
+            </button>
+            {exam.allow_retake && exam.reviewed && !exam.is_overdue && (
+              <p className="mt-2 text-center text-xs text-slate-500">Bạn đã xem lại bài nên không thi lại được nữa.</p>
+            )}
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2 text-center text-sm font-medium text-slate-600">
+            <Link
+              to="/training"
+              className="flex min-h-[2.75rem] items-center justify-center rounded-xl hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            >
+              Về Đào tạo nội bộ
+            </Link>
+            <Link
+              to="/training/results"
+              className="flex min-h-[2.75rem] items-center justify-center rounded-xl hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            >
+              Các bài đã thi
+            </Link>
+          </div>
         </section>
       </main>
+      {dialog === "retake" && (
+        <ConfirmDialog
+          icon="refresh"
+          title={`Thi lại lần ${exam.attempt_count + 1}?`}
+          message={`Bấm là tính giờ ngay, ${exam.duration_minutes} phút. Câu hỏi và đáp án được xáo lại, kết quả lấy lần cao nhất.`}
+          confirmLabel="Thi lại"
+          cancelLabel="Để sau"
+          loading={start.isPending}
+          onConfirm={() => start.mutate(undefined, { onError: () => setDialog(null) })}
+          onCancel={() => setDialog(null)}
+        />
+      )}
+      {dialog === "review" && <ReviewWarningDialog onConfirm={() => review(true)} onCancel={() => setDialog(null)} />}
     </div>
   );
 }

@@ -25,7 +25,7 @@ from app.common import google_drive, images
 from app.common.access import is_access_admin, require_module_access
 from app.common.deps import get_current_user
 from app.db.session import get_db
-from app.models.dev_request import DevRequest, DevRequestImage, DevRequestPriority, DevRequestStatus
+from app.models.dev_request import DevRequest, DevRequestImage, DevRequestKind, DevRequestPriority, DevRequestStatus
 from app.models.personnel import Employee
 from app.models.user import User
 from app.modules.dev_requests.schemas import (
@@ -171,6 +171,7 @@ def _discard(rows: list[DevRequestImage]) -> None:
 
 
 def _form_payload(
+    kind: DevRequestKind = Form(...),
     title: str = Form(...),
     description: str = Form(...),
     priority: DevRequestPriority = Form(DevRequestPriority.MEDIUM),
@@ -180,7 +181,12 @@ def _form_payload(
     """Form nhiều phần (có file) -> DevRequestIn, lỗi trả 422 như body JSON."""
     try:
         return DevRequestIn(
-            title=title, description=description, priority=priority, status=new_status, reject_reason=reject_reason
+            kind=kind,
+            title=title,
+            description=description,
+            priority=priority,
+            status=new_status,
+            reject_reason=reject_reason,
         )
     except ValidationError as exc:
         errors = exc.errors(include_url=False, include_context=False, include_input=False)
@@ -193,6 +199,7 @@ def list_dev_requests(
     status_filter: Literal["open", "new", "in_progress", "done", "rejected"] | None = Query(
         None, alias="status", description="open = Mới + Đang xử lý (chưa xong)"
     ),
+    kind: DevRequestKind | None = Query(None),
     priority: DevRequestPriority | None = Query(None),
     date_from: date | None = Query(None, description="Gửi từ ngày (gồm cả ngày này)"),
     date_to: date | None = Query(None, description="Gửi đến ngày (gồm cả ngày này)"),
@@ -212,6 +219,8 @@ def list_dev_requests(
     )
     if not is_admin:
         query = query.filter(DevRequest.created_by_id == current_user.id)
+    if kind is not None:
+        query = query.filter(DevRequest.kind == kind)
     if priority is not None:
         query = query.filter(DevRequest.priority == priority)
     if date_from and date_to and date_from > date_to:
@@ -297,6 +306,7 @@ def create_dev_request(
 ):
     _check_image_count(len(new_images))
     item = DevRequest(
+        kind=payload.kind,
         title=payload.title,
         description=payload.description,
         priority=payload.priority,
@@ -364,6 +374,7 @@ def update_dev_request(
         item = _get_editable(db, request_id, current_user)
         current = _locked_images(db, item)
         _check_image_count(sum(i.id in keep_image_ids for i in current) + len(uploaded))
+        item.kind = payload.kind
         item.title, item.description, item.priority = payload.title, payload.description, payload.priority
         for row in uploaded:
             row.dev_request_id = item.id

@@ -65,7 +65,7 @@ Mỗi tài khoản có **đúng 1 vai trò**. Vai trò quyết định *được
 | 3.4 | Chấm công & Nghỉ phép | `/attendance` | Ticket nghỉ + workflow + quỹ ngày nghỉ đã triển khai |
 | 3.5 | Phòng ban & chức danh (trước là Master Data) | nút trong `/personnel`, chỉ System Admin | Đã triển khai |
 | 3.6 | Quản lý tài sản | `/assets` | Trang chờ, phát triển sau |
-| 3.7 | Quản trị hệ thống | `/admin/users` | Có API cơ bản, UI là trang chờ |
+| 3.7 | Quản trị hệ thống | (không có màn riêng) | User chốt bỏ thẻ ở trang chủ (2026-12-27); chỉ còn API `/users`, link cũ `/admin/users` về trang chủ |
 | 3.8 | Đào tạo nội bộ | `/training` | Ngân hàng câu hỏi, ngân hàng đề thi, làm bài, kết quả đánh giá đã có; đánh giá thực hành chưa có |
 
 **Trang chủ (`/`)** hiển thị mỗi phân hệ thành một thẻ (box) truy cập nhanh.
@@ -281,7 +281,7 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
 | 3.2 Hợp đồng | UI quản lý hợp đồng, cảnh báo hết hạn. |
 | 3.3 Phúc lợi | UI danh mục, gán gói, lịch sử sử dụng. |
 | 3.6 Tài sản | Đặc tả và xây dựng phân hệ. |
-| 3.7 Quản trị | UI quản lý tài khoản; liên kết tài khoản với hồ sơ nhân viên trên giao diện. |
+| 3.7 Quản trị | Đã bỏ màn riêng theo yêu cầu; nếu cần quản lý tài khoản thì đặt trong Hồ sơ nhân sự. |
 | Triển khai | Xem mục 6.7. |
 
 ---
@@ -347,7 +347,10 @@ Mỗi nhân viên có **quỹ ngày nghỉ riêng cho từng loại nghỉ, theo
 
 ### 3.2 Hợp đồng, 3.3 Phúc lợi, 3.7 Quản trị
 - Đã có model và API CRUD cơ bản (`/contracts`, `/benefits/plans`, `/benefits/assignments`, `/users`).
-- Frontend còn là trang chờ (`PlaceholderPage`).
+- Frontend của Hợp đồng, Phúc lợi còn là trang chờ (`PlaceholderPage`); Quản trị hệ thống đã bỏ khỏi giao diện.
+
+### Chân trang — ĐÃ TRIỂN KHAI
+- `components/layout/Footer.tsx`, gắn trong `PageShell` nên có ở mọi trang thường. Điện thoại: logo + 3 lối tắt (Trang chủ, Cá nhân, Góp ý / báo lỗi). Từ `md`: thêm cột chức năng. Chỉ hiện chức năng người xem được phép vào.
 
 ### Tình trạng hệ thống — ĐÃ TRIỂN KHAI
 Trang `/admin/status` (chỉ System Admin): kết luận chung tốt / cần chú ý / kém kèm việc nên làm; tốc độ kết nối (thiết bị → máy chủ → database, Google Drive); dung lượng còn lại của ổ đĩa máy chủ và Google Drive; RAM, CPU, thời gian chạy; lịch sao lưu 14 ngày. API `/system-status/server` và `/system-status/drive`. Số liệu đo tại chỗ khi mở trang hoặc bấm Làm mới, không lưu DB, không tự cập nhật ngầm.
@@ -355,7 +358,8 @@ Trang `/admin/status` (chỉ System Admin): kết luận chung tốt / cần ch�
 ### Nhật ký lỗi — ĐÃ TRIỂN KHAI
 Trang `/admin/logs` (chỉ System Admin): tự ghi mọi lỗi của backend, giao diện, nhập Excel, Google Drive; giao diện kiểu terminal; lọc theo mức độ, chức năng, nguồn, ngày, tìm theo mã lỗi; chi tiết có gợi ý xử lý, vị trí code, traceback, nút copy. Lưu 6 tháng, đầu tháng tự xóa tháng quá hạn. Quy tắc: CLAUDE.md mục "Nhật ký lỗi".
 
-### Gửi yêu cầu phát triển — ảnh minh họa
+### Gửi yêu cầu phát triển — loại đề xuất, ảnh minh họa
+- **Loại** (bắt buộc khi gửi / sửa, có bộ lọc): Lỗi / Đề xuất cải tiến / Tính năng mong muốn có thêm. Cột `dev_requests.kind`, migration `b4c6d8e0f2a3`; đề xuất cũ để trống loại.
 - Form cho đính kèm tối đa 2 ảnh (JPG, PNG, WEBP, mỗi ảnh tối đa 10MB; chọn file, chụp hoặc Ctrl+V), nén rồi lưu trên Google Drive, chỉ người gửi và System Admin xem được. Admin chuyển "Đã xử lý" (có hộp xác nhận) thì ảnh bị xóa vĩnh viễn khỏi Drive. Bảng `dev_request_images`, migration `9c2d51f0a7e4`.
 
 ### 3.6 Quản lý tài sản
@@ -363,17 +367,22 @@ Trang `/admin/logs` (chỉ System Admin): tự ghi mọi lỗi của backend, gi
 
 ### 3.8 Đào tạo nội bộ — ĐANG TRIỂN KHAI DẦN
 - **Quyền:** nút Phân quyền của Đào tạo nội bộ = quyền **quản lý** (toàn quyền câu hỏi, đề thi, kết quả; mặc định System Admin + CEO, danh sách trống = chỉ System Admin). Người khác vẫn thấy và vào được `/training` nhưng chỉ thấy mục "Đề thi của tôi". "Chặn tất cả" = ẩn hẳn với mọi người trừ System Admin. Backend: `MANAGED_MODULE_KEYS`, `require_module_manage`; frontend: `useCanManageTraining`.
-- `/training` hiện 3 chức năng quản lý, khai báo ở `features/training/trainingSections.ts`, và "Đề thi của tôi" (`GET /training/my-exams`). Đề hiện khi đang Công khai và tài khoản có trong danh sách thi; bấm thẻ để làm bài / làm tiếp / xem kết quả.
+- `/training` hiện 3 chức năng quản lý, khai báo ở `features/training/trainingSections.ts`, và "Đề thi của tôi" (`GET /training/my-exams`), thêm ô **Lưu trữ** cho người được phân quyền xem. Đề hiện khi đang Công khai và tài khoản có trong danh sách thi; bấm thẻ để làm bài / làm tiếp / xem kết quả.
 - **Ngân hàng câu hỏi** (`/training/questions`, chỉ người quản lý, kể cả đọc): bảng STT, mã, nội dung, loại, danh mục, độ khó (Dễ / Trung bình / Khó); tìm, lọc, thêm, sửa, xóa; không cho trùng nội dung. Mã `CH0001` suy từ id tự tăng: không trùng, không cấp lại. 3 loại: 1 đáp án (2-6 phương án, 1 đúng), Nhiều đáp án (3-6 phương án, từ 2 đúng, ít nhất 1 sai), Đúng / Sai (phương án hệ thống sinh); phương án + đáp án lưu ở `question_options`, quy tắc ở `check_options` (backend) và `checkChoiceOptions` (frontend). Nút Danh mục: thêm / đổi tên / xóa, xóa thì câu hỏi chuyển sang "Khác". Nhập từ Excel (file mẫu, xem trước từng dòng, tự tạo danh mục mới). Chưa làm: tự luận, điền từ, sắp xếp, tình huống, ảnh, giải thích đáp án. API làm bài không được trả `is_correct`. Câu mẫu: `scripts/seed_questions.py`.
 - **Ngân hàng đề thi** (`/training/exams`, chỉ người quản lý): bấm Tạo đề thi thì chọn **Đề lý thuyết** hoặc **Đánh giá thực hành** (chưa làm, nút khóa). Đề lý thuyết: tạo 1-50 đề mỗi lần theo tên, danh mục, số câu Dễ / Trung bình / Khó. Câu chọn ngẫu nhiên, ưu tiên câu ít dùng trong cùng đợt để các đề khác nhau. Độ khó thiếu câu thì bù bằng độ khó khác **cùng danh mục** (`plan_counts`), vẫn thiếu thì đề ít câu hơn, mọi trường hợp đều có thông báo. Loại đề lưu ở `kind`, có nhãn + bộ lọc trong danh sách; mã theo loại: Lý thuyết `LT0001`, Thực hành `TH0001` (chung 1 dãy số). Trạng thái **Bản nháp** (mặc định, người thi chưa thấy) / **Công khai** (chỉ đặt được khi `publish_errors` trống: đủ số câu yêu cầu, mọi câu có điểm, có người thi, có hạn làm bài chưa qua). Số câu yêu cầu lưu ở `target_question_count`; đề thiếu câu có nút "Bổ sung câu hỏi" lấy thêm câu cùng danh mục. Điểm đạt = % tổng điểm (`pass_percent`, mặc định 50). Thời gian làm bài tính theo phút (`duration_minutes`, 1-600, mặc định 30). Đề lưu **bản sao** câu hỏi (`exam_questions`): sửa / xóa câu trong ngân hàng không đổi đề đã tạo. Chi tiết đề (sửa ngay trên trang, 1 nút Lưu chung): cấu hình, điểm từng câu (tối đa 2 số lẻ, đặt nhanh theo độ khó), người thi. Nhân bản = chép câu hỏi, điểm, điểm đạt, thời gian, người thi; bản sao luôn là Bản nháp. Người thi (`exam_candidates`) là danh sách tài khoản cố định, chọn bằng cách lọc theo cơ sở / phòng ban, chức danh, Zei Level, trạng thái, thâm niên; người vào sau không tự được thêm.
 - **Làm bài** (`/training/my-exams/:id`, toàn màn hình, ưu tiên điện thoại; bảng `exam_attempts`, API `attempt_router.py`):
-  - Trang giới thiệu → Bắt đầu làm bài → kết quả. Mỗi người **1 lượt** cho mỗi đề (DB chặn trùng), chưa có "cho thi lại". Cùng bộ câu, thứ tự câu xáo trộn riêng từng người (`question_order`), phương án giữ nguyên thứ tự.
+  - Trang giới thiệu → Bắt đầu làm bài → kết quả. Cùng bộ câu; **thứ tự câu và thứ tự phương án** xáo riêng cho từng người, từng lần (`question_order`, `option_order`).
+  - **Số lần thi** (`exams.allow_retake`, chọn khi tạo / cấu hình): Thi 1 lần (mặc định) hoặc Được thi lại không giới hạn tới khi hết hạn. Mỗi lần 1 dòng `exam_attempts` (`attempt_no`, DB chặn trùng), lấy **kết quả cao nhất**.
+  - **Xem lại bài** (`/training/my-exams/:id/review`) sau khi nộp: đánh dấu câu đúng / sai, câu sai hiện đáp án đúng. Đề còn thi lại được thì phải xác nhận cảnh báo trước; đã xem (`reviewed_at`) là **không thi lại được nữa** (máy chủ chặn, không chỉ giao diện).
+  - **Số lần rời màn hình** (`leave_count`: chuyển tab, sang ứng dụng khác, thoát trang) chỉ để quản lý tham khảo ở Kết quả đánh giá, không ảnh hưởng điểm. Người thi được báo trước ở trang giới thiệu.
   - **Máy chủ giữ giờ** (`deadline_at` chốt lúc bắt đầu). Câu trả lời tự lưu từng câu; thoát ra, rớt mạng vẫn làm tiếp được, đồng hồ vẫn chạy. Hết giờ máy người thi tự nộp (ân hạn 15 giây cho mạng chậm); tắt máy thì `close_expired` chốt bằng các câu đã lưu khi có người mở danh sách / kết quả.
   - Nút Nộp bài chỉ hiện khi đã trả lời hết (backend cũng chặn). **Dừng thi = nộp giấy trắng: 0%, không đạt**, kể cả câu đã chọn (vẫn giữ trong `answers`). Cả 2 nút đều hỏi xác nhận.
-  - Chấm: câu nhiều đáp án phải chọn đủ và đúng hết. Đạt khi điểm ≥ `pass_percent`% tổng điểm; % hiện ra làm tròn xuống 1 số lẻ. Kết quả chốt lúc nộp, sửa đề sau đó không đổi bài đã nộp. Người thi không được xem đáp án đúng.
-  - **Hạn làm bài** (`exams.due_date`, bắt buộc khi tạo / công khai, tính hết ngày theo giờ VN): qua hạn thì người chưa làm vẫn thấy đề nhưng ghi "Kỳ thi đã quá hạn", không bắt đầu được; thêm 1 ngày nữa (`OVERDUE_VISIBLE`) thì đề ẩn khỏi "Đề thi của tôi". Ai đã bắt đầu trước hạn vẫn làm nốt đủ thời gian; kết quả đã thi vẫn xem được ở "Kết quả của tôi". Quản lý gia hạn thì đề hiện lại. Đề cũ chưa đặt hạn (NULL) = không giới hạn cho tới lần lưu sau.
+  - Chấm: câu nhiều đáp án phải chọn đủ và đúng hết. Đạt khi điểm ≥ `pass_percent`% tổng điểm; % hiện ra làm tròn xuống 1 số lẻ. Kết quả chốt lúc nộp. API làm bài không trả đáp án đúng, chỉ API xem lại bài mới trả.
+  - **Hạn làm bài** (`exams.due_date`, bắt buộc khi tạo / công khai, tính hết ngày theo giờ VN): qua hạn thì người chưa làm vẫn thấy đề nhưng ghi "Kỳ thi đã quá hạn", không bắt đầu được; thêm 1 ngày nữa (`OVERDUE_VISIBLE`) thì đề ẩn khỏi "Đề thi của tôi". Ai đã bắt đầu trước hạn vẫn làm nốt đủ thời gian; kết quả đã thi vẫn xem được ở "Kết quả của tôi". Chưa ai thi thì quản lý gia hạn được và đề hiện lại; đã có người thi thì đề bị khóa, phải nhân bản. Đề cũ chưa đặt hạn (NULL) = không giới hạn cho tới lần lưu sau.
   - Đề về Bản nháp giữa chừng: người đang làm vẫn làm nốt, người chưa làm không vào được.
-- **Kết quả đánh giá** (`/training/results`): người quản lý thấy các đề công khai (và đề đã về nháp nhưng có người làm) kèm tỉ lệ đã làm, bấm vào xổ ra từng người: % đạt được, Đạt / Không đạt / Đang làm / Chưa làm (API `results_router.py`). Người khác chỉ thấy các đề mình đã thi (`GET /training/my-exams/results`).
+- **Khóa đề:** đã có người bắt đầu làm thì không sửa được cấu hình, trạng thái, hạn, câu hỏi, điểm (API trả 409); chỉ được thêm người thi và bỏ người chưa làm. Muốn đổi thì nhân bản.
+- **Lưu trữ đề thi** (`/training/exams/archive`): xóa đề = chuyển vào Lưu trữ (`archived_at`), không mất dữ liệu, kết quả đã thi vẫn xem được. Quyền xem `training-archive` (mặc định System Admin + CEO, phải là người quản lý Đào tạo); khôi phục chỉ System Admin. Migration `a3b5c7d9e1f2`.
+- **Kết quả đánh giá** (`/training/results`): lọc theo người thi, cơ sở / phòng ban, chức danh, Zei Level, kết quả, danh mục câu hỏi; người quản lý thấy các đề công khai (và đề đã về nháp nhưng có người làm) kèm tỉ lệ đã làm, bấm vào xổ ra từng người: % đạt được, Đạt / Không đạt / Đang làm / Chưa làm (API `results_router.py`). Người khác chỉ thấy các đề mình đã thi (`GET /training/my-exams/results`).
 
 ### Migration Alembic
 Theo thứ tự trong `apps/backend/alembic/versions/`:

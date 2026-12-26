@@ -2,20 +2,24 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 
+import { ACCESS_ADMIN_ROLES } from "@/api/access";
 import { examKey, EXAMS_KEY, fillExam, getExam, MY_EXAMS_KEY, saveExamPoints, updateExam } from "@/api/exams";
 import { PageShell } from "@/components/layout/PageShell";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { Button } from "@/components/ui/Button";
 import { DateInput, toIsoDate } from "@/components/ui/DateInput";
 import { Icon } from "@/components/ui/Icon";
+import { formatDateTime } from "@/features/documents/format";
 import { DifficultyBadge } from "@/features/training/components/DifficultyBadge";
 import { ExamKindBadge } from "@/features/training/components/ExamKindBadge";
+import { ExamRetakeField } from "@/features/training/components/ExamRetakeField";
 import { ExamStatusBadge } from "@/features/training/components/ExamStatusBadge";
 import { QuestionOptionList } from "@/features/training/components/QuestionOptionList";
 import { useCanManageTraining } from "@/features/training/useCanManageTraining";
 import { useExamActions } from "@/features/training/useExamActions";
 import { getErrorDetail } from "@/lib/errors";
 import { toast } from "@/lib/toast";
+import { useAuthStore } from "@/store/authStore";
 import {
   candidateName,
   digitsOnly,
@@ -56,7 +60,7 @@ const inputClass = (invalid: boolean) =>
   }`;
 
 const settingClass = (invalid: boolean) =>
-  `w-full rounded-lg border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 ${
+  `w-full rounded-lg border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 ${
     invalid
       ? "border-red-400 focus:border-red-500 focus:ring-red-500/30"
       : "border-slate-300 focus:border-brand-500 focus:ring-brand-500/30"
@@ -79,11 +83,11 @@ export function ExamDetailPage() {
     <PageShell>
       <div className="mx-auto max-w-5xl px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
         <Link
-          to="/training/exams"
+          to={exam?.archived_at ? "/training/exams/archive" : "/training/exams"}
           className="inline-flex min-h-[2.5rem] items-center gap-1 text-sm font-medium text-brand-700 hover:underline sm:min-h-0"
         >
           <Icon name="chevron-left" className="h-4 w-4" />
-          Ngân hàng đề thi
+          {exam?.archived_at ? "Lưu trữ đề thi" : "Ngân hàng đề thi"}
         </Link>
         {isLoading && <p className="py-16 text-center text-sm text-slate-400">Đang tải...</p>}
         {!isLoading && !exam && (
@@ -101,6 +105,10 @@ export function ExamDetailPage() {
 function ExamContent({ exam }: { exam: ExamDetail }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const isAdmin = useAuthStore((state) => !!state.user && ACCESS_ADMIN_ROLES.includes(state.user.role));
+  const archived = !!exam.archived_at;
+  /** Đã có người làm bài (hoặc đang ở Lưu trữ): chỉ xem cấu hình, câu hỏi, điểm */
+  const readOnly = exam.is_locked || archived;
   const actions = useExamActions({
     onCloned: (copy) => navigate(`/training/exams/${copy.id}`),
     onDeleted: () => navigate("/training/exams", { replace: true }),
@@ -109,6 +117,7 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   /** Cấu hình đang sửa, chưa lưu */
   const [edits, setEdits] = useState<Partial<Record<"name" | "target" | "minutes" | "pass" | "due", string>>>({});
+  const [retakeEdit, setRetakeEdit] = useState<boolean | null>(null);
   /** Vừa bấm Công khai nhưng đề còn thiếu -> hiện danh sách việc phải làm */
   const [publishTried, setPublishTried] = useState(false);
   const [bulkScope, setBulkScope] = useState<QuestionDifficulty | "">("");
@@ -132,14 +141,16 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
     minutes: edits.minutes ?? String(exam.duration_minutes),
     pass: edits.pass ?? String(exam.pass_percent),
   };
+  const allowRetake = retakeEdit ?? exam.allow_retake;
   const dueDate = edits.due ?? exam.due_date ?? "";
   const settingsChanged =
     settings.name.trim() !== exam.name ||
     Number(settings.target) !== exam.target_question_count ||
     Number(settings.minutes) !== exam.duration_minutes ||
     Number(settings.pass) !== exam.pass_percent ||
-    dueDate !== (exam.due_date ?? "");
-  const dirty = changed.length > 0 || settingsChanged;
+    dueDate !== (exam.due_date ?? "") ||
+    allowRetake !== exam.allow_retake;
+  const dirty = !readOnly && (changed.length > 0 || settingsChanged);
 
   const settingErrors = {
     name: !settings.name.trim()
@@ -209,6 +220,7 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
           pass_percent: Number(settings.pass),
           duration_minutes: Number(settings.minutes),
           due_date: dueDate || null,
+          allow_retake: allowRetake,
         });
       // Về Bản nháp trước rồi mới được bỏ trống điểm; ngược lại phải đủ điểm rồi mới công khai được
       if (status === "draft") {
@@ -223,6 +235,7 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
       await refresh();
       setDrafts({});
       setEdits({});
+      setRetakeEdit(null);
       setPublishTried(false);
       toast.success(
         status === exam.status ? "Đã lưu đề thi" : status === "published" ? "Đã công khai đề thi" : "Đã chuyển về Bản nháp",
@@ -245,6 +258,7 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
           pass_percent: exam.pass_percent,
           duration_minutes: exam.duration_minutes,
           due_date: exam.due_date,
+          allow_retake: exam.allow_retake,
         });
       }
       return fillExam(exam.id);
@@ -264,7 +278,7 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
   const busy = mutation.isPending || fillMutation.isPending;
 
   function changeStatus(status: ExamStatus) {
-    if (status === exam.status || busy) return;
+    if (status === exam.status || busy || readOnly) return;
     if (status === "published" && publishErrors.length) {
       setPublishTried(true);
       return;
@@ -287,7 +301,7 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
           value={settings[key]}
           onChange={(e) => setEdits({ ...edits, [key]: unit ? digitsOnly(e.target.value) : e.target.value })}
           inputMode={unit ? "numeric" : undefined}
-          disabled={busy}
+          disabled={busy || readOnly}
           aria-invalid={!!settingErrors[key]}
           aria-describedby={settingErrors[key] ? `exam-${key}-error` : undefined}
           className={`${settingClass(!!settingErrors[key])} ${unit ? "pr-12" : ""}`}
@@ -333,6 +347,14 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
             <span className="[overflow-wrap:anywhere]">{exam.category.name}</span>
           </div>
         </div>
+        {archived ? (
+          isAdmin && (
+            <Button onClick={() => actions.restore(exam)} className="shrink-0">
+              <Icon name="refresh" className="h-4 w-4" />
+              Khôi phục
+            </Button>
+          )
+        ) : (
         <div className="flex shrink-0 gap-2">
           <Button variant="secondary" onClick={clone} disabled={actions.cloning} className="max-sm:hidden">
             <Icon name="copy" className="h-4 w-4" />
@@ -348,13 +370,40 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
             ]}
           />
         </div>
+        )}
       </div>
+
+      {readOnly && (
+        <div className="mb-4 flex items-start gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <Icon name="lock" className="mt-0.5 h-4 w-4 shrink-0" />
+          {archived ? (
+            <p className="min-w-0">
+              Đề đang nằm trong Lưu trữ
+              {exam.archived_by_name && `, ${exam.archived_by_name} xóa`} lúc {formatDateTime(exam.archived_at!)}. Người thi
+              không thấy đề này.
+            </p>
+          ) : (
+            <p className="min-w-0">
+              Đã có {exam.attempted_user_ids.length} người làm bài nên cấu hình, câu hỏi và điểm được khóa. Cần thay đổi thì{" "}
+              <button
+                type="button"
+                onClick={clone}
+                disabled={actions.cloning}
+                className="rounded font-semibold underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              >
+                nhân bản thành đề mới
+              </button>
+              . Vẫn thêm được người thi.
+            </p>
+          )}
+        </div>
+      )}
 
       <section className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <h2 className="font-semibold text-slate-900">Cấu hình</h2>
-            <p className="mt-0.5 text-sm text-slate-500">{EXAM_STATUS_HINTS[exam.status]}</p>
+            <p className="mt-0.5 text-sm text-slate-500">{archived ? "Trạng thái lúc xóa." : EXAM_STATUS_HINTS[exam.status]}</p>
           </div>
           <div
             role="radiogroup"
@@ -367,9 +416,9 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
                 type="button"
                 role="radio"
                 aria-checked={exam.status === s}
-                disabled={busy}
+                disabled={busy || (readOnly && exam.status !== s)}
                 onClick={() => changeStatus(s)}
-                className={`min-h-[2.5rem] rounded-lg px-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-wait ${
+                className={`min-h-[2.5rem] rounded-lg px-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${readOnly ? "disabled:cursor-not-allowed disabled:opacity-50" : "disabled:cursor-wait"} ${
                   exam.status === s
                     ? s === "published"
                       ? "bg-brand-700 text-white shadow-sm"
@@ -425,16 +474,19 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
               value={dueDate}
               onChange={(due) => setEdits({ ...edits, due })}
               min={toIsoDate(new Date())}
-              disabled={busy}
+              disabled={busy || readOnly}
               inputClassName="py-2"
             />
             <p className={`mt-1 text-xs ${exam.is_overdue && dueDate === exam.due_date ? "text-red-600" : "text-slate-500"}`}>
               {exam.is_overdue && dueDate === exam.due_date ? "Đã quá hạn" : "Đến hết ngày này"}
             </p>
           </div>
+          <div className="col-span-2 lg:col-span-4">
+            <ExamRetakeField value={allowRetake} onChange={setRetakeEdit} disabled={busy || readOnly} />
+          </div>
         </div>
 
-        {missingQuestions > 0 && !settingErrors.target && (
+        {!readOnly && missingQuestions > 0 && !settingErrors.target && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-4 py-2 text-sm text-amber-800">
             <span>
               Đề mới có {rows.length}/{settings.target} câu, thiếu {missingQuestions} câu.
@@ -452,10 +504,12 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-semibold text-slate-900">Người thi ({exam.candidates.length})</h2>
-          <Button variant="secondary" onClick={() => actions.editCandidates(exam)} className="!px-3 !py-2">
-            <Icon name="personnel" className="h-4 w-4" />
-            Chọn người thi
-          </Button>
+          {!archived && (
+            <Button variant="secondary" onClick={() => actions.editCandidates(exam)} className="!px-3 !py-2">
+              <Icon name="personnel" className="h-4 w-4" />
+              Chọn người thi
+            </Button>
+          )}
         </div>
         {exam.candidates.length === 0 ? (
           <p className="mt-2 text-sm text-slate-500">Chưa chọn ai được thi đề này.</p>
@@ -511,6 +565,7 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
               {showAnswers ? "Ẩn đáp án" : "Hiện đáp án"}
             </button>
           </div>
+          {!readOnly && (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -545,6 +600,7 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
               Áp dụng
             </Button>
           </form>
+          )}
         </div>
 
         <ol className="divide-y divide-slate-100">
@@ -560,7 +616,12 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
                 </div>
                 {showAnswers && <QuestionOptionList options={question.options} />}
               </div>
-              <div className="w-20 shrink-0">
+              <div className="w-20 shrink-0 text-right">
+                {readOnly ? (
+                  <span className="text-sm font-medium tabular-nums text-slate-700">
+                    {question.points === null ? "—" : `${formatPoints(question.points)} điểm`}
+                  </span>
+                ) : (
                 <input
                   value={text}
                   onChange={(e) => setDrafts({ ...drafts, [question.id]: e.target.value })}
@@ -572,6 +633,7 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
                   disabled={busy}
                   className={`w-full ${inputClass(points === undefined)}`}
                 />
+                )}
               </div>
             </li>
           ))}
@@ -589,6 +651,7 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
               onClick={() => {
                 setDrafts({});
                 setEdits({});
+                setRetakeEdit(null);
               }}
               disabled={busy}
             >

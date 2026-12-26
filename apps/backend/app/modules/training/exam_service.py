@@ -1,15 +1,25 @@
 """Ngân hàng đề thi: chọn câu hỏi ngẫu nhiên theo độ khó, bù khi thiếu, nhân bản."""
 
 import random
+import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from datetime import date
 
-from sqlalchemy import case, func, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.personnel import Employee
-from app.models.training import Exam, ExamKind, ExamQuestion, Question, QuestionDifficulty, exam_candidates
+from app.models.training import (
+    EXAM_CODE_PREFIXES,
+    Exam,
+    ExamAttempt,
+    ExamKind,
+    ExamQuestion,
+    Question,
+    QuestionDifficulty,
+    exam_candidates,
+)
 from app.models.user import User
 from app.modules.training.exam_schemas import CandidateOut, ExamSummaryOut
 from app.modules.training.service import DIFFICULTY_LABELS, content_hash
@@ -82,6 +92,31 @@ def snapshot(question: Question, position: int) -> ExamQuestion:
     )
 
 
+def search_conditions(search: str | None) -> list:
+    """Tìm đề theo mã hoặc tên, mỗi từ phải khớp."""
+    conditions = []
+    for word in (search or "").split():
+        escaped = word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        match = Exam.name.like(f"%{escaped}%")
+        for kind, prefix in EXAM_CODE_PREFIXES.items():
+            if code := re.fullmatch(rf"{prefix}(\d{{1,9}})", word, re.IGNORECASE):
+                match = or_(match, and_(Exam.kind == kind, Exam.id == int(code[1])))
+        conditions.append(match)
+    return conditions
+
+
+def lock_exam(db: Session, exam_id: int) -> None:
+    """Sửa đề, xóa đề, bắt đầu thi và xem lại bài phải chạy lần lượt trên cùng 1 đề (vd quản lý đang lưu cấu hình đúng
+    lúc có người bấm bắt đầu). GỌI TRƯỚC MỌI LẦN ĐỌC: commit để bỏ dữ liệu đã đọc trước lúc khóa, sau đó đọc gì cũng
+    là bản mới nhất. Chỉ chọn id, không join: join là 1 lần đọc xảy ra trước khi chờ được khóa."""
+    db.commit()
+    db.query(Exam.id).filter(Exam.id == exam_id).with_for_update().first()
+
+
+def attempted_user_ids(db: Session, exam_id: int) -> set[int]:
+    return {i for (i,) in db.query(ExamAttempt.user_id).filter(ExamAttempt.exam_id == exam_id).distinct()}
+
+
 def fill_questions(db: Session, exam: Exam) -> int:
     """Thêm ngẫu nhiên câu cùng danh mục chưa có trong đề cho tới đủ số câu yêu cầu; trả số câu đã thêm."""
     missing = exam.target_question_count - len(exam.questions)
@@ -124,6 +159,7 @@ def generate(
     pass_percent: int,
     duration_minutes: int,
     due_date: date,
+    allow_retake: bool,
     user_id: int,
 ) -> tuple[list[Exam], list[str]]:
     """Tạo đề (chưa commit). Danh mục không có câu nào -> ([], [])."""
@@ -150,6 +186,7 @@ def generate(
             pass_percent=pass_percent,
             duration_minutes=duration_minutes,
             due_date=due_date,
+            allow_retake=allow_retake,
             created_by_id=user_id,
             created_at=now,
             questions=[
@@ -177,6 +214,7 @@ def clone(db: Session, exam: Exam, user_id: int) -> Exam:
         pass_percent=exam.pass_percent,
         duration_minutes=exam.duration_minutes,
         due_date=exam.due_date,
+        allow_retake=exam.allow_retake,
         created_by_id=user_id,
         questions=[
             ExamQuestion(
@@ -225,6 +263,7 @@ def summaries(db: Session, exams: Iterable[Exam]) -> list[ExamSummaryOut]:
         .group_by(exam_candidates.c.exam_id)
         .all()
     )
+    attempted = {i for (i,) in db.query(ExamAttempt.exam_id).filter(ExamAttempt.exam_id.in_(ids)).distinct()}
     return [
         ExamSummaryOut(
             id=e.id,
@@ -237,6 +276,10 @@ def summaries(db: Session, exams: Iterable[Exam]) -> list[ExamSummaryOut]:
             duration_minutes=e.duration_minutes,
             due_date=e.due_date,
             is_overdue=e.is_overdue,
+            allow_retake=e.allow_retake,
+            is_locked=e.id in attempted,
+            archived_at=e.archived_at,
+            archived_by_name=display_name(e.archived_by) if e.archived_at else None,
             created_at=e.created_at,
             difficulty_counts=counts[e.id],
             question_count=sum(counts[e.id].values()),
@@ -247,6 +290,12 @@ def summaries(db: Session, exams: Iterable[Exam]) -> list[ExamSummaryOut]:
         )
         for e in exams
     ]
+
+
+def display_name(user: User | None) -> str | None:
+    if user is None:
+        return None
+    return (user.employee.full_name if user.employee else None) or user.username
 
 
 def candidate_out(user: User) -> CandidateOut:
@@ -266,6 +315,10 @@ def candidate_out(user: User) -> CandidateOut:
         start_date=employee.start_date if employee else None,
         is_active=user.is_active,
     )
+
+
+def sort_people(users: Iterable[User]) -> list[CandidateOut]:
+    return sorted((candidate_out(u) for u in users), key=lambda c: (c.full_name or c.username).casefold())
 
 
 def with_profile():

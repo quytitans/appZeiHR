@@ -4,7 +4,7 @@ import { useEffect, useState, type ClipboardEvent, type FormEvent } from "react"
 import { createDevRequest, updateDevRequest } from "@/api/devRequests";
 import { BlockingLoader } from "@/components/ui/BlockingLoader";
 import { Button } from "@/components/ui/Button";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import {
   AddImageTile,
@@ -16,9 +16,11 @@ import {
 import { getErrorDetail } from "@/lib/errors";
 import { toast } from "@/lib/toast";
 import {
+  DEV_KIND_LABELS,
   DEV_STATUS_LABELS,
   PRIORITY_LABELS,
   type DevRequest,
+  type DevRequestKind,
   type DevRequestPriority,
   type DevRequestStatus,
 } from "@/types/devRequests";
@@ -26,6 +28,22 @@ import {
 const inputClass =
   "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 disabled:bg-slate-50 disabled:text-slate-500";
 
+const KINDS = Object.keys(DEV_KIND_LABELS) as DevRequestKind[];
+const KIND_ICONS: Record<DevRequestKind, IconName> = { bug: "alert", improvement: "edit", feature: "lightbulb" };
+const PLACEHOLDERS: Record<DevRequestKind, { title: string; description: string }> = {
+  bug: {
+    title: "vd: Bấm Lưu ở bảng chấm công thì báo lỗi",
+    description: "Đang ở màn nào, làm các bước gì thì gặp lỗi.\nMàn hình báo gì, đúng ra phải thế nào.",
+  },
+  improvement: {
+    title: "vd: Danh sách nhân sự nên lọc được theo cơ sở",
+    description: "Đang ở màn nào, hiện tại thế nào, mong muốn thế nào.",
+  },
+  feature: {
+    title: "vd: Thêm chức năng xuất PDF bảng chấm công",
+    description: "Cần tính năng gì, ai dùng, dùng để làm gì.",
+  },
+};
 const PRIORITIES = Object.keys(PRIORITY_LABELS) as DevRequestPriority[];
 const STATUSES = Object.keys(DEV_STATUS_LABELS) as DevRequestStatus[];
 
@@ -73,6 +91,7 @@ export function DevRequestFormModal({
   onSaved: (message: string) => void;
 }) {
   const queryClient = useQueryClient();
+  const [kind, setKind] = useState<DevRequestKind | null>(request?.kind ?? null);
   const [title, setTitle] = useState(request?.title ?? "");
   const [description, setDescription] = useState(request?.description ?? "");
   const [priority, setPriority] = useState<DevRequestPriority>(request?.priority ?? "medium");
@@ -100,8 +119,9 @@ export function DevRequestFormModal({
   }
 
   const mutation = useMutation({
-    mutationFn: () => {
+    mutationFn: (chosenKind: DevRequestKind) => {
       const payload = {
+        kind: chosenKind,
         title: title.trim(),
         description: description.trim(),
         priority,
@@ -141,6 +161,11 @@ export function DevRequestFormModal({
       setError("Đề xuất đã được tiếp nhận xử lý, không sửa được nữa.");
       return;
     }
+    if (!kind) {
+      setError("Cần chọn loại đề xuất.");
+      document.getElementById("dev-request-kind")?.scrollIntoView({ block: "center" });
+      return;
+    }
     if (!title.trim() || !description.trim()) {
       setError("Cần nhập tiêu đề và mô tả.");
       return;
@@ -151,7 +176,7 @@ export function DevRequestFormModal({
     }
     if (mutation.isPending) return;
     setError(null);
-    mutation.mutate();
+    mutation.mutate(kind);
   }
 
   return (
@@ -171,6 +196,40 @@ export function DevRequestFormModal({
       }
     >
       <form id="dev-request-form" onSubmit={submit} onPaste={handlePaste} className="space-y-4 text-sm">
+        <fieldset id="dev-request-kind">
+          <legend className="font-medium text-slate-700">
+            Loại <span className="text-red-600">*</span>
+          </legend>
+          <div role="radiogroup" className="mt-1 grid gap-2 sm:grid-cols-3">
+            {KINDS.map((k) => {
+              const active = kind === k;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => {
+                    setKind(k);
+                    setError(null);
+                  }}
+                  className={`flex min-h-[2.75rem] items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+                    active
+                      ? k === "bug"
+                        ? "border-red-500 bg-red-50 text-red-700 ring-1 ring-inset ring-red-500"
+                        : "border-brand-700 bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-700"
+                      : `bg-white text-slate-600 hover:border-brand-400 hover:text-slate-900 ${error && !kind ? "border-red-400" : "border-slate-300"}`
+                  }`}
+                >
+                  <Icon name={KIND_ICONS[k]} className="h-4 w-4 shrink-0" />
+                  <span className="min-w-0 flex-1">{DEV_KIND_LABELS[k]}</span>
+                  {active && <Icon name="check" className="h-4 w-4 shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
         <label className="block">
           <span className="font-medium text-slate-700">
             Tiêu đề <span className="text-red-600">*</span>
@@ -179,22 +238,21 @@ export function DevRequestFormModal({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             maxLength={255}
-            autoFocus
-            placeholder="vd: Thêm chức năng xuất PDF bảng chấm công"
+            placeholder={PLACEHOLDERS[kind ?? "feature"].title}
             className={`${inputClass} mt-1`}
           />
         </label>
 
         <label className="block">
           <span className="font-medium text-slate-700">
-            Mô tả chức năng cần sửa / bổ sung <span className="text-red-600">*</span>
+            {kind === "bug" ? "Mô tả lỗi" : "Mô tả chức năng cần sửa / bổ sung"} <span className="text-red-600">*</span>
           </span>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={7}
             maxLength={10000}
-            placeholder={"Đang ở màn nào, hiện tại thế nào, mong muốn thế nào.\nNếu là lỗi: các bước làm để gặp lỗi."}
+            placeholder={PLACEHOLDERS[kind ?? "improvement"].description}
             className={`${inputClass} mt-1 resize-y`}
           />
         </label>

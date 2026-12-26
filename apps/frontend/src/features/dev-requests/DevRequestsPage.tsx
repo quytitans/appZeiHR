@@ -24,10 +24,13 @@ import { getErrorDetail } from "@/lib/errors";
 import { toast } from "@/lib/toast";
 import { useAuthStore } from "@/store/authStore";
 import {
+  DEV_KIND_LABELS,
+  DEV_KIND_SHORT_LABELS,
   DEV_STATUS_LABELS,
   PRIORITY_LABELS,
   type DevRequest,
   type DevRequestCounts,
+  type DevRequestKind,
   type DevRequestPriority,
   type DevRequestSortField,
   type DevRequestStatus,
@@ -36,6 +39,7 @@ import {
 
 const STATUSES = Object.keys(DEV_STATUS_LABELS) as DevRequestStatus[];
 const PRIORITIES = Object.keys(PRIORITY_LABELS) as DevRequestPriority[];
+const KINDS = Object.keys(DEV_KIND_LABELS) as DevRequestKind[];
 const PAGE_SIZES = [10, 20, 50];
 const SORT_FIELDS: DevRequestSortField[] = ["created_at", "updated_at", "title", "sender", "priority", "status"];
 /** Cột mới bấm lần đầu: ngày / ưu tiên giảm dần (mới nhất, cao nhất trước), cột chữ tăng dần */
@@ -71,6 +75,20 @@ function PriorityBadge({ priority }: { priority: DevRequestPriority }) {
     >
       {priority === "high" && <span className="h-1.5 w-1.5 rounded-full bg-red-500" />}
       {PRIORITY_LABELS[priority]}
+    </span>
+  );
+}
+
+/** Đề xuất cũ chưa có loại thì không hiện nhãn */
+function KindBadge({ kind }: { kind: DevRequestKind | null }) {
+  if (!kind) return null;
+  return (
+    <span
+      className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${
+        kind === "bug" ? "bg-white text-red-700 ring-red-200" : "bg-white text-brand-700 ring-brand-200"
+      }`}
+    >
+      {DEV_KIND_SHORT_LABELS[kind]}
     </span>
   );
 }
@@ -172,6 +190,8 @@ export function DevRequestsPage() {
   const status = statusTab === "all" ? undefined : statusTab;
   const priorityParam = searchParams.get("priority") as DevRequestPriority | null;
   const priority = priorityParam && PRIORITIES.includes(priorityParam) ? priorityParam : undefined;
+  const kindParam = searchParams.get("kind") as DevRequestKind | null;
+  const kind = kindParam && KINDS.includes(kindParam) ? kindParam : undefined;
   const isIsoDate = (v: string | null) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
   const dateFrom = isIsoDate(searchParams.get("from")) ? searchParams.get("from")! : "";
   const dateTo = isIsoDate(searchParams.get("to")) ? searchParams.get("to")! : "";
@@ -223,6 +243,7 @@ export function DevRequestsPage() {
           search: req.title,
           // Xem ở tab "Tất cả" để đề xuất đã xong / bị từ chối vẫn hiện
           status: defaultTab === "all" ? undefined : "all",
+          kind: undefined,
           priority: undefined,
           from: undefined,
           to: undefined,
@@ -278,6 +299,7 @@ export function DevRequestsPage() {
       {
         search: searchFromUrl,
         status,
+        kind,
         priority,
         dateFrom,
         dateTo,
@@ -291,6 +313,7 @@ export function DevRequestsPage() {
       listDevRequests({
         search: searchFromUrl || undefined,
         status,
+        kind,
         priority,
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
@@ -355,7 +378,7 @@ export function DevRequestsPage() {
     rejected: 0,
   };
   const hasDateFilter = !!(dateFrom || dateTo);
-  const hasFilter = !!(searchFromUrl || priority || hasDateFilter || statusTab !== "all");
+  const hasFilter = !!(searchFromUrl || kind || priority || hasDateFilter || statusTab !== "all");
   function handleSortChange(field: DevRequestSortField) {
     const nextDir =
       field === sortBy ? (sortDir === "asc" ? "desc" : "asc") : DESC_FIRST.includes(field) ? "desc" : "asc";
@@ -525,11 +548,24 @@ export function DevRequestsPage() {
             </div>
             <FilterButton
               open={showFilters}
-              count={[priority, hasDateFilter].filter(Boolean).length}
+              count={[kind, priority, hasDateFilter].filter(Boolean).length}
               onClick={() => setShowFilters((v) => !v)}
             />
             </div>
             <div className={filterPanelClass(showFilters)}>
+            <select
+              value={kind ?? ""}
+              onChange={(e) => updateParams({ kind: e.target.value || undefined, page: undefined })}
+              aria-label="Lọc theo loại đề xuất"
+              className={`${selectClass} min-w-0 sm:w-44`}
+            >
+              <option value="">Mọi loại</option>
+              {KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {DEV_KIND_SHORT_LABELS[k]}
+                </option>
+              ))}
+            </select>
             <select
               value={priority ?? ""}
               onChange={(e) =>
@@ -560,7 +596,7 @@ export function DevRequestsPage() {
                 });
               }}
               aria-label="Sắp xếp"
-              className={`${selectClass} md:hidden`}
+              className={`${selectClass} max-sm:col-span-2 md:hidden`}
             >
               <option value="created_at:desc">Mới gửi trước</option>
               <option value="created_at:asc">Cũ nhất trước</option>
@@ -636,7 +672,7 @@ export function DevRequestsPage() {
                 <Icon name="lightbulb" className="h-6 w-6" />
               </span>
               <p className="mt-3 text-sm text-slate-500">
-                {statusTab === "open" && !searchFromUrl && !priority && !hasDateFilter
+                {statusTab === "open" && !searchFromUrl && !kind && !priority && !hasDateFilter
                   ? 'Không còn đề xuất nào cần xử lý. Xem tab "Tất cả" để thấy các đề xuất đã xong.'
                   : hasFilter
                     ? "Không có đề xuất phù hợp bộ lọc."
@@ -655,7 +691,7 @@ export function DevRequestsPage() {
                   <thead className="bg-brand-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
                     <tr>
                       <th className="w-12 px-3 py-2 text-center">STT</th>
-                      <th className="px-3 py-2">
+                      <th className="min-w-[12rem] px-3 py-2">
                         <SortHeader label="Đề xuất" field="title" {...sortProps} />
                       </th>
                       {isAdmin && (
@@ -694,6 +730,11 @@ export function DevRequestsPage() {
                             <ImageCount count={req.images.length} />
                           </button>
                           <p className="mt-0.5 line-clamp-2 text-slate-500">{req.description}</p>
+                          {req.kind && (
+                            <span className="mt-1 block">
+                              <KindBadge kind={req.kind} />
+                            </span>
+                          )}
                           {req.reject_reason && <RejectReason reason={req.reject_reason} />}
                         </td>
                         {isAdmin && (
@@ -746,7 +787,8 @@ export function DevRequestsPage() {
                       </p>
                     )}
                     <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <KindBadge kind={req.kind} />
                         {statusCell(req)}
                         <span className="text-xs text-slate-400">{formatDateTime(req.created_at)}</span>
                       </div>
@@ -814,6 +856,7 @@ export function DevRequestsPage() {
             <div>
               <h3 className="text-base font-semibold text-slate-900">{viewing.title}</h3>
               <div className="mt-2 flex flex-wrap items-center gap-2">
+                <KindBadge kind={viewing.kind} />
                 <PriorityBadge priority={viewing.priority} />
                 <StatusBadge status={viewing.status} />
               </div>

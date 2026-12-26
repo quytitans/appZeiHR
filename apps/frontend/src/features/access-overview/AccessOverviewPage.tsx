@@ -11,6 +11,7 @@ import {
   DOCUMENT_ACCESS_ITEMS,
   MODULE_ACCESS_ITEMS,
   PERSONNEL_ACCESS_ITEMS,
+  TRAINING_ACCESS_ITEMS,
   type AccessKeyItem,
 } from "@/config/accessRegistry";
 import {
@@ -258,6 +259,7 @@ export function AccessOverviewPage() {
   const moduleRows = keyRows(MODULE_ACCESS_ITEMS);
   const personnelRows = keyRows(PERSONNEL_ACCESS_ITEMS.filter((i) => i.key !== "personnel"));
   const documentKeyRows = keyRows(DOCUMENT_ACCESS_ITEMS);
+  const trainingKeyRows = keyRows(TRAINING_ACCESS_ITEMS);
   const groupRows = (data?.groups ?? []).filter((g) => matchesText(g.name) && matchesFilter(g.rule));
   // Mọi tài liệu ở đây vốn đã khác mặc định; bộ lọc "Đang chặn" ẩn cả mục (tài liệu không có Chặn tất cả)
   const documentRows = (data?.documents ?? []).filter((d) => matchesText(d.title, d.group_name));
@@ -415,6 +417,15 @@ export function AccessOverviewPage() {
                 count={documentKeyRows.length}
               >
                 {keySection(documentKeyRows)}
+              </Section>
+
+              <Section
+                title="Đào tạo nội bộ - quyền phụ"
+                description="Chỉ có tác dụng với người đang có quyền quản lý Đào tạo nội bộ."
+                icon="training"
+                count={trainingKeyRows.length}
+              >
+                {keySection(trainingKeyRows)}
               </Section>
 
               <Section

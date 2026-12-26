@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from app.common.dates import today_vn
 from app.models.personnel import EmployeeStatus, PositionLevel
 from app.models.training import ExamKind, ExamStatus, QuestionDifficulty, QuestionType
+from app.modules.system_logs.schemas import UtcDateTime
 from app.modules.training.schemas import QuestionCategoryOut, QuestionOptionOut
 
 # Khớp EXAM_LIMITS ở apps/frontend/src/types/exam.ts - sửa thì sửa cả 2
@@ -33,6 +34,7 @@ class ExamGenerateIn(BaseModel):
     pass_percent: PassPercent
     duration_minutes: Duration
     due_date: date
+    allow_retake: bool = False
 
     @model_validator(mode="after")
     def _has_question(self):
@@ -58,6 +60,7 @@ class ExamSettingsIn(BaseModel):
     pass_percent: PassPercent
     duration_minutes: Duration
     due_date: date | None
+    allow_retake: bool
 
 
 class ExamSummaryOut(BaseModel):
@@ -71,7 +74,13 @@ class ExamSummaryOut(BaseModel):
     duration_minutes: int
     due_date: date | None
     is_overdue: bool
+    allow_retake: bool
+    # Đã có người làm bài: không đổi cấu hình, câu hỏi, điểm được nữa
+    is_locked: bool
     created_at: datetime
+    # Khác NULL = đang nằm trong Lưu trữ
+    archived_at: UtcDateTime | None
+    archived_by_name: str | None
     difficulty_counts: dict[QuestionDifficulty, int]
     question_count: int
     # Số câu đề phải có, question_count ít hơn = đề đang thiếu câu
@@ -80,6 +89,12 @@ class ExamSummaryOut(BaseModel):
     total_points: float
     unscored_count: int
     candidate_count: int
+
+
+class ExamArchiveInfoOut(BaseModel):
+    item_count: int
+    is_restricted: bool
+    is_blocked: bool
 
 
 class ExamPage(BaseModel):
@@ -124,6 +139,8 @@ class CandidateOut(BaseModel):
 class ExamDetailOut(ExamSummaryOut):
     questions: list[ExamQuestionOut]
     candidates: list[CandidateOut]
+    # Người đã làm bài: không bỏ khỏi danh sách thi được
+    attempted_user_ids: list[int]
 
 
 class ExamPointIn(BaseModel):

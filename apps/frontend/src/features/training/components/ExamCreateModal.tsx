@@ -9,6 +9,7 @@ import { DateInput, toIsoDate } from "@/components/ui/DateInput";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { DifficultyBadge } from "@/features/training/components/DifficultyBadge";
+import { ExamRetakeField } from "@/features/training/components/ExamRetakeField";
 import { getErrorDetail } from "@/lib/errors";
 import { toast } from "@/lib/toast";
 import {
@@ -41,6 +42,7 @@ export function ExamCreateModal({ onClose }: { onClose: () => void }) {
   const [passPercent, setPassPercent] = useState(String(DEFAULT_PASS_PERCENT));
   const [minutes, setMinutes] = useState(String(DEFAULT_MINUTES));
   const [dueDate, setDueDate] = useState("");
+  const [allowRetake, setAllowRetake] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [result, setResult] = useState<ExamGenerateResult | null>(null);
 
@@ -97,6 +99,7 @@ export function ExamCreateModal({ onClose }: { onClose: () => void }) {
         pass_percent: Number(passPercent),
         duration_minutes: Number(minutes),
         due_date: dueDate,
+        allow_retake: allowRetake,
       }),
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: EXAMS_KEY });
@@ -321,6 +324,7 @@ export function ExamCreateModal({ onClose }: { onClose: () => void }) {
           />
           {errorText("due") || <p className="mt-1 text-xs text-slate-500">Làm được đến hết ngày này.</p>}
         </div>
+        <ExamRetakeField value={allowRetake} onChange={setAllowRetake} />
       </form>
     </Modal>
   );

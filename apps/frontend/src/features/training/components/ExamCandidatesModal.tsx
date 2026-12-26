@@ -71,7 +71,10 @@ export function ExamCandidatesModal({ exam, onClose }: { exam: ExamSummary; onCl
     const eligible = new Set(options.map((c) => c.id));
     return new Set((detail.data?.candidates ?? []).map((c) => c.id).filter((id) => eligible.has(id)));
   }, [options, detail.data]);
-  const dropped = (detail.data?.candidates.length ?? 0) - saved.size;
+  // Đã làm bài thì không bỏ ra được (backend cũng luôn giữ lại)
+  const attempted = useMemo(() => new Set(detail.data?.attempted_user_ids ?? []), [detail.data]);
+  const dropped = (detail.data?.candidates ?? []).filter((c) => !saved.has(c.id) && !attempted.has(c.id)).length;
+  const fixed = (id: number) => attempted.has(id) && saved.has(id);
   const selected = edited ?? saved;
 
   const departments = useMemo(() => groupBy(options, (c) => c.department_id, (c) => c.department_name), [options]);
@@ -106,6 +109,7 @@ export function ExamCandidatesModal({ exam, onClose }: { exam: ExamSummary; onCl
   }
 
   function toggle(id: number) {
+    if (fixed(id)) return;
     const next = new Set(selected);
     if (!next.delete(id)) next.add(id);
     setEdited(next);
@@ -114,8 +118,8 @@ export function ExamCandidatesModal({ exam, onClose }: { exam: ExamSummary; onCl
   function toggleVisible() {
     const next = new Set(selected);
     for (const c of visible) {
-      if (allVisible) next.delete(c.id);
-      else next.add(c.id);
+      if (!allVisible) next.add(c.id);
+      else if (!fixed(c.id)) next.delete(c.id);
     }
     setEdited(next);
   }
@@ -199,29 +203,29 @@ export function ExamCandidatesModal({ exam, onClose }: { exam: ExamSummary; onCl
           <div className={`mt-2 ${filterPanelClass(showFilters).replace("sm:contents", "sm:grid sm:grid-cols-3")}`}>
             {filterSelect(
               "department",
-              "Tất cả cơ sở / phòng ban",
+              "Cơ sở, phòng",
               departments.map((d) => ({ value: String(d.id), label: `${d.label} (${d.count})` })),
             )}
             {filterSelect(
               "position",
-              "Tất cả chức danh",
+              "Chức danh",
               positions.map((p) => ({ value: String(p.id), label: `${p.label} (${p.count})` })),
             )}
             {filterSelect(
               "level",
-              "Tất cả Zei Level",
+              "Zei Level",
               POSITION_LEVELS.map((l) => ({ value: l, label: POSITION_LEVEL_LABELS[l] })),
             )}
-            {filterSelect("status", "Tất cả trạng thái", [
+            {filterSelect("status", "Trạng thái", [
               { value: "active", label: STATUS_LABELS.active },
               { value: "probation", label: STATUS_LABELS.probation },
             ])}
             {filterSelect(
               "seniority",
-              "Tất cả thâm niên",
+              "Thâm niên",
               Object.entries(SENIORITY).map(([value, { label }]) => ({ value, label })),
             )}
-            {filterSelect("picked", "Đã chọn và chưa chọn", [
+            {filterSelect("picked", "Đã / chưa chọn", [
               { value: "yes", label: "Đã chọn" },
               { value: "no", label: "Chưa chọn" },
             ])}
@@ -260,12 +264,14 @@ export function ExamCandidatesModal({ exam, onClose }: { exam: ExamSummary; onCl
                       type="checkbox"
                       checked={selected.has(c.id)}
                       onChange={() => toggle(c.id)}
+                      disabled={fixed(c.id)}
                       className={`${checkboxClass} shrink-0`}
                     />
                     <span className="min-w-0 flex-1 sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] sm:gap-3">
                       <span className="block truncate text-sm text-slate-900">
                         {candidateName(c)}
                         {c.full_name && <span className="text-slate-400"> · {c.username}</span>}
+                        {fixed(c.id) && <span className="text-xs text-slate-500"> · Đã làm bài</span>}
                       </span>
                       <span className="hidden truncate text-sm text-slate-600 sm:block">{c.position_title ?? "—"}</span>
                       <span className="hidden truncate text-sm text-slate-600 sm:block">{c.department_name ?? "—"}</span>

@@ -2,12 +2,13 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.models.dev_request import DevRequestPriority, DevRequestStatus
+from app.models.dev_request import DevRequestKind, DevRequestPriority, DevRequestStatus
 
 
 class DevRequestIn(BaseModel):
     """Gửi / sửa đề xuất. status chỉ System Admin được đặt (người khác gửi lên bị bỏ qua)."""
 
+    kind: DevRequestKind
     title: str = Field(max_length=255)
     description: str = Field(max_length=10000)
     priority: DevRequestPriority = DevRequestPriority.MEDIUM
@@ -43,6 +44,7 @@ class DevRequestOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    kind: DevRequestKind | None
     title: str
     description: str
     priority: DevRequestPriority

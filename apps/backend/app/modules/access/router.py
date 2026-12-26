@@ -4,10 +4,11 @@ from sqlalchemy.orm import Session
 
 from app.common.access import (
     ACCESS_ADMIN_ROLES,
+    CONFIGURABLE_KEYS,
     DOCUMENT_GROUP_DEFAULT_KEY,
-    SUB_PERMISSION_KEYS,
     MANAGED_MODULE_KEYS,
     MODULE_KEYS,
+    OPEN_MODULE_KEYS,
     default_positions,
     get_all_module_access,
     get_blocked_modules,
@@ -111,7 +112,7 @@ def get_access_overview(db: Session = Depends(get_db)):
                 *access.get(key, (set(), set())), key in blocked, [p.id for p in default_positions(db, key)]
             ),
         )
-        for key in (*MODULE_KEYS, *SUB_PERMISSION_KEYS)
+        for key in CONFIGURABLE_KEYS
     ]
 
     group_default = [p.id for p in default_positions(db, DOCUMENT_GROUP_DEFAULT_KEY)]
@@ -191,8 +192,8 @@ def list_visible_modules(db: Session = Depends(get_db), current_user: User = Dep
     return [
         VisibleModuleOut(
             key=key,
-            is_restricted=bool(pos or usr),
-            is_blocked=key in blocked,
+            is_restricted=key not in OPEN_MODULE_KEYS and bool(pos or usr),
+            is_blocked=key not in OPEN_MODULE_KEYS and key in blocked,
             can_manage=key in MANAGED_MODULE_KEYS and module_granted(current_user, key, pos, usr, key in blocked),
         )
         for key, (pos, usr) in access.items()
@@ -201,7 +202,7 @@ def list_visible_modules(db: Session = Depends(get_db), current_user: User = Dep
 
 
 def _check_module_key(module_key: str) -> None:
-    if module_key not in MODULE_KEYS and module_key not in SUB_PERMISSION_KEYS:
+    if module_key not in CONFIGURABLE_KEYS:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy chức năng")
 
 

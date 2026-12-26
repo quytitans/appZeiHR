@@ -49,6 +49,7 @@ export type IconName =
   | "activity"
   | "server"
   | "trophy"
+  | "home"
   | "logout";
 
 const paths: Record<IconName, JSX.Element> = {
@@ -65,6 +66,12 @@ const paths: Record<IconName, JSX.Element> = {
       <path d="M6 3.5h8.5L19 8v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" />
       <path d="M14.5 3.5V8H19" />
       <path d="M8.25 12.5h7.5M8.25 15.5h7.5M8.25 9.5h3" />
+    </>
+  ),
+  home: (
+    <>
+      <path d="M4 11.2 12 4.5l8 6.7V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-7.8Z" />
+      <path d="M9.75 20v-5.5h4.5V20" />
     </>
   ),
   benefits: (

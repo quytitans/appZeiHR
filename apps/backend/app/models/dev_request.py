@@ -8,6 +8,12 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base_class import Base, TimestampMixin
 
 
+class DevRequestKind(str, enum.Enum):
+    BUG = "bug"  # lỗi
+    IMPROVEMENT = "improvement"  # cải tiến cái đang có
+    FEATURE = "feature"  # tính năng mong muốn có thêm
+
+
 class DevRequestPriority(str, enum.Enum):
     LOW = "low"
     MEDIUM = "medium"
@@ -25,6 +31,8 @@ class DevRequest(TimestampMixin, Base):
     __tablename__ = "dev_requests"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # NULL = đề xuất gửi trước khi có phân loại
+    kind: Mapped[DevRequestKind | None] = mapped_column(Enum(DevRequestKind), nullable=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     priority: Mapped[DevRequestPriority] = mapped_column(

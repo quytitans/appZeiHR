@@ -1,7 +1,7 @@
 """Seed phân quyền MẶC ĐỊNH cho mọi chỗ có nút Phân quyền: chỉ System Admin (vốn luôn có quyền) + chức danh CEO.
 
-Áp cho: mọi chức năng chính ở trang chủ (MODULE_KEYS), mọi quyền phụ (SUB_PERMISSION_KEYS: upload / Lưu trữ
-tài liệu, chi tiết / file / xuất Excel hồ sơ nhân sự) và mọi nhóm nghiệp vụ Tài liệu văn bản ban hành.
+Áp cho: mọi quyền theo mã (CONFIGURABLE_KEYS: chức năng chính trừ Tài liệu văn bản ban hành, và quyền phụ: upload /
+Lưu trữ tài liệu, chi tiết / file / xuất Excel hồ sơ nhân sự, Lưu trữ đề thi) và mọi nhóm nghiệp vụ Tài liệu văn bản ban hành.
 Từng tài liệu riêng lẻ không đụng tới: mặc định của tài liệu là "theo nhóm".
 Bảng mặc định nằm ở DEFAULT_POSITION_TITLES (app/common/access.py) - nút "Reset về mặc định" dùng cùng bảng đó.
 
@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import Session
 
-from app.common.access import DEFAULT_POSITION_TITLES, DOCUMENT_GROUP_DEFAULT_KEY, MODULE_KEYS, SUB_PERMISSION_KEYS
+from app.common.access import CONFIGURABLE_KEYS, DEFAULT_POSITION_TITLES, DOCUMENT_GROUP_DEFAULT_KEY
 from app.db.base import Base  # noqa: F401 - nạp toàn bộ model registry trước khi query
 from app.db.session import SessionLocal
 from app.models.access import module_access_positions, module_access_users, module_blocks
@@ -60,7 +60,7 @@ def _key_is_configured(db: Session, key: str) -> bool:
 def apply_access_defaults(db: Session, reset_all: bool = False) -> tuple[int, int]:
     """Trả về (số quyền theo mã đã đặt, số nhóm đã đặt). Không commit - người gọi commit."""
     keys_done = 0
-    for key in (*MODULE_KEYS, *SUB_PERMISSION_KEYS):
+    for key in CONFIGURABLE_KEYS:
         if not reset_all and _key_is_configured(db, key):
             continue
         positions = _default_positions(db, key)

@@ -1,19 +1,29 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 
-import { listMyExams, MY_EXAMS_KEY } from "@/api/exams";
+import { ACCESS_ADMIN_ROLES } from "@/api/access";
+import { EXAM_ARCHIVE_INFO_KEY, getExamArchiveInfo, listMyExams, MY_EXAMS_KEY } from "@/api/exams";
 import { PageShell } from "@/components/layout/PageShell";
+import { AccessButton } from "@/components/ui/AccessButton";
 import { AppTile } from "@/components/ui/AppTile";
 import { FeatureCard } from "@/components/ui/FeatureCard";
 import { Icon } from "@/components/ui/Icon";
+import { KeyAccessModal } from "@/components/ui/KeyAccessModal";
+import { findAccessItem } from "@/config/accessRegistry";
 import { MyExams } from "@/features/training/components/MyExams";
 import { TRAINING_SECTIONS } from "@/features/training/trainingSections";
 import { useCanManageTraining } from "@/features/training/useCanManageTraining";
+import { useAuthStore } from "@/store/authStore";
 
 /** Người quản lý: các chức năng quản lý + đề thi của mình (nếu có). Người khác: chỉ đề thi của mình. */
 export function TrainingPage() {
   const canManage = useCanManageTraining();
   const { data: exams, isLoading, isError } = useQuery({ queryKey: MY_EXAMS_KEY, queryFn: listMyExams, staleTime: 0 });
+  const isAdmin = useAuthStore((state) => !!state.user && ACCESS_ADMIN_ROLES.includes(state.user.role));
+  // null = không có quyền xem Lưu trữ -> không hiện ô này
+  const { data: archive } = useQuery({ queryKey: EXAM_ARCHIVE_INFO_KEY, queryFn: getExamArchiveInfo, enabled: canManage });
+  const [accessOpen, setAccessOpen] = useState(false);
 
   return (
     <PageShell>
@@ -39,6 +49,9 @@ export function TrainingPage() {
               {TRAINING_SECTIONS.map((section) => (
                 <AppTile key={section.path} icon={section.icon} label={section.shortTitle} to={section.path} />
               ))}
+              {archive && (
+                <AppTile icon="trash" tone="amber" label="Lưu trữ" to="/training/exams/archive" badge={archive.item_count} />
+              )}
             </div>
             <div className="hidden gap-5 sm:grid sm:grid-cols-2 lg:grid-cols-3">
               {TRAINING_SECTIONS.map((section) => (
@@ -50,6 +63,26 @@ export function TrainingPage() {
                   to={section.path}
                 />
               ))}
+              {archive && (
+                <FeatureCard
+                  icon="trash"
+                  tone="amber"
+                  title="Lưu trữ"
+                  description="Các đề thi đã xóa, kết quả vẫn còn."
+                  to="/training/exams/archive"
+                  actionLabel={`${archive.item_count} đề thi`}
+                  footerAction={
+                    isAdmin && (
+                      <AccessButton
+                        restricted={archive.is_restricted}
+                        blocked={archive.is_blocked}
+                        defaultTitle="Chỉ Quản trị hệ thống được xem"
+                        onClick={() => setAccessOpen(true)}
+                      />
+                    )
+                  }
+                />
+              )}
             </div>
           </>
         )}
@@ -73,6 +106,9 @@ export function TrainingPage() {
           </section>
         )}
       </div>
+      {accessOpen && (
+        <KeyAccessModal item={findAccessItem("training-archive")!} onClose={() => setAccessOpen(false)} />
+      )}
     </PageShell>
   );
 }

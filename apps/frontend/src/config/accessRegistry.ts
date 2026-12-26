@@ -96,10 +96,25 @@ export const DOCUMENT_ACCESS_ITEMS: AccessKeyItem[] = [
   },
 ];
 
+/** Quyền phụ của Đào tạo nội bộ (nút Phân quyền ở thẻ và trang Lưu trữ đề thi) */
+export const TRAINING_ACCESS_ITEMS: AccessKeyItem[] = [
+  {
+    key: "training-archive",
+    icon: "trash",
+    title: "Xem Lưu trữ đề thi",
+    description: "Xem các đề thi đã xóa. Khôi phục vẫn chỉ Quản trị hệ thống.",
+    note: "Chỉ có tác dụng với người đang có quyền quản lý Đào tạo nội bộ.",
+    adminOnlyByDefault: true,
+    action: "xem",
+    path: "/training",
+    invalidateKeys: [["exam-archive-info"]],
+  },
+];
+
 const TRAINING_NOTE = "Người không được chọn vẫn vào được Đào tạo nội bộ nhưng chỉ thấy đề thi được giao cho mình.";
 
-/** Chức năng chính ở trang chủ (mỗi thẻ có nút Phân quyền). "personnel" dùng chung mục với Hồ sơ nhân sự. */
-export const MODULE_ACCESS_ITEMS: AccessKeyItem[] = MODULES.map((m) => {
+/** Chức năng chính ở trang chủ có nút Phân quyền (trừ mục openToAll). "personnel" dùng chung mục với Hồ sơ nhân sự. */
+export const MODULE_ACCESS_ITEMS: AccessKeyItem[] = MODULES.filter((m) => !m.openToAll).map((m) => {
   const personnel = PERSONNEL_ACCESS_ITEMS.find((p) => p.key === m.key);
   if (personnel) return { ...personnel, title: m.title, icon: m.icon };
   if (m.key === "training") {
@@ -129,5 +144,5 @@ export const MODULE_ACCESS_ITEMS: AccessKeyItem[] = MODULES.map((m) => {
 
 /** Mục theo mã -> cấu hình (để popup ở mọi nơi dùng cùng thông số) */
 export function findAccessItem(key: string): AccessKeyItem | undefined {
-  return [...MODULE_ACCESS_ITEMS, ...PERSONNEL_ACCESS_ITEMS, ...DOCUMENT_ACCESS_ITEMS].find((i) => i.key === key);
+  return [...MODULE_ACCESS_ITEMS, ...PERSONNEL_ACCESS_ITEMS, ...DOCUMENT_ACCESS_ITEMS, ...TRAINING_ACCESS_ITEMS].find((i) => i.key === key);
 }

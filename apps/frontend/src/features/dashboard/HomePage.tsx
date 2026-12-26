@@ -20,8 +20,6 @@ const EMPTY: string[] = [];
 const ADMIN_LINKS = [
   {
     icon: "shield",
-    // Khác icon ô "Quản trị" (cũng hình khiên) để không nhầm trên lưới icon
-    tileIcon: "key",
     title: "Quản lý phân quyền",
     shortTitle: "Phân quyền",
     description: "Xem và sửa hiện trạng phân quyền của mọi chức năng, nhóm và tài liệu ở cùng một nơi.",
@@ -29,7 +27,6 @@ const ADMIN_LINKS = [
   },
   {
     icon: "history",
-    tileIcon: "history",
     title: "Nhật ký lỗi",
     shortTitle: "Nhật ký lỗi",
     description: "Mọi lỗi xảy ra trong hệ thống: lỗi gì, ở đâu, ai gặp và cách xử lý. Lưu 6 tháng gần nhất.",
@@ -37,7 +34,6 @@ const ADMIN_LINKS = [
   },
   {
     icon: "activity",
-    tileIcon: "activity",
     title: "Tình trạng hệ thống",
     shortTitle: "Tình trạng",
     description: "Kết nối, dung lượng còn lại của máy chủ và Google Drive, sao lưu dữ liệu: đang tốt hay cần xử lý.",
@@ -92,7 +88,7 @@ export function HomePage() {
         onToggle: () => toggleFavorite(userKey, mod.key),
       }}
       footerAction={
-        canManageAccess ? accessButton(mod) : undefined
+        canManageAccess && !mod.openToAll ? accessButton(mod) : undefined
       }
     />
   );
@@ -147,7 +143,7 @@ export function HomePage() {
               <h2 className="mb-3 pl-1 pt-1 text-sm font-semibold text-slate-900">Quản trị</h2>
               <div className="grid grid-cols-4 gap-x-1 gap-y-3">
                 {ADMIN_LINKS.map((link) => (
-                  <AppTile key={link.path} icon={link.tileIcon} label={link.shortTitle} to={link.path} />
+                  <AppTile key={link.path} icon={link.icon} label={link.shortTitle} to={link.path} />
                 ))}
               </div>
             </section>
@@ -257,7 +253,7 @@ export function HomePage() {
                     <Icon name="star" className={`h-3.5 w-3.5 ${starred ? "fill-current" : ""}`} />
                     {starred ? "Đang ghim đầu" : "Ghim lên đầu"}
                   </button>
-                  {canManageAccess && accessButton(mod)}
+                  {canManageAccess && !mod.openToAll && accessButton(mod)}
                 </>
               ),
             };

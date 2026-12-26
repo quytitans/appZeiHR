@@ -1,8 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
 import { Link, useParams } from "react-router-dom";
 
-import { getMyExam, MY_EXAMS_KEY, myExamKey, startMyExam } from "@/api/exams";
+import { getMyExam, myExamKey } from "@/api/exams";
 import { PageShell } from "@/components/layout/PageShell";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -10,8 +10,8 @@ import { DocumentsLoginRequired } from "@/features/documents/components/Document
 import { formatViDate } from "@/components/ui/DateInput";
 import { ExamResultView } from "@/features/training/components/ExamResultView";
 import { ExamRunner } from "@/features/training/components/ExamRunner";
+import { useStartExam } from "@/features/training/useStartExam";
 import { getErrorDetail } from "@/lib/errors";
-import { toast } from "@/lib/toast";
 import { useAuthStore } from "@/store/authStore";
 import type { MyExamDetail } from "@/types/exam";
 
@@ -38,10 +38,17 @@ export function TakeExamPage() {
 
   // Hết phiên đăng nhập giữa bài: đăng nhập xong quay lại đúng trang này, câu trả lời đã lưu vẫn còn
   if (!token) return <DocumentsLoginRequired icon="exam" message="Bạn cần đăng nhập để làm bài thi." />;
-  if (data?.result) return <ExamResultView exam={data} result={data.result} />;
+  // Đang thi lại thì đã có kết quả lần trước: phải xét đang làm bài trước
   if (data?.in_progress) {
-    return <ExamRunner key={data.id} exam={data} deadline={dataUpdatedAt + (data.remaining_seconds ?? 0) * 1000} />;
+    return (
+      <ExamRunner
+        key={`${data.id}-${data.attempt_no}`}
+        exam={data}
+        deadline={dataUpdatedAt + (data.remaining_seconds ?? 0) * 1000}
+      />
+    );
   }
+  if (data?.result) return <ExamResultView exam={data} result={data.result} />;
 
   return (
     <PageShell>
@@ -66,18 +73,7 @@ export function TakeExamPage() {
 }
 
 function ExamIntro({ exam }: { exam: MyExamDetail }) {
-  const queryClient = useQueryClient();
-  const start = useMutation({
-    mutationFn: () => startMyExam(exam.id),
-    onSuccess: (detail) => {
-      queryClient.setQueryData(myExamKey(exam.id), detail);
-      queryClient.invalidateQueries({ queryKey: MY_EXAMS_KEY });
-    },
-    onError: (err) => {
-      queryClient.invalidateQueries({ queryKey: myExamKey(exam.id) }); // vd vừa quá hạn
-      toast.error(getErrorDetail(err) ?? "Không bắt đầu được bài thi. Kiểm tra mạng rồi thử lại.");
-    },
-  });
+  const start = useStartExam(exam.id);
 
   const facts = [
     { label: "Số câu", value: String(exam.question_count) },
@@ -101,11 +97,12 @@ function ExamIntro({ exam }: { exam: MyExamDetail }) {
       <div className="p-5">
         <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-600">
           {exam.due_date && <li>Bắt đầu chậm nhất trong ngày {formatViDate(exam.due_date)}.</li>}
-          <li>Mỗi người chỉ được thi 1 lần.</li>
+          <li>{exam.allow_retake ? "Được thi lại tới khi hết hạn, lấy kết quả cao nhất." : "Mỗi người chỉ được thi 1 lần."}</li>
           <li>Bấm bắt đầu là tính giờ. Thoát ra giữa chừng, đồng hồ vẫn chạy.</li>
           <li>Câu trả lời tự lưu, mở lại là làm tiếp được khi còn giờ.</li>
           <li>Hết giờ, bài tự nộp với các câu đã trả lời.</li>
           <li>Câu có nhiều đáp án phải chọn đủ và đúng hết mới tính điểm.</li>
+          <li>Số lần rời màn hình làm bài được ghi lại để người quản lý tham khảo.</li>
         </ul>
         {exam.is_overdue ? (
           <p className="mt-5 flex min-h-[3rem] items-center justify-center gap-2 rounded-lg bg-red-100 text-base font-medium text-red-700">

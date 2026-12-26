@@ -35,11 +35,13 @@ export function MyExams({ exams }: { exams: MyExam[] }) {
               </span>
             </span>
             <span className="mt-auto block pt-3">
-              {exam.result ? (
+              {exam.result && !exam.in_progress ? (
                 <span className="flex min-h-[2.5rem] items-center gap-2 text-sm">
                   <OutcomeBadge passed={exam.result.passed} />
                   <strong className="tabular-nums text-slate-900">{formatPercent(exam.result.percent)}</strong>
-                  <span className="ml-auto font-medium text-brand-700">Xem kết quả</span>
+                  <span className="ml-auto text-right font-medium text-brand-700">
+                    {exam.can_retake ? "Xem, thi lại" : "Xem kết quả"}
+                  </span>
                 </span>
               ) : closed ? (
                 <span className="flex min-h-[2.75rem] items-center justify-center gap-2 rounded-lg bg-red-100 text-sm font-medium text-red-700">

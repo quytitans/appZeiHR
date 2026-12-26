@@ -271,6 +271,7 @@ export function ExamBankPage() {
                       <td className="px-3 py-3 text-slate-600">
                         <PointsText exam={exam} />
                         <span className="mt-0.5 block text-xs text-slate-500">Đạt từ {exam.pass_percent}%</span>
+                        {exam.allow_retake && <span className="mt-0.5 block text-xs text-slate-500">Được thi lại</span>}
                       </td>
                       <td className="px-3 py-3 tabular-nums text-slate-600">
                         {exam.candidate_count || <span className="text-amber-700">Chưa chọn</span>}
@@ -325,6 +326,7 @@ export function ExamBankPage() {
                         ) : (
                           <span className="text-amber-700">Chưa chọn người thi</span>
                         )}
+                        {exam.allow_retake && " · Được thi lại"}
                         {" · "}
                         <ExamDueText exam={exam} />
                       </span>

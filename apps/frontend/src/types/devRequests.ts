@@ -1,10 +1,23 @@
 export type DevRequestPriority = "low" | "medium" | "high";
+export type DevRequestKind = "bug" | "improvement" | "feature";
 export type DevRequestStatus = "new" | "in_progress" | "done" | "rejected";
 
 export const PRIORITY_LABELS: Record<DevRequestPriority, string> = {
   low: "Thấp",
   medium: "Trung bình",
   high: "Cao",
+};
+
+export const DEV_KIND_LABELS: Record<DevRequestKind, string> = {
+  bug: "Lỗi",
+  improvement: "Đề xuất cải tiến",
+  feature: "Tính năng mong muốn có thêm",
+};
+/** Tên ngắn cho nhãn trên danh sách */
+export const DEV_KIND_SHORT_LABELS: Record<DevRequestKind, string> = {
+  bug: "Lỗi",
+  improvement: "Cải tiến",
+  feature: "Tính năng mới",
 };
 
 export const DEV_STATUS_LABELS: Record<DevRequestStatus, string> = {
@@ -21,6 +34,8 @@ export interface DevRequestImage {
 
 export interface DevRequest {
   id: number;
+  /** null = gửi trước khi có phân loại */
+  kind: DevRequestKind | null;
   title: string;
   description: string;
   priority: DevRequestPriority;
@@ -65,6 +80,7 @@ export interface DevRequestPage {
 }
 
 export interface DevRequestInput {
+  kind: DevRequestKind;
   title: string;
   description: string;
   priority: DevRequestPriority;

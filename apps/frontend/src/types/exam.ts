@@ -36,7 +36,14 @@ export interface ExamSummary {
   /** Ngày cuối được bắt đầu làm bài (hết ngày, giờ VN), yyyy-mm-dd. null = đề cũ chưa đặt hạn */
   due_date: string | null;
   is_overdue: boolean;
+  /** Được thi lại tới khi hết hạn, kết quả lấy lần cao nhất. false = chỉ thi 1 lần */
+  allow_retake: boolean;
+  /** Đã có người làm bài: không đổi được cấu hình, câu hỏi, điểm */
+  is_locked: boolean;
   created_at: string;
+  /** Khác null = đang nằm trong Lưu trữ */
+  archived_at: string | null;
+  archived_by_name: string | null;
   difficulty_counts: Record<QuestionDifficulty, number>;
   question_count: number;
   /** Số câu đề phải có, question_count ít hơn = đang thiếu câu */
@@ -69,11 +76,23 @@ export interface AttemptResult {
 export interface MyExam
   extends Pick<
     ExamSummary,
-    "id" | "code" | "kind" | "name" | "category" | "question_count" | "total_points" | "pass_percent" | "duration_minutes" | "due_date" | "is_overdue"
+    "id" | "code" | "kind" | "name" | "category" | "question_count" | "total_points" | "pass_percent" | "duration_minutes" | "due_date" | "is_overdue" | "allow_retake"
   > {
   /** Đã bắt đầu, chưa nộp */
   in_progress: boolean;
+  /** Kết quả chính thức: lần điểm cao nhất trong các lần đã làm xong */
   result: AttemptResult | null;
+  attempt_count: number;
+  /** Bấm thi lại được ngay bây giờ */
+  can_retake: boolean;
+  /** Đã xem lại bài kèm đáp án nên không thi lại được nữa */
+  reviewed: boolean;
+}
+
+/** 1 lần thi đã xong */
+export interface Attempt {
+  attempt_no: number;
+  result: AttemptResult;
 }
 
 /** Câu hỏi khi đang làm bài - không bao giờ kèm đáp án đúng */
@@ -89,9 +108,48 @@ export type Answers = Record<number, number[]>;
 
 /** questions / answers / remaining_seconds chỉ có khi đang làm bài */
 export interface MyExamDetail extends MyExam {
+  /** Lần đang làm */
+  attempt_no: number | null;
+  /** Các lần đã làm xong, cũ trước */
+  attempts: Attempt[];
   questions: AttemptQuestion[];
   answers: Answers;
   remaining_seconds: number | null;
+}
+
+/** 1 câu khi xem lại bài, phương án theo đúng thứ tự người thi đã thấy */
+export interface ReviewQuestion {
+  id: number;
+  content: string;
+  type: QuestionType;
+  options: { content: string; is_correct: boolean; chosen: boolean }[];
+  is_correct: boolean;
+  points: number | null;
+}
+
+export interface ExamReview {
+  exam: MyExam;
+  attempts: Attempt[];
+  attempt_no: number;
+  result: AttemptResult;
+  questions: ReviewQuestion[];
+}
+
+export type ExamOutcome = "passed" | "failed" | "in_progress" | "not_started";
+export const EXAM_OUTCOME_LABELS: Record<ExamOutcome, string> = {
+  passed: "Đạt",
+  failed: "Không đạt",
+  in_progress: "Đang làm",
+  not_started: "Chưa làm",
+};
+
+/** Lọc theo người thi; áp cho cả danh sách đề và danh sách người trong đề */
+export interface ResultPeopleFilters {
+  user_id?: number;
+  department_id?: number;
+  position_id?: number;
+  level?: PositionLevel;
+  outcome?: ExamOutcome;
 }
 
 export interface ExamResultSummary {
@@ -105,8 +163,19 @@ export interface ExamResultSummary {
 
 export interface ExamResultRow {
   user: Candidate;
-  state: "not_started" | "in_progress" | "done";
+  outcome: ExamOutcome;
+  /** Lần điểm cao nhất */
   result: AttemptResult | null;
+  /** Các lần đã làm xong. leave_count: số lần rời màn hình, chỉ để tham khảo */
+  attempts: (Attempt & { leave_count: number })[];
+  /** Đang làm thêm 1 lần nữa */
+  retaking: boolean;
+}
+
+export interface ExamArchiveInfo {
+  item_count: number;
+  is_restricted: boolean;
+  is_blocked: boolean;
 }
 
 export interface ExamPage {
@@ -121,6 +190,7 @@ export interface ExamGenerateInput extends Record<QuestionDifficulty, number> {
   pass_percent: number;
   duration_minutes: number;
   due_date: string;
+  allow_retake: boolean;
 }
 
 export interface ExamSettings {
@@ -130,6 +200,7 @@ export interface ExamSettings {
   pass_percent: number;
   duration_minutes: number;
   due_date: string | null;
+  allow_retake: boolean;
 }
 
 export interface ExamGenerateResult {
@@ -167,6 +238,8 @@ export interface Candidate {
 export interface ExamDetail extends ExamSummary {
   questions: ExamQuestion[];
   candidates: Candidate[];
+  /** Người đã làm bài: không bỏ khỏi danh sách thi được */
+  attempted_user_ids: number[];
 }
 
 export const candidateName = (c: Candidate) => c.full_name ?? c.username;

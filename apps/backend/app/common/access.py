@@ -53,10 +53,14 @@ MODULE_KEYS = (
     "assets",
     "documents",
     "training",
-    "users",
     "dev-requests",
 )
 
+
+# Chức năng chính KHÔNG phân quyền ở ngoài (user chốt): ai cũng vào được, không có nút Phân quyền ở trang chủ vì bên
+# trong đã phân quyền riêng (Tài liệu: theo từng nhóm và tài liệu). Cấu hình cũ còn trong DB bị bỏ qua.
+# Phải khớp `openToAll` trong apps/frontend/src/config/modules.ts.
+OPEN_MODULE_KEYS = ("documents",)
 
 # Quyền phụ trong Tài liệu văn bản ban hành. Lưu chung bảng module_access_* nhưng không phải chức năng
 # chính ở trang chủ, và mặc định khác: chưa chọn ai = CHỈ admin (xem has_admin_default_access).
@@ -67,6 +71,8 @@ DOCUMENT_UPLOAD_KEY = "documents-upload"  # upload tài liệu
 PERSONNEL_DETAIL_KEY = "personnel-detail"  # xem chi tiết hồ sơ + thông tin cá nhân nhạy cảm (CCCD, ngân hàng...)
 PERSONNEL_FILES_KEY = "personnel-files"  # xem / tải file đính kèm (hợp đồng, phụ lục...)
 PERSONNEL_EXPORT_KEY = "personnel-export"  # xuất Excel danh sách
+# Quyền phụ trong Đào tạo nội bộ, chỉ có tác dụng với người quản lý (quyền "training")
+TRAINING_ARCHIVE_KEY = "training-archive"  # xem Lưu trữ đề thi
 # Cả 3 quyền phụ của Hồ sơ nhân sự đều nhạy cảm (CCCD, ngân hàng, hợp đồng) -> chưa chọn ai = chỉ admin
 ADMIN_DEFAULT_KEYS = (
     DOCUMENT_ARCHIVE_KEY,
@@ -74,12 +80,15 @@ ADMIN_DEFAULT_KEYS = (
     PERSONNEL_DETAIL_KEY,
     PERSONNEL_FILES_KEY,
     PERSONNEL_EXPORT_KEY,
+    TRAINING_ARCHIVE_KEY,
 )
 SUB_PERMISSION_KEYS = ADMIN_DEFAULT_KEYS
+# Mọi quyền theo mã cấu hình được (có nút Phân quyền): trang Quản lý phân quyền, API ghi và seed đều đọc danh sách này
+CONFIGURABLE_KEYS = tuple(k for k in (*MODULE_KEYS, *SUB_PERMISSION_KEYS) if k not in OPEN_MODULE_KEYS)
 
 # Mọi chỗ có nút Phân quyền (chức năng chính, quyền phụ, nhóm nghiệp vụ tài liệu) -> mặc định CEO
 DEFAULT_POSITION_TITLES.update(
-    {key: (DEFAULT_DOCUMENT_POSITION_TITLE,) for key in (*MODULE_KEYS, *SUB_PERMISSION_KEYS, DOCUMENT_GROUP_DEFAULT_KEY)}
+    {key: (DEFAULT_DOCUMENT_POSITION_TITLE,) for key in (*CONFIGURABLE_KEYS, DOCUMENT_GROUP_DEFAULT_KEY)}
 )
 # Chức năng chính có mặc định "chỉ admin" (chưa chọn ai = chỉ System Admin), thay vì "tất cả".
 # Hồ sơ nhân sự chứa thông tin cá nhân của toàn công ty -> admin phải chủ động cấp quyền.
@@ -93,6 +102,8 @@ MANAGED_MODULE_KEYS = ("training",)
 
 def module_visible(user: User, module_key: str, position_ids: Iterable[int], user_ids: Iterable[int], is_blocked: bool) -> bool:
     """Có thấy và vào được chức năng chính không."""
+    if module_key in OPEN_MODULE_KEYS:
+        return True
     if module_key in MANAGED_MODULE_KEYS:
         return is_access_admin(user) or not is_blocked
     return module_granted(user, module_key, position_ids, user_ids, is_blocked)
@@ -200,6 +211,10 @@ def can_view_personnel_files(db: Session, user: User) -> bool:
 
 def can_export_personnel(db: Session, user: User) -> bool:
     return has_admin_default_access(db, user, PERSONNEL_EXPORT_KEY)
+
+
+def can_view_exam_archive(db: Session, user: User) -> bool:
+    return has_admin_default_access(db, user, TRAINING_ARCHIVE_KEY)
 
 
 MODULE_FORBIDDEN = HTTPException(

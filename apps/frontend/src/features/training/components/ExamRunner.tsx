@@ -23,9 +23,11 @@ function clock(seconds: number): string {
 }
 
 /** Gửi câu trả lời lên máy chủ ngay khi chọn, lần lượt từng lượt. Rớt mạng thì giữ lại và tự thử lại. */
-function useAnswerSaver(examId: number, onEnded: () => void) {
+function useAnswerSaver(examId: number, attemptNo: number | null, onEnded: () => void) {
   const [offline, setOffline] = useState(false);
   const pending = useRef<Answers>({});
+  /** Số lần rời màn hình chưa gửi được */
+  const leaves = useRef(0);
   const saving = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const ended = useRef(onEnded);
@@ -33,13 +35,15 @@ function useAnswerSaver(examId: number, onEnded: () => void) {
 
   const flush = useCallback(async () => {
     clearTimeout(timer.current);
-    if (saving.current || !Object.keys(pending.current).length) return;
+    if (saving.current || (!Object.keys(pending.current).length && !leaves.current)) return;
     const batch = pending.current;
+    const leaveBatch = leaves.current;
     pending.current = {};
+    leaves.current = 0;
     saving.current = true;
     let retry = false;
     try {
-      const { finished } = await saveMyAnswers(examId, batch);
+      const { finished } = await saveMyAnswers(examId, { answers: batch, attempt_no: attemptNo, leaves: leaveBatch });
       setOffline(false);
       if (finished) ended.current();
     } catch (err) {
@@ -50,13 +54,14 @@ function useAnswerSaver(examId: number, onEnded: () => void) {
       } else {
         retry = true;
         pending.current = { ...batch, ...pending.current };
+        leaves.current += leaveBatch;
         setOffline(true);
       }
     }
     saving.current = false;
     if (retry) timer.current = setTimeout(flush, RETRY_MS);
     else void flush();
-  }, [examId]);
+  }, [examId, attemptNo]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -67,7 +72,40 @@ function useAnswerSaver(examId: number, onEnded: () => void) {
     },
     [flush],
   );
-  return { save, offline };
+  const addLeave = useCallback(() => {
+    leaves.current += 1;
+    void flush();
+  }, [flush]);
+  return { save, addLeave, leaves, offline };
+}
+
+/** Đếm số lần rời màn hình làm bài: chuyển tab / ứng dụng, sang cửa sổ khác, thoát ra trang khác của app.
+ *  Chỉ để người quản lý tham khảo, không ảnh hưởng kết quả. finished = bài đã nộp nên rời trang là bình thường. */
+function useLeaveCounter(onLeave: () => void, finished: { current: boolean }) {
+  useEffect(() => {
+    // Chuyển tab phát cả 2 sự kiện blur và visibilitychange: chỉ tính 1 lần cho tới khi quay lại
+    let away = false;
+    const openedAt = Date.now();
+    const leave = () => {
+      if (away) return;
+      away = true;
+      onLeave();
+    };
+    const back = () => {
+      away = false;
+    };
+    const onVisibility = () => (document.hidden ? leave() : back());
+    window.addEventListener("blur", leave);
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("blur", leave);
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", onVisibility);
+      // Dưới 1 giây: React chạy thử effect 2 lần ở bản dev, không phải người thi thoát ra
+      if (!finished.current && Date.now() - openedAt > 1000) leave();
+    };
+  }, [onLeave, finished]);
 }
 
 /** Màn làm bài, chiếm cả màn hình, ưu tiên điện thoại: đồng hồ trên cùng, nút chuyển câu trong tầm ngón cái. */
@@ -86,14 +124,17 @@ export function ExamRunner({ exam, deadline }: { exam: MyExamDetail; deadline: n
     () => void queryClient.invalidateQueries({ queryKey: myExamKey(exam.id) }),
     [queryClient, exam.id],
   );
-  const { save, offline } = useAnswerSaver(exam.id, reload);
+  const { save, addLeave, leaves, offline } = useAnswerSaver(exam.id, exam.attempt_no, reload);
+  const finished = useRef(false);
+  useLeaveCounter(addLeave, finished);
 
   const secondsLeft = Math.max(0, Math.ceil((deadline - now) / 1000));
   const timeUp = secondsLeft === 0;
 
   const submit = useMutation({
-    mutationFn: (stop: boolean) => submitMyExam(exam.id, answers, stop),
+    mutationFn: (stop: boolean) => submitMyExam(exam.id, { answers, stop, attempt_no: exam.attempt_no, leaves: leaves.current }),
     onSuccess: (detail) => {
+      finished.current = true;
       queryClient.setQueryData(myExamKey(exam.id), detail);
       queryClient.invalidateQueries({ queryKey: MY_EXAMS_KEY });
       queryClient.invalidateQueries({ queryKey: MY_RESULTS_KEY });
@@ -318,7 +359,11 @@ export function ExamRunner({ exam, deadline }: { exam: MyExamDetail; deadline: n
           tone="danger"
           icon="alert"
           title="Dừng thi, nộp giấy trắng?"
-          message="Bài thi kết thúc ngay với kết quả 0%, không đạt, kể cả các câu bạn đã trả lời. Bạn không thi lại được đề này."
+          message={
+            exam.allow_retake
+              ? "Lần thi này kết thúc ngay với kết quả 0%, kể cả các câu bạn đã trả lời."
+              : "Bài thi kết thúc ngay với kết quả 0%, không đạt, kể cả các câu bạn đã trả lời. Bạn không thi lại được đề này."
+          }
           confirmLabel="Dừng thi"
           cancelLabel="Làm tiếp"
           loading={submit.isPending}

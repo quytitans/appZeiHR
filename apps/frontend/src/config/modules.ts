@@ -25,6 +25,8 @@ export interface ModuleConfig {
   highlight?: boolean;
   /** Chưa phân quyền ai = chỉ System Admin xem được (khớp ADMIN_DEFAULT_MODULE_KEYS ở backend) */
   adminOnlyByDefault?: boolean;
+  /** Ai cũng vào được, không có nút Phân quyền vì bên trong đã phân quyền riêng (khớp OPEN_MODULE_KEYS ở backend) */
+  openToAll?: boolean;
 }
 
 export const MODULES: ModuleConfig[] = [
@@ -67,7 +69,6 @@ export const MODULES: ModuleConfig[] = [
     roles: ["employee", "line_manager", "hr_admin", "system_admin"],
   },
   {
-    // Placeholder - chưa có backend, chờ phát triển sau
     key: "documents",
     title: "Tài liệu văn bản ban hành",
     shortTitle: "Tài liệu",
@@ -75,6 +76,7 @@ export const MODULES: ModuleConfig[] = [
     path: "/documents",
     icon: "documents",
     roles: ["employee", "line_manager", "hr_admin", "system_admin"],
+    openToAll: true,
   },
   {
     // Phân quyền = quyền QUẢN LÝ; ai cũng vào được để xem đề thi của mình (MANAGED_MODULE_KEYS ở backend)
@@ -86,15 +88,6 @@ export const MODULES: ModuleConfig[] = [
     icon: "training",
     roles: ["employee", "line_manager", "hr_admin", "system_admin"],
     adminOnlyByDefault: true,
-  },
-  {
-    key: "users",
-    title: "Quản trị hệ thống",
-    shortTitle: "Quản trị",
-    description: "Phân quyền người dùng, cấu hình chung và bảo mật truy cập.",
-    path: "/admin/users",
-    icon: "users",
-    roles: ["system_admin"],
   },
   {
     // Luôn để CUỐI danh sách, thẻ nổi bật. Khớp "dev-requests" trong MODULE_KEYS (backend)

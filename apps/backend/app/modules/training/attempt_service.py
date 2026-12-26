@@ -7,8 +7,8 @@ from decimal import ROUND_DOWN, Decimal
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.models.training import AttemptEnd, ExamAttempt, ExamQuestion, QuestionType
-from app.modules.training.attempt_schemas import AttemptResultOut
+from app.models.training import AttemptEnd, Exam, ExamAttempt, ExamQuestion, QuestionType
+from app.modules.training.attempt_schemas import AttemptOut, AttemptResultOut, ReviewOptionOut, ReviewQuestionOut
 
 # Hết giờ thì máy người thi tự nộp; chừa thời gian cho lần gửi cuối đi qua mạng chậm. Quá mức này chỉ chấm câu đã lưu.
 SUBMIT_GRACE = timedelta(seconds=15)
@@ -18,16 +18,56 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
 
 
-def new_attempt(exam_id: int, user_id: int, question_ids: list[int], minutes: int) -> ExamAttempt:
+def _shuffled(items: list[int], previous: list[int] | None) -> list[int]:
+    """Thứ tự ngẫu nhiên, khác lần trước (nếu có từ 2 phần tử)."""
+    result = random.sample(items, len(items))
+    while len(items) > 1 and result == previous:
+        result = random.sample(items, len(items))
+    return result
+
+
+def new_attempt(
+    exam: Exam, user_id: int, questions: list[ExamQuestion], previous: ExamAttempt | None = None
+) -> ExamAttempt:
+    """Mỗi lượt xáo cả thứ tự câu lẫn thứ tự phương án của từng câu; thi lại thì khác hẳn lượt trước."""
     now = utc_now()
+    old_options = (previous.option_order if previous else None) or {}
     return ExamAttempt(
-        exam_id=exam_id,
+        exam_id=exam.id,
         user_id=user_id,
+        attempt_no=previous.attempt_no + 1 if previous else 1,
         started_at=now,
-        deadline_at=now + timedelta(minutes=minutes),
-        question_order=random.sample(question_ids, len(question_ids)),
+        deadline_at=now + timedelta(minutes=exam.duration_minutes),
+        question_order=_shuffled([q.id for q in questions], previous.question_order if previous else None),
+        option_order={
+            str(q.id): _shuffled(list(range(len(q.options))), old_options.get(str(q.id))) for q in questions
+        },
         answers={},
+        leave_count=0,
     )
+
+
+def option_order_of(attempt: ExamAttempt, question: ExamQuestion) -> list[int]:
+    """[vị trí gốc của phương án hiện ở dòng 1, dòng 2...]"""
+    return (attempt.option_order or {}).get(str(question.id)) or list(range(len(question.options)))
+
+
+def shown_options(attempt: ExamAttempt, question: ExamQuestion) -> list[str]:
+    return [question.options[i]["content"] for i in option_order_of(attempt, question)]
+
+
+def shown_answers(attempt: ExamAttempt, questions: list[ExamQuestion]) -> dict[int, list[int]]:
+    """Câu trả lời đã lưu, đổi từ vị trí gốc sang vị trí người thi đang thấy."""
+    result = {}
+    for question in questions:
+        if chosen := attempt.answers.get(str(question.id)):
+            order = option_order_of(attempt, question)
+            result[question.id] = sorted(order.index(i) for i in chosen)
+    return result
+
+
+def add_leaves(attempt: ExamAttempt, leaves: int) -> None:
+    attempt.leave_count = min(attempt.leave_count + leaves, 9999)
 
 
 def questions_of(db: Session, attempt: ExamAttempt) -> list[ExamQuestion]:
@@ -37,6 +77,7 @@ def questions_of(db: Session, attempt: ExamAttempt) -> list[ExamQuestion]:
 
 
 def merge_answers(attempt: ExamAttempt, questions: list[ExamQuestion], incoming: dict[int, list[int]]) -> None:
+    """incoming dùng vị trí phương án người thi đang thấy; lưu xuống DB là vị trí gốc."""
     by_id = {q.id: q for q in questions}
     answers = dict(attempt.answers)
     for question_id, chosen in incoming.items():
@@ -51,7 +92,8 @@ def merge_answers(attempt: ExamAttempt, questions: list[ExamQuestion], incoming:
                 status_code=status.HTTP_400_BAD_REQUEST, detail="Câu trả lời không hợp lệ. Vui lòng tải lại trang."
             )
         if picked:
-            answers[str(question_id)] = picked
+            order = option_order_of(attempt, question)
+            answers[str(question_id)] = sorted(order[i] for i in picked)
         else:
             answers.pop(str(question_id), None)
     attempt.answers = answers
@@ -110,6 +152,68 @@ def close_expired(db: Session, *conditions) -> None:
         if attempt is not None:
             finish_if_expired(db, attempt)
         db.commit()
+
+
+def attempts_of(db: Session, exam_id: int, user_id: int) -> list[ExamAttempt]:
+    """Các lượt của 1 người, cũ trước."""
+    return (
+        db.query(ExamAttempt)
+        .filter(ExamAttempt.exam_id == exam_id, ExamAttempt.user_id == user_id)
+        .order_by(ExamAttempt.attempt_no)
+        .all()
+    )
+
+
+def official(attempts: list[ExamAttempt]) -> ExamAttempt | None:
+    """Lượt được tính là kết quả: điểm cao nhất, bằng điểm thì lượt làm trước. None = chưa làm xong lượt nào.
+    Điểm của các lượt so thẳng được vì đề đã có người làm thì không đổi câu hỏi, điểm nữa."""
+    done = [a for a in attempts if a.submitted_at is not None]
+    return max(done, key=lambda a: (a.score, -a.attempt_no), default=None)
+
+
+def is_reviewed(attempts: list[ExamAttempt]) -> bool:
+    return any(a.reviewed_at is not None for a in attempts)
+
+
+def can_retake(exam: Exam, attempts: list[ExamAttempt], assigned: bool) -> bool:
+    """assigned = đề đang công khai, không lưu trữ và người này còn trong danh sách thi."""
+    return (
+        assigned
+        and exam.allow_retake
+        and not exam.is_overdue
+        and bool(attempts)
+        and all(a.submitted_at is not None for a in attempts)
+        and not is_reviewed(attempts)
+    )
+
+
+def finished_out(attempts: list[ExamAttempt]) -> list[AttemptOut]:
+    return [AttemptOut(attempt_no=a.attempt_no, result=result_out(a)) for a in attempts if a.submitted_at is not None]
+
+
+def review_questions(db: Session, attempt: ExamAttempt) -> list[ReviewQuestionOut]:
+    """Bài làm kèm đáp án đúng, theo thứ tự người thi đã thấy. Dừng thi = giấy trắng nên coi như không chọn gì."""
+    result = []
+    for question in questions_of(db, attempt):
+        chosen = [] if attempt.end_reason is AttemptEnd.STOPPED else attempt.answers.get(str(question.id)) or []
+        result.append(
+            ReviewQuestionOut(
+                id=question.id,
+                content=question.content,
+                type=question.type,
+                options=[
+                    ReviewOptionOut(
+                        content=question.options[i]["content"],
+                        is_correct=question.options[i]["is_correct"],
+                        chosen=i in chosen,
+                    )
+                    for i in option_order_of(attempt, question)
+                ],
+                is_correct=is_correct(question, chosen),
+                points=question.points,
+            )
+        )
+    return result
 
 
 def result_out(attempt: ExamAttempt) -> AttemptResultOut | None:

@@ -2,6 +2,7 @@ import { apiClient } from "@/api/client";
 import type {
   DevRequest,
   DevRequestInput,
+  DevRequestKind,
   DevRequestPage,
   DevRequestPriority,
   DevRequestSortField,
@@ -12,6 +13,7 @@ import type {
 export interface ListDevRequestsParams {
   search?: string;
   status?: DevRequestStatusFilter;
+  kind?: DevRequestKind;
   priority?: DevRequestPriority;
   /** ISO yyyy-mm-dd, gồm cả 2 đầu */
   date_from?: string;

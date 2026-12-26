@@ -173,8 +173,9 @@ Cách lấy từng giá trị: README mục "Cấu hình Google Drive". Phần d
 
 | Đối tượng | Mặc định | Seed / định nghĩa ở đâu |
 |---|---|---|
-| Mọi chức năng chính ở trang chủ (`MODULE_KEYS`: hồ sơ nhân sự, phúc lợi, chấm công, tài sản, tài liệu, đào tạo, quản trị, gửi yêu cầu phát triển) | **System Admin + CEO** | `scripts/seed_access_defaults.py` |
-| Quyền phụ (`SUB_PERMISSION_KEYS`): upload / xem Lưu trữ tài liệu; xem chi tiết / file đính kèm / xuất Excel hồ sơ nhân sự | **System Admin + CEO** | `scripts/seed_access_defaults.py` |
+| Mọi chức năng chính ở trang chủ (`MODULE_KEYS`: hồ sơ nhân sự, phúc lợi, chấm công, tài sản, đào tạo, gửi yêu cầu phát triển) | **System Admin + CEO** | `scripts/seed_access_defaults.py` |
+| Tài liệu văn bản ban hành ở trang chủ (`OPEN_MODULE_KEYS`) | **Ai đăng nhập cũng vào được**, không có nút Phân quyền; chặn ở từng nhóm / tài liệu bên trong | `app/common/access.py` (cấu hình cũ trong DB bị bỏ qua) |
+| Quyền phụ (`SUB_PERMISSION_KEYS`): upload / xem Lưu trữ tài liệu; xem Lưu trữ đề thi (`training-archive`, DB cũ được cấp bởi migration `a3b5c7d9e1f2`); xem chi tiết / file đính kèm / xuất Excel hồ sơ nhân sự | **System Admin + CEO** | `scripts/seed_access_defaults.py` |
 | Mọi nhóm nghiệp vụ Tài liệu văn bản ban hành (cả nhóm tạo mới) | **System Admin + CEO** | Seed: `scripts/seed_access_defaults.py`; nhóm tạo mới: `create_group` |
 | Từng tài liệu trong nhóm | Theo nhóm (không giới hạn thêm), không khóa | Mặc định của bảng `issued_document_positions` / `issued_document_users` |
 | Chức danh **CEO** | Tự tạo nếu DB chưa có (cấp duyệt CEO) | `scripts/seed_access_defaults.py` (và migration `3bf8d380c260` cũ) |

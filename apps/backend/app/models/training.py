@@ -136,8 +136,14 @@ class Exam(TimestampMixin, Base):
     duration_minutes: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     # Ngày cuối được bắt đầu làm bài, tính hết ngày theo giờ VN. NULL = đề cũ chưa đặt hạn
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Được thi lại tới khi hết hạn (kết quả lấy lần cao nhất) hay chỉ thi 1 lần
+    allow_retake: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # Đã xóa = nằm trong Lưu trữ (UTC). Đề không bao giờ bị xóa hẳn, bài làm và kết quả vẫn còn
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    archived_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
+    archived_by: Mapped["User | None"] = relationship("User", foreign_keys=[archived_by_id])
     category: Mapped[QuestionCategory] = relationship(QuestionCategory, lazy="joined")
     questions: Mapped[list["ExamQuestion"]] = relationship(
         "ExamQuestion", order_by="ExamQuestion.position", cascade="all, delete-orphan", passive_deletes=True
@@ -186,21 +192,25 @@ class AttemptEnd(str, enum.Enum):
 
 
 class ExamAttempt(Base):
-    """Bài làm của 1 người thi. Mỗi người 1 lượt cho mỗi đề (DB chặn trùng). Mọi mốc giờ là UTC.
+    """1 lượt làm bài của 1 người thi; đề cho thi lại thì 1 người có nhiều lượt. Mọi mốc giờ là UTC.
     Kết quả chốt lúc nộp: sau đó sửa điểm / tỉ lệ đạt của đề không làm đổi bài đã nộp."""
 
     __tablename__ = "exam_attempts"
-    __table_args__ = (UniqueConstraint("exam_id", "user_id", name="uq_exam_attempts_exam_user"),)
+    __table_args__ = (UniqueConstraint("exam_id", "user_id", "attempt_no", name="uq_exam_attempts_exam_user_no"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     exam_id: Mapped[int] = mapped_column(ForeignKey("exams.id", ondelete="CASCADE"), nullable=False)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    attempt_no: Mapped[int] = mapped_column(SmallInteger, default=1, server_default="1", nullable=False)
     started_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     # Chốt lúc bắt đầu: đổi thời gian của đề không ảnh hưởng người đang thi
     deadline_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     # Thứ tự câu hỏi riêng của người này: [exam_questions.id, ...]
     question_order: Mapped[list[int]] = mapped_column(JSON, nullable=False)
-    # {"<exam_questions.id>": [vị trí phương án đã chọn, từ 0]}, chỉ chứa câu đã trả lời
+    # Thứ tự phương án riêng: {"<exam_questions.id>": [vị trí gốc của phương án hiện ở dòng 1, dòng 2...]}.
+    # NULL = giữ nguyên thứ tự gốc (bài làm trước khi có xáo trộn)
+    option_order: Mapped[dict[str, list[int]] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    # {"<exam_questions.id>": [vị trí GỐC của phương án đã chọn, từ 0]}, chỉ chứa câu đã trả lời
     answers: Mapped[dict[str, list[int]]] = mapped_column(JSON, nullable=False)
 
     # NULL = đang làm
@@ -211,5 +221,9 @@ class ExamAttempt(Base):
     total_points: Mapped[Decimal | None] = mapped_column(Numeric(9, 2), nullable=True)
     pass_percent: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     passed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Số lần rời màn hình làm bài, do máy người thi báo: chỉ để tham khảo, không ảnh hưởng kết quả
+    leave_count: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0", nullable=False)
+    # Lần đầu người thi xem lại bài kèm đáp án đúng. Khác NULL ở bất kỳ lượt nào = không được thi lại nữa
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     exam: Mapped[Exam] = relationship(Exam)

@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import { ModuleGuard } from "@/components/layout/ModuleGuard";
-import { UsersPage } from "@/features/admin/UsersPage";
 import { DevRequestsPage } from "@/features/dev-requests/DevRequestsPage";
 import { AccessOverviewPage } from "@/features/access-overview/AccessOverviewPage";
 import { AssetsPage } from "@/features/assets/AssetsPage";
@@ -22,9 +21,11 @@ import { ForcePasswordChangeGate } from "@/features/profile/ForcePasswordChangeG
 import { ProfilePage } from "@/features/profile/ProfilePage";
 import { SystemLogsPage } from "@/features/system-logs/SystemLogsPage";
 import { SystemStatusPage } from "@/features/system-status/SystemStatusPage";
+import { ExamArchivePage } from "@/features/training/ExamArchivePage";
 import { ExamBankPage } from "@/features/training/ExamBankPage";
 import { ExamDetailPage } from "@/features/training/ExamDetailPage";
 import { ExamResultsPage } from "@/features/training/ExamResultsPage";
+import { ExamReviewPage } from "@/features/training/ExamReviewPage";
 import { QuestionBankPage } from "@/features/training/QuestionBankPage";
 import { TakeExamPage } from "@/features/training/TakeExamPage";
 import { TrainingPage } from "@/features/training/TrainingPage";
@@ -54,15 +55,18 @@ export default function App() {
         <Route path="/training" element={guarded("training", <TrainingPage />)} />
         <Route path="/training/questions" element={guarded("training", <QuestionBankPage />)} />
         <Route path="/training/exams" element={guarded("training", <ExamBankPage />)} />
+        <Route path="/training/exams/archive" element={guarded("training", <ExamArchivePage />)} />
         <Route path="/training/exams/:examId" element={guarded("training", <ExamDetailPage />)} />
         <Route path="/training/results" element={guarded("training", <ExamResultsPage />)} />
         <Route path="/training/my-exams/:examId" element={guarded("training", <TakeExamPage />)} />
-        <Route path="/admin/users" element={guarded("users", <UsersPage />)} />
+        <Route path="/training/my-exams/:examId/review" element={guarded("training", <ExamReviewPage />)} />
         {/* Chỉ System Admin (trang tự kiểm tra + API trả 403) - không phải chức năng phân quyền được */}
         <Route path="/admin/access" element={<AccessOverviewPage />} />
         <Route path="/admin/logs" element={<SystemLogsPage />} />
         <Route path="/admin/status" element={<SystemStatusPage />} />
         <Route path="/dev-requests" element={guarded("dev-requests", <DevRequestsPage />)} />
+        {/* Trang chờ "Quản trị hệ thống" đã bỏ - giữ link cũ */}
+        <Route path="/admin/users" element={<Navigate to="/" replace />} />
         {/* Master Data đã gộp vào Hồ sơ nhân sự (nút "Phòng ban & chức danh", chỉ admin) - giữ link cũ */}
         <Route path="/master-data" element={<Navigate to="/personnel" replace />} />
       </Routes>
