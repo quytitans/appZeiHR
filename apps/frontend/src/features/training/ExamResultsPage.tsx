@@ -14,6 +14,7 @@ import {
 } from "@/api/exams";
 import { PageShell } from "@/components/layout/PageShell";
 import { BulkActionBar, BulkButton } from "@/components/ui/BulkActionBar";
+import { DateInput } from "@/components/ui/DateInput";
 import { FilterButton, filterPanelClass } from "@/components/ui/FilterButton";
 import { Icon } from "@/components/ui/Icon";
 import { SearchSelect } from "@/components/ui/SearchSelect";
@@ -22,6 +23,7 @@ import { DocumentsLoginRequired } from "@/features/documents/components/Document
 import { formatDateTime } from "@/features/documents/format";
 import { ExamDueText } from "@/features/training/components/ExamDueText";
 import { ExamStatusBadge } from "@/features/training/components/ExamStatusBadge";
+import { currentMonth, isCurrentMonth, rangeText } from "@/features/training/monthRange";
 import { getPracticeResults } from "@/api/practice";
 import { AttemptHistoryModal, findBestAttempt } from "@/features/training/components/AttemptHistoryModal";
 import { ExamKindBadge } from "@/features/training/components/ExamKindBadge";
@@ -166,6 +168,8 @@ function ManagerResults() {
   const [searchInput, setSearchInput] = useState("");
   const search = useDebouncedValue(searchInput.trim(), 300);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  // Ngày thực hiện: mặc định tháng hiện tại (user chốt); "" = không giới hạn
+  const [range, setRange] = useState(currentMonth);
   const [showFilters, setShowFilters] = useState(false);
   const [openId, setOpenId] = useState<number | null>(null);
 
@@ -200,13 +204,20 @@ function ManagerResults() {
     level: (filters.level || undefined) as PositionLevel | undefined,
     outcome: (filters.outcome || undefined) as ExamOutcome | undefined,
   };
-  const params = { ...peopleFilters, search: search || undefined };
+  const params = {
+    ...peopleFilters,
+    search: search || undefined,
+    performed_from: range.from || undefined,
+    performed_to: range.to || undefined,
+  };
   const { data, isLoading, error, isPlaceholderData } = useQuery({
     queryKey: [...EXAM_RESULTS_KEY, "list", params],
     queryFn: () => listExamResults(params),
     placeholderData: (previous) => previous,
   });
-  const activeFilters = Object.values(filters).filter(Boolean).length;
+  const peopleFilterCount = Object.values(filters).filter(Boolean).length;
+  const activeFilters = peopleFilterCount + [range.from, range.to].filter(Boolean).length;
+  const rangeLabel = rangeText(range.from, range.to);
   const selection = useRowSelection(data ?? [], (item) => item.survey.id);
   const exportMutation = useMutation({
     mutationFn: () => exportExamResults(selection.selected.map((item) => item.survey.id), peopleFilters),
@@ -276,20 +287,51 @@ function ManagerResults() {
               Object.entries(EXAM_OUTCOME_LABELS).map(([value, label]) => ({ value, label })),
             )}
           </span>
+          <DateInput
+            label="Thực hiện từ ngày"
+            placeholder="Thực hiện từ ngày"
+            value={range.from}
+            onChange={(value) => setRange((prev) => ({ ...prev, from: value }))}
+            max={range.to || undefined}
+            inputClassName="py-2"
+          />
+          <DateInput
+            label="Thực hiện đến ngày"
+            placeholder="Đến ngày"
+            value={range.to}
+            onChange={(value) => setRange((prev) => ({ ...prev, to: value }))}
+            min={range.from || undefined}
+            inputClassName="py-2"
+          />
         </div>
         {people.isError && <p className="mt-2 text-xs text-red-600">Không tải được danh sách người thi để lọc.</p>}
-        {activeFilters > 0 && (
-          <div className="mt-2 flex items-center justify-between gap-3 text-sm text-slate-500">
-            <span>Số liệu bên dưới chỉ tính người khớp bộ lọc.</span>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-slate-500">
+          <span className="min-w-0 flex-1">
+            {rangeLabel ? `Kỳ thực hiện ${rangeLabel}` : "Mọi thời gian"}
+            {peopleFilterCount > 0 && " · Số liệu chỉ tính người khớp bộ lọc"}
+          </span>
+          {!isCurrentMonth(range.from, range.to) && (
             <button
               type="button"
-              onClick={() => setFilters(NO_FILTERS)}
+              onClick={() => setRange(currentMonth())}
+              className="min-h-[2.5rem] shrink-0 rounded-lg px-2 font-medium text-brand-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            >
+              Tháng này
+            </button>
+          )}
+          {activeFilters > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setFilters(NO_FILTERS);
+                setRange({ from: "", to: "" });
+              }}
               className="min-h-[2.5rem] shrink-0 rounded-lg px-2 font-medium text-brand-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
               Bỏ lọc
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {isLoading && <p className="py-10 text-center text-sm text-slate-500">Đang tải...</p>}
@@ -299,9 +341,22 @@ function ManagerResults() {
         </p>
       )}
       {data?.length === 0 && (
-        <p className={emptyClass}>
-          {search || activeFilters ? "Không có kết quả phù hợp." : "Chưa có kỳ khảo sát nào được công khai."}
-        </p>
+        <div className={emptyClass}>
+          {search || activeFilters
+            ? rangeLabel
+              ? `Không có kỳ nào thực hiện ${rangeLabel} khớp bộ lọc.`
+              : "Không có kết quả phù hợp."
+            : "Chưa có kỳ khảo sát nào được công khai."}
+          {rangeLabel && (
+            <button
+              type="button"
+              onClick={() => setRange({ from: "", to: "" })}
+              className="mx-auto mt-2 block min-h-[2.5rem] rounded-lg px-3 font-medium text-brand-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            >
+              Xem tất cả thời gian
+            </button>
+          )}
+        </div>
       )}
       {!!data?.length && (
         <div className="mb-3 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

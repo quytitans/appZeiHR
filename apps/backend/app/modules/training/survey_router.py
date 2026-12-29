@@ -118,6 +118,7 @@ def list_surveys(
     created_from: date | None = None,
     created_to: date | None = None,
     category_id: int | None = None,
+    practice_category_id: int | None = None,
     archived: bool = False,
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=100),
@@ -135,6 +136,9 @@ def list_surveys(
     if category_id is not None:
         # Kỳ có ít nhất 1 đề (chưa lưu trữ) thuộc danh mục này
         query = query.filter(ExamSurvey.exams.any(and_(Exam.category_id == category_id, Exam.archived_at.is_(None))))
+    if practice_category_id is not None:
+        # Danh mục riêng của kỳ thực hành
+        query = query.filter(ExamSurvey.kind == ExamKind.PRACTICE, ExamSurvey.category_id == practice_category_id)
     if created_from is not None:
         query = query.filter(ExamSurvey.created_at >= datetime.combine(created_from, time.min))
     if created_to is not None:

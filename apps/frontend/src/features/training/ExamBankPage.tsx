@@ -13,6 +13,7 @@ import {
 import { listQuestionCategories } from "@/api/training";
 import { PageShell } from "@/components/layout/PageShell";
 import { ActionMenu } from "@/components/ui/ActionMenu";
+import { DateInput } from "@/components/ui/DateInput";
 import { BulkActionBar, BulkButton } from "@/components/ui/BulkActionBar";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { FilterButton, filterPanelClass } from "@/components/ui/FilterButton";
@@ -24,6 +25,14 @@ import { reportBulk } from "@/features/training/bulkResult";
 import { ExamKindBadge } from "@/features/training/components/ExamKindBadge";
 import { ExamStatusBadge } from "@/features/training/components/ExamStatusBadge";
 import { SurveyTable } from "@/features/training/components/SurveyTable";
+import {
+  ALL_DATES,
+  currentMonth,
+  dateParamValue,
+  isCurrentMonth,
+  rangeText,
+  readDateParam,
+} from "@/features/training/monthRange";
 import { useCanManageTraining } from "@/features/training/useCanManageTraining";
 import { useExamActions } from "@/features/training/useExamActions";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -106,7 +115,12 @@ export function ExamBankPage() {
 
   const kindParam = searchParams.get("kind") as ExamKind | null;
   const kind = kindParam && EXAM_KINDS.includes(kindParam) ? kindParam : undefined;
-  const activeFilters = [categoryId, kind].filter(Boolean).length;
+  // Mặc định: đề tạo trong tháng hiện tại (user chốt)
+  const month = currentMonth();
+  const createdFrom = readDateParam(searchParams.get("from"), month.from);
+  const createdTo = readDateParam(searchParams.get("to"), month.to);
+  const range = rangeText(createdFrom, createdTo);
+  const activeFilters = [categoryId, kind, createdFrom, createdTo].filter(Boolean).length;
 
   const [searchInput, setSearchInput] = useState(search);
   const debouncedSearch = useDebouncedValue(searchInput.trim(), 300);
@@ -136,7 +150,15 @@ export function ExamBankPage() {
     queryFn: listQuestionCategories,
     enabled: canManage,
   });
-  const params = { search: search || undefined, category_id: categoryId, kind, page, page_size: pageSize };
+  const params = {
+    search: search || undefined,
+    category_id: categoryId,
+    kind,
+    created_from: createdFrom || undefined,
+    created_to: createdTo || undefined,
+    page,
+    page_size: pageSize,
+  };
   const { data, isLoading, isError } = useQuery({
     queryKey: [...EXAMS_KEY, params],
     queryFn: () => listExams(params),
@@ -204,7 +226,8 @@ export function ExamBankPage() {
               Đề thi
             </h2>
             <p className="text-sm text-slate-500">
-              {data ? `${data.total} đề` : "Đang tải..."} · Thêm đề trong từng kỳ khảo sát
+              {data ? `${data.total} đề` : "Đang tải..."}
+              {range && ` · tạo ${range}`} · Thêm đề trong từng kỳ khảo sát
             </p>
           </div>
           <div className="flex flex-col gap-2 border-b border-slate-200 p-3 sm:flex-row sm:flex-wrap sm:gap-3 sm:p-4">
@@ -252,6 +275,44 @@ export function ExamBankPage() {
                   </option>
                 ))}
               </select>
+              <DateInput
+                label="Tạo từ ngày"
+                placeholder="Tạo từ ngày"
+                value={createdFrom}
+                onChange={(value) => updateParams({ from: dateParamValue(value), page: undefined })}
+                max={createdTo || undefined}
+                className="sm:w-44"
+                inputClassName="py-2"
+              />
+              <DateInput
+                label="Tạo đến ngày"
+                placeholder="Đến ngày"
+                value={createdTo}
+                onChange={(value) => updateParams({ to: dateParamValue(value), page: undefined })}
+                min={createdFrom || undefined}
+                className="sm:w-44"
+                inputClassName="py-2"
+              />
+              {!isCurrentMonth(createdFrom, createdTo) && (
+                <button
+                  type="button"
+                  onClick={() => updateParams({ from: undefined, to: undefined, page: undefined })}
+                  className="min-h-[2.5rem] rounded-lg px-2 text-sm font-medium text-brand-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 max-sm:justify-self-start"
+                >
+                  Tháng này
+                </button>
+              )}
+              {activeFilters > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateParams({ from: ALL_DATES, to: ALL_DATES, kind: undefined, category: undefined, page: undefined })
+                  }
+                  className="min-h-[2.5rem] rounded-lg px-2 text-sm font-medium text-brand-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 max-sm:justify-self-start"
+                >
+                  Bỏ lọc
+                </button>
+              )}
             </div>
           </div>
 
@@ -266,11 +327,22 @@ export function ExamBankPage() {
           )}
           {isLoading && <p className="px-4 py-10 text-center text-sm text-slate-400">Đang tải...</p>}
           {!isError && data?.total === 0 && (
-            <p className="px-4 py-10 text-center text-sm text-slate-400">
+            <div className="px-4 py-10 text-center text-sm text-slate-400">
               {search || activeFilters
-                ? "Không tìm thấy đề thi phù hợp."
+                ? range
+                  ? `Không có đề thi nào tạo ${range} khớp bộ lọc.`
+                  : "Không tìm thấy đề thi phù hợp."
                 : "Chưa có đề thi nào. Đề được tạo cùng kỳ khảo sát, hoặc bấm Thêm đề trong 1 kỳ."}
-            </p>
+              {range && (
+                <button
+                  type="button"
+                  onClick={() => updateParams({ from: ALL_DATES, to: ALL_DATES, page: undefined })}
+                  className="mx-auto mt-2 block min-h-[2.5rem] rounded-lg px-3 font-medium text-brand-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                >
+                  Xem tất cả thời gian
+                </button>
+              )}
+            </div>
           )}
 
           {exams.length > 0 && (

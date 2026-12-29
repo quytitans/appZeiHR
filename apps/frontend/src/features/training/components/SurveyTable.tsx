@@ -12,6 +12,7 @@ import {
   MY_EXAMS_KEY,
   SURVEYS_KEY,
 } from "@/api/exams";
+import { listPracticeCategories, PRACTICE_CATEGORIES_KEY } from "@/api/practice";
 import { listQuestionCategories } from "@/api/training";
 import { ActionMenu, type ActionItem } from "@/components/ui/ActionMenu";
 import { BulkActionBar, BulkButton } from "@/components/ui/BulkActionBar";
@@ -28,6 +29,14 @@ import { ExamDueText } from "@/features/training/components/ExamDueText";
 import { ExamKindBadge } from "@/features/training/components/ExamKindBadge";
 import { ExamKindModal } from "@/features/training/components/ExamKindModal";
 import { ExamStatusBadge } from "@/features/training/components/ExamStatusBadge";
+import {
+  ALL_DATES,
+  currentMonth,
+  dateParamValue,
+  isCurrentMonth,
+  rangeText,
+  readDateParam,
+} from "@/features/training/monthRange";
 import { SurveyExamsModal } from "@/features/training/components/SurveyExamsModal";
 import { useSurveyActions } from "@/features/training/useSurveyActions";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -43,8 +52,15 @@ type BulkKind = "publish" | "draft" | "delete";
 const PAGE_SIZE_OPTIONS = [10, 20, 30, 50];
 
 /** Tham số trên URL có tiền tố riêng để không đụng bộ lọc của bảng đề bên dưới */
-const P = { search: "ks_search", from: "ks_from", to: "ks_to", category: "ks_category", page: "ks_page", size: "ks_size" };
-const isIsoDate = (value: string | null) => (value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "");
+const P = {
+  search: "ks_search",
+  from: "ks_from",
+  to: "ks_to",
+  category: "ks_category",
+  practiceCategory: "ks_pcategory",
+  page: "ks_page",
+  size: "ks_size",
+};
 
 const isPractice = (survey: SurveySummary) => survey.kind === "practice";
 /** Kỳ thực hành có trang cấu hình riêng */
@@ -97,10 +113,13 @@ export function SurveyTable() {
   const sizeParam = Number(searchParams.get(P.size));
   const pageSize = PAGE_SIZE_OPTIONS.includes(sizeParam) ? sizeParam : PAGE_SIZE_OPTIONS[0];
   const search = searchParams.get(P.search) ?? "";
-  const createdFrom = isIsoDate(searchParams.get(P.from));
-  const createdTo = isIsoDate(searchParams.get(P.to));
+  // Mặc định: kỳ tạo trong tháng hiện tại (user chốt)
+  const month = currentMonth();
+  const createdFrom = readDateParam(searchParams.get(P.from), month.from);
+  const createdTo = readDateParam(searchParams.get(P.to), month.to);
   const categoryId = Math.floor(Number(searchParams.get(P.category))) || undefined;
-  const activeFilters = [createdFrom, createdTo, categoryId].filter(Boolean).length;
+  const practiceCategoryId = Math.floor(Number(searchParams.get(P.practiceCategory))) || undefined;
+  const activeFilters = [createdFrom, createdTo, categoryId || practiceCategoryId].filter(Boolean).length;
 
   const [searchInput, setSearchInput] = useState(search);
   const debouncedSearch = useDebouncedValue(searchInput.trim(), 300);
@@ -133,10 +152,15 @@ export function SurveyTable() {
     created_from: createdFrom || undefined,
     created_to: createdTo || undefined,
     category_id: categoryId,
+    practice_category_id: practiceCategoryId,
     page,
     page_size: pageSize,
   };
   const { data: categories = [] } = useQuery({ queryKey: ["question-categories"], queryFn: listQuestionCategories });
+  const { data: practiceCategories = [] } = useQuery({
+    queryKey: PRACTICE_CATEGORIES_KEY,
+    queryFn: listPracticeCategories,
+  });
   const { data, isLoading, isError } = useQuery({
     queryKey: [...SURVEYS_KEY, params],
     queryFn: () => listSurveys(params),
@@ -201,7 +225,10 @@ export function SurveyTable() {
           <h2 id="survey-table-title" className="font-semibold text-slate-900">
             Kỳ khảo sát
           </h2>
-          <p className="text-sm text-slate-500">{data ? `${data.total} kỳ` : "Đang tải..."}</p>
+          <p className="text-sm text-slate-500">
+            {data ? `${data.total} kỳ` : "Đang tải..."}
+            {rangeText(createdFrom, createdTo) && ` · tạo ${rangeText(createdFrom, createdTo)}`}
+          </p>
         </div>
         <Button onClick={() => setCreating("kind")} className="shrink-0">
           <Icon name="plus" className="h-4 w-4" />
@@ -226,24 +253,43 @@ export function SurveyTable() {
           <FilterButton open={showFilters} count={activeFilters} onClick={() => setShowFilters((v) => !v)} />
         </div>
         <div className={filterPanelClass(showFilters)}>
+          {/* 2 bộ danh mục riêng: kỳ lý thuyết theo danh mục câu hỏi của đề, kỳ thực hành theo danh mục thực hành */}
           <select
-            value={categoryId ?? ""}
-            onChange={(e) => updateParams({ [P.category]: e.target.value, [P.page]: undefined })}
+            value={categoryId ? `q${categoryId}` : practiceCategoryId ? `p${practiceCategoryId}` : ""}
+            onChange={(e) => {
+              const [kind, id] = [e.target.value.slice(0, 1), e.target.value.slice(1)];
+              updateParams({
+                [P.category]: kind === "q" ? id : undefined,
+                [P.practiceCategory]: kind === "p" ? id : undefined,
+                [P.page]: undefined,
+              });
+            }}
             aria-label="Lọc theo danh mục"
             className={`${selectClass} max-sm:col-span-2 sm:w-56`}
           >
             <option value="">Tất cả danh mục</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
+            <optgroup label="Kỳ lý thuyết (danh mục câu hỏi)">
+              {categories.map((c) => (
+                <option key={`q${c.id}`} value={`q${c.id}`}>
+                  {c.name}
+                </option>
+              ))}
+            </optgroup>
+            {practiceCategories.length > 0 && (
+              <optgroup label="Kỳ thực hành">
+                {practiceCategories.map((c) => (
+                  <option key={`p${c.id}`} value={`p${c.id}`}>
+                    {c.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
           <DateInput
             label="Tạo từ ngày"
             placeholder="Tạo từ ngày"
             value={createdFrom}
-            onChange={(value) => updateParams({ [P.from]: value, [P.page]: undefined })}
+            onChange={(value) => updateParams({ [P.from]: dateParamValue(value), [P.page]: undefined })}
             max={createdTo || undefined}
             className="sm:w-44"
             inputClassName="py-2"
@@ -252,18 +298,33 @@ export function SurveyTable() {
             label="Tạo đến ngày"
             placeholder="Đến ngày"
             value={createdTo}
-            onChange={(value) => updateParams({ [P.to]: value, [P.page]: undefined })}
+            onChange={(value) => updateParams({ [P.to]: dateParamValue(value), [P.page]: undefined })}
             min={createdFrom || undefined}
             className="sm:w-44"
             inputClassName="py-2"
           />
+          {!isCurrentMonth(createdFrom, createdTo) && (
+            <button
+              type="button"
+              onClick={() => updateParams({ [P.from]: undefined, [P.to]: undefined, [P.page]: undefined })}
+              className="min-h-[2.5rem] rounded-lg px-2 text-sm font-medium text-brand-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 max-sm:justify-self-start"
+            >
+              Tháng này
+            </button>
+          )}
           {activeFilters > 0 && (
             <button
               type="button"
               onClick={() =>
-                updateParams({ [P.from]: undefined, [P.to]: undefined, [P.category]: undefined, [P.page]: undefined })
+                updateParams({
+                  [P.from]: ALL_DATES,
+                  [P.to]: ALL_DATES,
+                  [P.category]: undefined,
+                  [P.practiceCategory]: undefined,
+                  [P.page]: undefined,
+                })
               }
-              className="min-h-[2.5rem] rounded-lg px-2 text-sm font-medium text-brand-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 max-sm:col-span-2 max-sm:justify-self-start"
+              className="min-h-[2.5rem] rounded-lg px-2 text-sm font-medium text-brand-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 max-sm:justify-self-start"
             >
               Bỏ lọc
             </button>
@@ -291,11 +352,22 @@ export function SurveyTable() {
       )}
       {isLoading && <p className="px-4 py-8 text-center text-sm text-slate-400">Đang tải...</p>}
       {!isError && data?.total === 0 && (
-        <p className="px-4 py-8 text-center text-sm text-slate-400">
+        <div className="px-4 py-8 text-center text-sm text-slate-400">
           {search || activeFilters
-            ? "Không tìm thấy kỳ khảo sát phù hợp."
+            ? rangeText(createdFrom, createdTo)
+              ? `Không có kỳ khảo sát nào tạo ${rangeText(createdFrom, createdTo)} khớp bộ lọc.`
+              : "Không tìm thấy kỳ khảo sát phù hợp."
             : "Chưa có kỳ khảo sát nào. Bấm Tạo kỳ khảo sát để bắt đầu."}
-        </p>
+          {(createdFrom || createdTo) && (
+            <button
+              type="button"
+              onClick={() => updateParams({ [P.from]: ALL_DATES, [P.to]: ALL_DATES, [P.page]: undefined })}
+              className="mx-auto mt-2 block min-h-[2.5rem] rounded-lg px-3 font-medium text-brand-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            >
+              Xem tất cả thời gian
+            </button>
+          )}
+        </div>
       )}
 
       {surveys.length > 0 && (

@@ -42,6 +42,9 @@ export interface ListExamsParams {
   category_id?: number;
   survey_id?: number;
   kind?: ExamKind;
+  /** yyyy-mm-dd, ngày tạo đề, tính trọn ngày */
+  created_from?: string;
+  created_to?: string;
   /** true = các đề trong Lưu trữ */
   archived?: boolean;
   page: number;
@@ -106,8 +109,10 @@ export interface ListSurveysParams {
   /** yyyy-mm-dd, tính trọn ngày */
   created_from?: string;
   created_to?: string;
-  /** Kỳ có ít nhất 1 đề thuộc danh mục này */
+  /** Kỳ có ít nhất 1 đề thuộc danh mục câu hỏi này */
   category_id?: number;
+  /** Kỳ thực hành thuộc danh mục thực hành này (danh mục riêng) */
+  practice_category_id?: number;
   archived?: boolean;
   page: number;
   page_size: number;
@@ -225,6 +230,9 @@ export async function reviewMyExam(id: number, attemptNo: number | null, confirm
 // ---------- Người quản lý: kết quả đánh giá ----------
 export interface ListResultsParams extends ResultPeopleFilters {
   search?: string;
+  /** yyyy-mm-dd, theo ngày thực hiện (lần đầu công khai), tính trọn ngày */
+  performed_from?: string;
+  performed_to?: string;
 }
 
 export async function listExamResults(params: ListResultsParams): Promise<ExamResultSummary[]> {

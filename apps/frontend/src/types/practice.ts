@@ -56,3 +56,11 @@ export interface PracticeRow {
   /** Cũ trước */
   evaluations: Evaluation[];
 }
+
+/** Danh mục của kỳ thực hành - tách riêng khỏi danh mục câu hỏi */
+export interface PracticeCategory {
+  id: number;
+  name: string;
+  is_default: boolean;
+  survey_count: number;
+}

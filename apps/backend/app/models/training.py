@@ -52,6 +52,18 @@ class QuestionCategory(TimestampMixin, Base):
     is_default: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
 
 
+class PracticeCategory(TimestampMixin, Base):
+    """Danh mục của KỲ ĐÁNH GIÁ THỰC HÀNH, tách riêng khỏi danh mục câu hỏi (user chốt). Người quản lý Đào tạo nội bộ
+    thêm / sửa / xóa ngay trong ô chọn danh mục. Luôn có 1 danh mục mặc định "Khác": không sửa/xóa được, nhận các kỳ
+    của danh mục bị xóa."""
+
+    __tablename__ = "practice_categories"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
+
+
 class Question(TimestampMixin, Base):
     __tablename__ = "questions"
 
@@ -138,9 +150,10 @@ class ExamSurvey(TimestampMixin, Base):
     status: Mapped[ExamStatus] = mapped_column(Enum(ExamStatus), default=ExamStatus.DRAFT, nullable=False)
     # Lần đầu bấm Công khai (UTC) = ngày thực hiện hiện ở Kết quả đánh giá
     published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    # Chỉ kỳ thực hành (kỳ lý thuyết lấy danh mục theo các đề). Xóa danh mục thì chuyển về "Khác"
+    # Chỉ kỳ thực hành, danh mục riêng PracticeCategory (kỳ lý thuyết lấy danh mục câu hỏi theo các đề).
+    # Xóa danh mục thì chuyển về "Khác"
     category_id: Mapped[int | None] = mapped_column(
-        ForeignKey("question_categories.id", ondelete="SET NULL"), nullable=True, index=True
+        ForeignKey("practice_categories.id", ondelete="SET NULL"), nullable=True, index=True
     )
     # Đạt khi đúng từ bao nhiêu % tổng điểm của đề mình nhận (1-100)
     pass_percent: Mapped[int] = mapped_column(SmallInteger, nullable=False)
@@ -159,7 +172,7 @@ class ExamSurvey(TimestampMixin, Base):
     exams: Mapped[list["Exam"]] = relationship("Exam", back_populates="survey", order_by="Exam.id")
     # Tài khoản được chọn vào danh sách thi (danh sách cố định, không phải quy tắc tự cập nhật)
     candidates: Mapped[list["User"]] = relationship("User", secondary=exam_survey_candidates, passive_deletes=True)
-    category: Mapped[QuestionCategory | None] = relationship(QuestionCategory)
+    category: Mapped[PracticeCategory | None] = relationship(PracticeCategory)
     criteria: Mapped[list["PracticeCriterion"]] = relationship(
         "PracticeCriterion", order_by="PracticeCriterion.position", cascade="all, delete-orphan", passive_deletes=True
     )

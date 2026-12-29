@@ -32,6 +32,7 @@ from app.models.training import (  # noqa: F401
     ExamAttempt,
     ExamQuestion,
     ExamSurvey,
+    PracticeCategory,
     PracticeCriterion,
     PracticeEvaluation,
     PracticeEvaluationItem,

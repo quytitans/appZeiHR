@@ -25,6 +25,15 @@ MAX_PERSON_NAME = 255
 CriterionText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_CRITERION)]
 
 
+class PracticeCategoryOut(BaseModel):
+    id: int
+    name: str
+    # "Khác": không sửa/xóa được, nhận các kỳ của danh mục bị xóa
+    is_default: bool
+    # Số kỳ (kể cả kỳ trong Lưu trữ) đang thuộc danh mục
+    survey_count: int
+
+
 class CriterionIn(BaseModel):
     # Có id = tiêu chí đã có (giữ nguyên để không đổi lượt chấm cũ), không có = tiêu chí mới
     id: int | None = None

@@ -4,12 +4,22 @@ import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 
 import { ACCESS_ADMIN_ROLES } from "@/api/access";
 import { EXAM_RESULTS_KEY, SURVEYS_KEY } from "@/api/exams";
-import { createPractice, getPractice, practiceKey, updatePractice } from "@/api/practice";
-import { listQuestionCategories } from "@/api/training";
+import {
+  createPractice,
+  createPracticeCategory,
+  deletePracticeCategory,
+  getPractice,
+  listPracticeCategories,
+  practiceKey,
+  PRACTICE_CATEGORIES_KEY,
+  renamePracticeCategory,
+  updatePractice,
+} from "@/api/practice";
 import { PageShell } from "@/components/layout/PageShell";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { ManagedCategorySelect } from "@/components/ui/ManagedCategorySelect";
 import { formatDateTime } from "@/features/documents/format";
 import { ExamKindBadge } from "@/features/training/components/ExamKindBadge";
 import { ExamStatusBadge } from "@/features/training/components/ExamStatusBadge";
@@ -127,11 +137,6 @@ function PracticeForm({ practice }: { practice?: PracticeDetail }) {
   const [criteria, setCriteria] = useState<CriterionDraft[]>(initial.criteria);
   const [submitted, setSubmitted] = useState(false);
   const listEnd = useRef<HTMLDivElement>(null);
-
-  const { data: categories = [], isError: categoriesFailed } = useQuery({
-    queryKey: ["question-categories"],
-    queryFn: listQuestionCategories,
-  });
 
   const rows = criteria.map((c) => ({ ...c, value: parsePoints(c.points) }));
   const total = rows.reduce((sum, r) => sum + Math.round((r.value ?? 0) * 100), 0) / 100;
@@ -371,22 +376,24 @@ function PracticeForm({ practice }: { practice?: PracticeDetail }) {
             <label htmlFor="practice-category" className="mb-1 block text-sm font-medium text-slate-700">
               Danh mục <span className="text-red-500">*</span>
             </label>
-            <select
-              id="practice-category"
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              disabled={readOnly}
-              aria-invalid={submitted && !!errors.category}
-              className={fieldClass(submitted && !!errors.category)}
-            >
-              <option value="">Chọn danh mục</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            {categoriesFailed && <p className="mt-1 text-xs text-red-600">Không tải được danh mục. Vui lòng tải lại trang.</p>}
+            {readOnly ? (
+              <p className={`${fieldClass(false)} bg-slate-50 text-slate-600`}>{practice?.category?.name ?? "—"}</p>
+            ) : (
+              <ManagedCategorySelect
+                id="practice-category"
+                value={categoryId}
+                onChange={setCategoryId}
+                queryKey={PRACTICE_CATEGORIES_KEY}
+                invalidateKeys={[SURVEYS_KEY, EXAM_RESULTS_KEY]}
+                load={listPracticeCategories}
+                getCount={(c) => c.survey_count}
+                create={createPracticeCategory}
+                rename={renamePracticeCategory}
+                remove={deletePracticeCategory}
+                itemLabel="kỳ thực hành"
+                invalid={submitted && !!errors.category}
+              />
+            )}
             {submitted && errors.category && <p className="mt-1 text-xs text-red-600">{errors.category}</p>}
           </div>
           <div className="col-span-2 sm:col-span-1">

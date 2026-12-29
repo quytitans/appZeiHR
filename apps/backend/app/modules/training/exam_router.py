@@ -1,3 +1,5 @@
+from datetime import date, datetime, time, timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -99,6 +101,8 @@ def list_exams(
     category_id: int | None = None,
     kind: ExamKind | None = None,
     survey_id: int | None = None,
+    created_from: date | None = None,
+    created_to: date | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -120,6 +124,11 @@ def list_exams(
         query = query.filter(Exam.kind == kind)
     if survey_id is not None:
         query = query.filter(Exam.survey_id == survey_id)
+    # Ngày tạo tính trọn ngày (created_at theo giờ máy chủ DB, như danh sách kỳ)
+    if created_from is not None:
+        query = query.filter(Exam.created_at >= datetime.combine(created_from, time.min))
+    if created_to is not None:
+        query = query.filter(Exam.created_at < datetime.combine(created_to, time.min) + timedelta(days=1))
     total = query.count()
     newest = Exam.archived_at if archived else Exam.created_at
     exams = query.order_by(newest.desc(), Exam.id).offset((page - 1) * page_size).limit(page_size).all()

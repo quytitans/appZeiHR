@@ -4,6 +4,7 @@ Kết quả của chính mình nằm ở attempt_router.py."""
 
 import enum
 from collections import defaultdict
+from datetime import date, datetime, time, timedelta, timezone
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -13,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.common import excel
 from app.common.access import require_module_manage
-from app.common.dates import today_vn
+from app.common.dates import VN_TIMEZONE, today_vn
 from app.db.session import get_db
 from app.models.personnel import Employee, Position, PositionLevel
 from app.models.training import ExamAttempt, ExamKind, ExamStatus, ExamSurvey, PracticeEvaluation, exam_survey_candidates
@@ -191,19 +192,27 @@ def _people(
     return result
 
 
+def _vn_day_start_utc(day: date) -> datetime:
+    """0h ngày `day` giờ VN, đổi ra giờ UTC không kèm múi (published_at lưu UTC)."""
+    return datetime.combine(day, time.min, VN_TIMEZONE).astimezone(timezone.utc).replace(tzinfo=None)
+
+
 @router.get("", response_model=list[ExamResultSummaryOut])
 def list_results(
     search: str | None = Query(None, max_length=200),
+    performed_from: date | None = None,
+    performed_to: date | None = None,
     filters: ResultFilters = Depends(),
     db: Session = Depends(get_db),
 ):
+    """performed_from / performed_to: theo NGÀY THỰC HIỆN (lần đầu công khai, giờ VN, tính trọn ngày)."""
     attempt_service.close_expired(db)
-    surveys = (
-        db.query(ExamSurvey)
-        .filter(HAS_RESULTS, *exam_service.survey_search_conditions(search))
-        .order_by(ExamSurvey.created_at.desc(), ExamSurvey.id)
-        .all()
-    )
+    conditions = [HAS_RESULTS, *exam_service.survey_search_conditions(search)]
+    if performed_from is not None:
+        conditions.append(ExamSurvey.published_at >= _vn_day_start_utc(performed_from))
+    if performed_to is not None:
+        conditions.append(ExamSurvey.published_at < _vn_day_start_utc(performed_to + timedelta(days=1)))
+    surveys = db.query(ExamSurvey).filter(*conditions).order_by(ExamSurvey.created_at.desc(), ExamSurvey.id).all()
     theory_ids = [s.id for s in surveys if s.kind is ExamKind.THEORY]
     practice_ids = [s.id for s in surveys if s.kind is ExamKind.PRACTICE]
     people = _people(db, theory_ids, _load_attempts(db, theory_ids), filters)
@@ -268,7 +277,11 @@ def export_results(
 ):
     """Excel các kỳ đã tick, cùng bộ lọc người đang bật trên trang (số liệu khớp màn hình)."""
     wanted = set(survey_ids)
-    summaries = [item for item in list_results(search=None, filters=filters, db=db) if item.survey.id in wanted]
+    summaries = [
+        item
+        for item in list_results(search=None, performed_from=None, performed_to=None, filters=filters, db=db)
+        if item.survey.id in wanted
+    ]
     if not summaries:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không có kết quả nào để xuất")
     details = {

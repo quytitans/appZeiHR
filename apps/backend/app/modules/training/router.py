@@ -14,7 +14,6 @@ from app.models.system_log import LogLevel, LogSource
 from app.models.training import (
     QUESTION_CODE_PREFIX,
     Exam,
-    ExamSurvey,
     Question,
     QuestionCategory,
     QuestionDifficulty,
@@ -120,7 +119,7 @@ def rename_category(category_id: int, payload: QuestionCategoryIn, db: Session =
 
 @router.delete("/question-categories/{category_id}", response_model=QuestionCategoryDeleteOut)
 def delete_category(category_id: int, db: Session = Depends(get_db)):
-    """Xóa danh mục; câu hỏi, đề thi, kỳ đánh giá thực hành bên trong chuyển sang "Khác"."""
+    """Xóa danh mục; câu hỏi, đề thi bên trong chuyển sang "Khác". Kỳ thực hành có danh mục riêng (practice_router)."""
     category = _get_category(db, category_id)
     if category.is_default:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Không thể xóa danh mục mặc định")
@@ -136,9 +135,6 @@ def delete_category(category_id: int, db: Session = Depends(get_db)):
     )
     db.query(Exam).filter(Exam.category_id == category_id).update(
         {Exam.category_id: default.id, Exam.updated_at: Exam.updated_at}, synchronize_session=False
-    )
-    db.query(ExamSurvey).filter(ExamSurvey.category_id == category_id).update(
-        {ExamSurvey.category_id: default.id, ExamSurvey.updated_at: ExamSurvey.updated_at}, synchronize_session=False
     )
     db.delete(category)
     _commit(

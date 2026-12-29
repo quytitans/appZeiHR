@@ -6,30 +6,35 @@ from collections import defaultdict
 from decimal import ROUND_DOWN, Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.common import excel
 from app.common.access import can_view_exam_archive, require_module_manage
 from app.common.deps import get_current_user
 from app.db.session import get_db
 from app.models.personnel import Department
 from app.models.training import (
+    DEFAULT_QUESTION_CATEGORY,
     ExamKind,
     ExamStatus,
     ExamSurvey,
+    PracticeCategory,
     PracticeCriterion,
     PracticeEvaluation,
     PracticeEvaluationItem,
-    QuestionCategory,
 )
 from app.models.user import User
 from app.modules.training import exam_service as service
 from app.modules.training.exam_schemas import CategoryBriefOut
+from app.modules.training.schemas import QuestionCategoryDeleteOut, QuestionCategoryIn
 from app.modules.training.practice_schemas import (
     CriterionOut,
     EvaluationIn,
     EvaluationItemOut,
     EvaluationOut,
+    PracticeCategoryOut,
     PracticeDetailOut,
     PracticeSurveyIn,
 )
@@ -56,11 +61,103 @@ def _get(db: Session, survey_id: int) -> ExamSurvey:
     return survey
 
 
-def _category(db: Session, category_id: int) -> QuestionCategory:
-    category = db.get(QuestionCategory, category_id)
+def _category(db: Session, category_id: int) -> PracticeCategory:
+    category = db.get(PracticeCategory, category_id)
     if category is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy danh mục")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy danh mục (có thể vừa bị xóa), hãy chọn lại"
+        )
     return category
+
+
+def default_practice_category(db: Session) -> PracticeCategory:
+    """Danh mục "Khác" (migration tạo sẵn; mất thì tạo lại)."""
+    category = db.query(PracticeCategory).filter(PracticeCategory.is_default.is_(True)).first()
+    if category is None:
+        category = PracticeCategory(name=DEFAULT_QUESTION_CATEGORY, is_default=True)
+        db.add(category)
+        db.flush()
+    return category
+
+
+DUPLICATE_CATEGORY = HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Tên danh mục đã có")
+
+
+def _check_category_name(db: Session, name: str, exclude_id: int | None = None) -> None:
+    """Trùng tên = trùng sau khi bỏ dấu cách thừa, hoa/thường (như danh mục câu hỏi)."""
+    key = excel.text_key(name)
+    if not key:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tên danh mục phải có chữ hoặc số")
+    if any(c.id != exclude_id and excel.text_key(c.name) == key for c in db.query(PracticeCategory)):
+        raise DUPLICATE_CATEGORY
+
+
+def _commit_category(db: Session) -> None:
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise DUPLICATE_CATEGORY from exc
+
+
+# ---------- Danh mục kỳ thực hành (khai báo trước "/{survey_id}" để không bị hiểu là mã kỳ) ----------
+
+
+@router.get("/categories", response_model=list[PracticeCategoryOut])
+def list_categories(db: Session = Depends(get_db)):
+    """Danh mục kèm số kỳ, "Khác" luôn đứng cuối."""
+    default_practice_category(db)
+    db.commit()
+    counts = dict(
+        db.query(ExamSurvey.category_id, func.count(ExamSurvey.id))
+        .filter(ExamSurvey.kind == ExamKind.PRACTICE)
+        .group_by(ExamSurvey.category_id)
+        .all()
+    )
+    categories = db.query(PracticeCategory).order_by(PracticeCategory.is_default, PracticeCategory.name)
+    return [
+        PracticeCategoryOut(id=c.id, name=c.name, is_default=c.is_default, survey_count=counts.get(c.id, 0))
+        for c in categories
+    ]
+
+
+@router.post("/categories", response_model=PracticeCategoryOut, status_code=status.HTTP_201_CREATED)
+def create_category(payload: QuestionCategoryIn, db: Session = Depends(get_db)):
+    _check_category_name(db, payload.name)
+    category = PracticeCategory(name=payload.name)
+    db.add(category)
+    _commit_category(db)
+    return PracticeCategoryOut(id=category.id, name=category.name, is_default=False, survey_count=0)
+
+
+@router.put("/categories/{category_id}", response_model=PracticeCategoryOut)
+def rename_category(category_id: int, payload: QuestionCategoryIn, db: Session = Depends(get_db)):
+    category = _category(db, category_id)
+    if category.is_default:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Không thể đổi tên danh mục mặc định")
+    _check_category_name(db, payload.name, exclude_id=category_id)
+    category.name = payload.name
+    _commit_category(db)
+    count = db.query(ExamSurvey).filter(ExamSurvey.category_id == category_id).count()
+    return PracticeCategoryOut(id=category.id, name=category.name, is_default=False, survey_count=count)
+
+
+@router.delete("/categories/{category_id}", response_model=QuestionCategoryDeleteOut)
+def delete_category(category_id: int, db: Session = Depends(get_db)):
+    """Xóa danh mục; các kỳ thực hành bên trong (kể cả trong Lưu trữ) chuyển sang "Khác"."""
+    category = _category(db, category_id)
+    if category.is_default:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Không thể xóa danh mục mặc định")
+    default = default_practice_category(db)
+    moved = (
+        db.query(ExamSurvey)
+        .filter(ExamSurvey.category_id == category_id)
+        # Đổi danh mục không tính là sửa kỳ: giữ nguyên ngày sửa
+        .update({ExamSurvey.category_id: default.id, ExamSurvey.updated_at: ExamSurvey.updated_at}, synchronize_session=False)
+    )
+    db.delete(category)
+    _commit(db)
+    return QuestionCategoryDeleteOut(moved_count=moved, default_category_name=default.name)
 
 
 def percent_of(score: Decimal, total: Decimal) -> float:

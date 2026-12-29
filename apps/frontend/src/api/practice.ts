@@ -1,10 +1,40 @@
 import { apiClient } from "@/api/client";
 import type { ResultPeopleFilters } from "@/types/exam";
-import type { Evaluation, EvaluationInput, PracticeDetail, PracticeInput, PracticeRow } from "@/types/practice";
+import type {
+  Evaluation,
+  EvaluationInput,
+  PracticeCategory,
+  PracticeDetail,
+  PracticeInput,
+  PracticeRow,
+} from "@/types/practice";
 
 const BASE = "/training/practice";
 
 export const practiceKey = (id: number) => ["practice", id];
+export const PRACTICE_CATEGORIES_KEY = ["practice-categories"];
+
+/** Danh mục kỳ thực hành kèm số kỳ, "Khác" cuối */
+export async function listPracticeCategories(): Promise<PracticeCategory[]> {
+  const { data } = await apiClient.get<PracticeCategory[]>(`${BASE}/categories`);
+  return data;
+}
+
+export async function createPracticeCategory(name: string): Promise<PracticeCategory> {
+  const { data } = await apiClient.post<PracticeCategory>(`${BASE}/categories`, { name });
+  return data;
+}
+
+export async function renamePracticeCategory(id: number, name: string): Promise<PracticeCategory> {
+  const { data } = await apiClient.put<PracticeCategory>(`${BASE}/categories/${id}`, { name });
+  return data;
+}
+
+/** Các kỳ trong danh mục chuyển về "Khác" */
+export async function deletePracticeCategory(id: number): Promise<{ moved_count: number; default_category_name: string }> {
+  const { data } = await apiClient.delete(`${BASE}/categories/${id}`);
+  return data;
+}
 
 export async function getPractice(id: number): Promise<PracticeDetail> {
   const { data } = await apiClient.get<PracticeDetail>(`${BASE}/${id}`);
