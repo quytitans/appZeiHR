@@ -30,6 +30,8 @@ class MyEmployeeOut(BaseModel):
     id: int
     employee_code: str
     full_name: str
+    # Tên chức danh, hiện cạnh ảnh đại diện trên đầu trang
+    position_title: str | None = None
     approval_level: ApprovalLevel
     avatar_version: str | None = None
 
@@ -41,6 +43,7 @@ class MyEmployeeOut(BaseModel):
                 "id": data.id,
                 "employee_code": data.employee_code,
                 "full_name": data.full_name,
+                "position_title": data.position.title if data.position else None,
                 "approval_level": approval_level_of(data),
                 "avatar_version": data.avatar_version,
             }

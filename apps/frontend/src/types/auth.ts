@@ -14,6 +14,8 @@ export interface MyEmployee {
   id: number;
   employee_code: string;
   full_name: string;
+  /** Tên chức danh trong hồ sơ nhân sự */
+  position_title: string | null;
   approval_level: ApprovalLevel;
   avatar_version: string | null;
 }

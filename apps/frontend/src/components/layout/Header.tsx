@@ -14,6 +14,8 @@ export function Header() {
   const navigate = useNavigate();
   const { data: me } = useMe();
   const viewing = !!getViewAs();
+  // Chức danh trong hồ sơ nhân sự; chưa có (tài khoản hệ thống, hồ sơ thiếu chức danh) thì hiện vai trò
+  const jobTitle = me?.employee?.position_title || (me ? ROLE_LABELS[me.role] : "");
   const displayName = me?.employee?.full_name || (me?.username ?? user?.username ?? "");
 
   return (
@@ -22,8 +24,8 @@ export function Header() {
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:h-16 sm:px-6 lg:px-8">
         <Link to="/" className="flex items-center gap-3" aria-label="HKMedi One - Trang chủ">
           <BrandLogo className="h-8 w-auto sm:h-9" />
-          <span className="hidden h-8 w-px bg-slate-200 sm:block" aria-hidden="true" />
-          <div className="hidden leading-tight sm:block">
+          <span className="hidden h-8 w-px bg-slate-200 lg:block" aria-hidden="true" />
+          <div className="hidden whitespace-nowrap leading-tight lg:block">
             <p className="text-sm font-bold tracking-wide text-brand-700">One</p>
             <p className="text-xs text-slate-500">Nền tảng nội bộ</p>
           </div>
@@ -50,9 +52,11 @@ export function Header() {
                 <span className="block max-w-[12rem] truncate text-sm font-medium text-slate-900 group-hover:text-brand-700">
                   {displayName}
                 </span>
-                <span className="block text-xs text-brand-700">
-                  {ROLE_LABELS[user.role]}
-                  {!viewing && " · Thông tin cá nhân"}
+                <span className="flex max-w-[12rem] whitespace-nowrap md:max-w-[16rem] lg:max-w-[20rem] text-xs text-brand-700">
+                  <span className="truncate" title={jobTitle}>
+                    {jobTitle}
+                  </span>
+                  {!viewing && <span className="hidden shrink-0 whitespace-pre lg:inline"> · Thông tin cá nhân</span>}
                 </span>
               </span>
             </NavLink>
