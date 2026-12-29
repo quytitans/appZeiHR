@@ -35,7 +35,7 @@ export function LatencyScale({ ms, limits, level }: { ms: number; limits: Status
           style={{ left: `${Math.min(98, Math.max(2, position))}%` }}
         />
       </div>
-      <div className="relative mt-2 h-4 text-[11px] tabular-nums text-slate-500">
+      <div className="relative mt-2 h-4 text-2xs tabular-nums text-slate-500">
         <span className="absolute -translate-x-1/2" style={{ left: `${third}%` }}>{formatMs(warn)}</span>
         <span className="absolute -translate-x-1/2" style={{ left: `${2 * third}%` }}>{formatMs(bad)}</span>
       </div>
@@ -129,7 +129,7 @@ export function BackupStrip({ takenAt }: { takenAt: string[] }) {
               >
                 {state !== "none" && <Icon name={state === "done" ? "check" : "close"} className="h-3 w-3" />}
               </span>
-              <span className="mt-1 block text-[11px] tabular-nums text-slate-500">{date}</span>
+              <span className="mt-1 block text-2xs tabular-nums text-slate-500">{date}</span>
               <span className="sr-only">{text}</span>
             </li>
           );

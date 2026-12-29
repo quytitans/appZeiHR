@@ -27,7 +27,7 @@ import { DifficultyBadge } from "@/features/training/components/DifficultyBadge"
 import { QuestionBulkEditModal } from "@/features/training/components/QuestionBulkEditModal";
 import { QuestionFormModal } from "@/features/training/components/QuestionFormModal";
 import { QuestionImportModal } from "@/features/training/components/QuestionImportModal";
-import { QuestionOptionList } from "@/features/training/components/QuestionOptionList";
+import { QuestionAnswer } from "@/features/training/components/QuestionOptionList";
 import { useCanManageTraining } from "@/features/training/useCanManageTraining";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useRowSelection } from "@/hooks/useRowSelection";
@@ -330,7 +330,7 @@ export function QuestionBankPage() {
                         >
                           {question.content}
                         </button>
-                        {openId === question.id && <QuestionOptionList options={question.options} />}
+                        {openId === question.id && <QuestionAnswer question={question} />}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-600">{QUESTION_TYPE_LABELS[question.type]}</td>
                       <td className="px-4 py-3 text-slate-600 [overflow-wrap:anywhere]">{question.category.name}</td>
@@ -400,13 +400,13 @@ export function QuestionBankPage() {
                           <span className="tabular-nums">{question.code}</span>
                           <DifficultyBadge difficulty={question.difficulty} />
                           <span>{QUESTION_TYPE_LABELS[question.type]}</span>
-                          <span className="min-w-0 max-w-full truncate">{question.category.name}</span>
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{question.category.name}</span>
                         </span>
                       </span>
                     </button>
                     {openId === question.id && (
                       <div className="pb-3 pl-7 pr-1">
-                        <QuestionOptionList options={question.options} />
+                        <QuestionAnswer question={question} />
                       </div>
                     )}
                     </div>

@@ -1,5 +1,23 @@
 import { Icon } from "@/components/ui/Icon";
-import { optionLetter, type QuestionOption } from "@/types/training";
+import { optionLetter, type QuestionOption, type QuestionType } from "@/types/training";
+
+/** Đáp án của 1 câu hỏi bất kỳ loại nào: phương án trắc nghiệm, hoặc gợi ý đáp án của câu tự luận.
+ *  Chỉ dùng ở màn quản trị, KHÔNG dùng ở màn làm bài. */
+export function QuestionAnswer({
+  question: { type, options, sample_answer },
+}: {
+  question: { type: QuestionType | null; options: QuestionOption[]; sample_answer: string | null };
+}) {
+  if (type !== "essay") return <QuestionOptionList options={options} />;
+  return (
+    <p className="mt-2 rounded-lg bg-brand-50 px-3 py-2 text-sm text-slate-700">
+      <span className="font-medium text-brand-700">Gợi ý đáp án: </span>
+      <span className="whitespace-pre-line [overflow-wrap:anywhere]">
+        {sample_answer ?? "chưa có, người chấm tự đánh giá câu trả lời."}
+      </span>
+    </p>
+  );
+}
 
 /** Phương án của 1 câu hỏi, đáp án đúng được đánh dấu. Chỉ dùng ở màn quản trị, KHÔNG dùng ở màn làm bài. */
 export function QuestionOptionList({ options }: { options: QuestionOption[] }) {

@@ -2,12 +2,21 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
-import { addSurveyExams, createSurvey, EXAMS_KEY, MY_EXAMS_KEY, surveyKey, SURVEYS_KEY } from "@/api/exams";
+import {
+  addSurveyExams,
+  createSurvey,
+  EXAMS_KEY,
+  listCandidateOptions,
+  MY_EXAMS_KEY,
+  surveyKey,
+  SURVEYS_KEY,
+} from "@/api/exams";
 import { listQuestionCategories } from "@/api/training";
 import { Button } from "@/components/ui/Button";
 import { DateInput, toIsoDate } from "@/components/ui/DateInput";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
+import { CandidatePicker } from "@/features/training/components/CandidatePicker";
 import { DifficultyBadge } from "@/features/training/components/DifficultyBadge";
 import { ExamRetakeField } from "@/features/training/components/ExamRetakeField";
 import { getErrorDetail } from "@/lib/errors";
@@ -16,9 +25,11 @@ import {
   DEFAULT_MINUTES,
   DEFAULT_PASS_PERCENT,
   digitsOnly,
+  essayTarget,
   EXAM_LIMITS,
   minutesError,
   passPercentError,
+  splitByDifficulty,
   type ExamGenerateResult,
   type SurveySummary,
 } from "@/types/exam";
@@ -52,6 +63,10 @@ export function SurveyExamsModal({
   const [categoryId, setCategoryId] = useState("");
   const [counts, setCounts] = useState<Record<QuestionDifficulty, string>>({ easy: "", medium: "", hard: "" });
   const [examCount, setExamCount] = useState("1");
+  /** % câu tự luận trong mỗi đề */
+  const [essayPercent, setEssayPercent] = useState(0);
+  const [candidates, setCandidates] = useState<Set<number>>(new Set());
+  const [picking, setPicking] = useState(false);
   const [passPercent, setPassPercent] = useState(String(DEFAULT_PASS_PERCENT));
   const [minutes, setMinutes] = useState(String(DEFAULT_MINUTES));
   const [dueDate, setDueDate] = useState("");
@@ -72,6 +87,10 @@ export function SurveyExamsModal({
     hard: Number(counts.hard) || 0,
   };
   const total = numbers.easy + numbers.medium + numbers.hard;
+  const essays = essayTarget(total, essayPercent);
+  const choiceCount = category ? category.question_count - category.essay_count : 0;
+  /** Số câu trắc nghiệm thật sự lấy ở mỗi độ khó, sau khi trừ phần tự luận */
+  const choices = splitByDifficulty(numbers, total - essays);
   const exams = Number(examCount) || 0;
   const today = toIsoDate(new Date());
   const errors = {
@@ -87,6 +106,14 @@ export function SurveyExamsModal({
         : Object.values(numbers).some((n) => n > EXAM_LIMITS.perDifficulty)
           ? `Mỗi độ khó tối đa ${EXAM_LIMITS.perDifficulty} câu`
           : null,
+    ratio:
+      !category || !category.question_count
+        ? null
+        : essays > 0 && !category.essay_count
+          ? "Danh mục này chưa có câu tự luận nào. Thêm câu tự luận vào Ngân hàng câu hỏi hoặc đặt 0%."
+          : total > essays && !choiceCount
+            ? "Danh mục này chỉ có câu tự luận. Đặt 100% tự luận hoặc chọn danh mục khác."
+            : null,
     exams: exams >= 1 && exams <= EXAM_LIMITS.exams ? null : `Nhập từ 1 đến ${EXAM_LIMITS.exams} đề`,
     minutes: adding ? null : minutesError(minutes),
     pass: adding ? null : passPercentError(passPercent),
@@ -102,6 +129,7 @@ export function SurveyExamsModal({
     name: "exam-name",
     category: "exam-category",
     counts: "exam-easy",
+    ratio: "exam-ratio",
     exams: "exam-count",
     minutes: "exam-minutes",
     pass: "exam-pass",
@@ -110,7 +138,7 @@ export function SurveyExamsModal({
 
   const mutation = useMutation({
     mutationFn: () => {
-      const questions = { category_id: Number(categoryId), ...numbers, exam_count: exams };
+      const questions = { category_id: Number(categoryId), ...numbers, essay_percent: essayPercent, exam_count: exams };
       return survey
         ? addSurveyExams(survey.id, questions)
         : createSurvey({
@@ -120,6 +148,7 @@ export function SurveyExamsModal({
             duration_minutes: Number(minutes),
             due_date: dueDate,
             allow_retake: allowRetake,
+            user_ids: [...candidates],
           });
     },
     onSuccess: (data) => {
@@ -139,11 +168,13 @@ export function SurveyExamsModal({
       onClose();
       onDone?.(data);
     },
-    onError: (err) =>
+    onError: (err) => {
+      queryClient.invalidateQueries({ queryKey: ["exam-candidate-options"] });
       toast.error(
         getErrorDetail(err) ??
           (survey ? "Không thêm được đề. Vui lòng thử lại." : "Không tạo được kỳ khảo sát. Vui lòng thử lại."),
-      ),
+      );
+    },
   });
 
   function handleSubmit(e: FormEvent) {
@@ -221,6 +252,7 @@ export function SurveyExamsModal({
   }
 
   return (
+    <>
     <Modal
       title={survey ? `Thêm đề vào ${survey.code}` : "Tạo kỳ khảo sát"}
       onClose={onClose}
@@ -280,12 +312,12 @@ export function SurveyExamsModal({
         </div>
         <fieldset>
           <legend className="mb-1 text-sm font-medium text-slate-700">
-            Số câu hỏi mỗi đề <span className="text-red-500">*</span>
+            Số câu hỏi mỗi đề, theo độ khó <span className="text-red-500">*</span>
           </legend>
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
             {QUESTION_DIFFICULTIES.map((level) => {
               const available = category?.difficulty_counts[level];
-              const short = available !== undefined && numbers[level] > available;
+              const short = available !== undefined && choices[level] > available;
               return (
                 <div key={level}>
                   <label htmlFor={`exam-${level}`} className="mb-1 block">
@@ -302,7 +334,7 @@ export function SurveyExamsModal({
                   />
                   {available !== undefined && (
                     <p className={`mt-1 text-xs ${short ? "font-medium text-amber-700" : "text-slate-500"}`}>
-                      {short ? `Chỉ có ${available} câu` : `Có ${available} câu`}
+                      {short ? `Chỉ có ${available} câu` : `Có ${available} trắc nghiệm`}
                     </p>
                   )}
                 </div>
@@ -310,12 +342,57 @@ export function SurveyExamsModal({
             })}
           </div>
           {errorText("counts")}
-          {!!category && QUESTION_DIFFICULTIES.some((l) => numbers[l] > category.difficulty_counts[l]) && (
+          {!!category && QUESTION_DIFFICULTIES.some((l) => choices[l] > category.difficulty_counts[l]) && (
             <p className="mt-2 text-xs text-slate-500">
               Độ khó nào thiếu câu sẽ được chọn bù bằng độ khó khác trong cùng danh mục.
             </p>
           )}
         </fieldset>
+        <div>
+          <div className="flex items-baseline justify-between gap-3">
+            <label htmlFor="exam-ratio" className="text-sm font-medium text-slate-700">
+              Tỉ lệ tự luận / trắc nghiệm
+            </label>
+            <span className="shrink-0 text-sm font-semibold tabular-nums text-brand-700">
+              {essayPercent}% / {100 - essayPercent}%
+            </span>
+          </div>
+          <input
+            id="exam-ratio"
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={essayPercent}
+            onChange={(e) => setEssayPercent(Number(e.target.value))}
+            aria-valuetext={`${essayPercent}% tự luận, ${100 - essayPercent}% trắc nghiệm`}
+            aria-describedby="exam-ratio-note"
+            className="h-10 w-full cursor-pointer accent-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          />
+          <p id="exam-ratio-note" className="text-xs text-slate-500" aria-live="polite">
+            {total === 0
+              ? "Nhập số câu ở trên để thấy mỗi đề có bao nhiêu câu tự luận."
+              : `Mỗi đề ${total} câu: ${[
+                  essays > 0 && `${essays} tự luận (ngẫu nhiên, không xét độ khó)`,
+                  total > essays &&
+                    `${total - essays} trắc nghiệm (${QUESTION_DIFFICULTIES.filter((d) => choices[d])
+                      .map((d) => `${QUESTION_DIFFICULTY_LABELS[d]} ${choices[d]}`)
+                      .join(", ")})`,
+                ]
+                  .filter(Boolean)
+                  .join(" + ")}.`}
+            {category && ` Danh mục có ${category.essay_count} câu tự luận.`}
+          </p>
+          {essays > 0 && (
+            <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Câu tự luận phải chấm tay ở Kết quả đánh giá, chấm xong người thi mới có kết quả.
+              {!!category?.essay_count &&
+                essays > category.essay_count &&
+                ` Danh mục thiếu ${essays - category.essay_count} câu tự luận, sẽ lấy bù bằng trắc nghiệm.`}
+            </p>
+          )}
+          {errorText("ratio")}
+        </div>
         <div className={`grid items-start gap-2 sm:gap-3 ${survey ? "grid-cols-1 sm:max-w-[10rem]" : "grid-cols-3"}`}>
           <div>
             <label htmlFor="exam-count" className="mb-1 block text-sm font-medium text-slate-700">
@@ -389,9 +466,74 @@ export function SurveyExamsModal({
           {errorText("due") || <p className="mt-1 text-xs text-slate-500">Làm được đến hết ngày này.</p>}
         </div>
         <ExamRetakeField value={allowRetake} onChange={setAllowRetake} />
+        <div>
+          <p className="mb-1 text-sm font-medium text-slate-700">Người thi</p>
+          <button
+            type="button"
+            onClick={() => setPicking(true)}
+            className="flex min-h-[2.75rem] w-full items-center gap-3 rounded-lg border border-slate-300 bg-white px-3 text-left text-sm hover:border-brand-400 hover:bg-brand-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          >
+            <Icon name="personnel" className="h-5 w-5 shrink-0 text-brand-700" />
+            <span className={`min-w-0 flex-1 ${candidates.size ? "font-medium text-slate-900" : "text-slate-500"}`}>
+              {candidates.size ? `Đã chọn ${candidates.size} người` : "Chọn người thi"}
+            </span>
+            <Icon name="chevron-right" className="h-4 w-4 shrink-0 text-slate-400" />
+          </button>
+          <p className="mt-1 text-xs text-slate-500">Chưa chọn cũng tạo được, nhưng phải có người thi mới công khai.</p>
+        </div>
         </>
         )}
       </form>
+    </Modal>
+    {picking && (
+      <CandidatesDialog
+        initial={candidates}
+        onSave={(next) => {
+          setCandidates(next);
+          setPicking(false);
+        }}
+        onClose={() => setPicking(false)}
+      />
+    )}
+    </>
+  );
+}
+
+/** Chọn người thi khi kỳ chưa được tạo: chỉ giữ trong form, gửi cùng lúc tạo kỳ */
+function CandidatesDialog({
+  initial,
+  onSave,
+  onClose,
+}: {
+  initial: Set<number>;
+  onSave: (selected: Set<number>) => void;
+  onClose: () => void;
+}) {
+  const [selected, setSelected] = useState(initial);
+  const people = useQuery({ queryKey: ["exam-candidate-options"], queryFn: listCandidateOptions, staleTime: 0 });
+  // Người vừa bị khóa / nghỉ việc không còn trong danh sách thì tự rời lựa chọn
+  const valid = new Set((people.data ?? []).filter((c) => selected.has(c.id)).map((c) => c.id));
+  return (
+    <Modal
+      title="Chọn người thi"
+      onClose={onClose}
+      size="xl"
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Hủy
+          </Button>
+          <Button type="button" onClick={() => onSave(valid)} disabled={!people.data}>
+            Chọn {valid.size} người
+          </Button>
+        </>
+      }
+    >
+      {people.isLoading && <p className="py-10 text-center text-sm text-slate-400">Đang tải...</p>}
+      {people.isError && !people.data && (
+        <p className="py-10 text-center text-sm text-red-600">Không tải được danh sách tài khoản. Vui lòng mở lại.</p>
+      )}
+      {people.data && <CandidatePicker options={people.data} selected={valid} onChange={setSelected} />}
     </Modal>
   );
 }

@@ -1,35 +1,42 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { ACCESS_ADMIN_ROLES } from "@/api/access";
 import { blobErrorDetail } from "@/api/documents";
 import {
+  bulkArchiveSurveys,
+  EXAM_ARCHIVE_INFO_KEY,
   EXAM_RESULTS_KEY,
+  EXAMS_KEY,
   exportExamResults,
-  getExamResults,
   listExamResults,
-  listMyResults,
   listResultPeople,
-  MY_RESULTS_KEY,
+  MY_EXAMS_KEY,
+  SURVEYS_KEY,
 } from "@/api/exams";
 import { PageShell } from "@/components/layout/PageShell";
+import { ActionMenu } from "@/components/ui/ActionMenu";
 import { BulkActionBar, BulkButton } from "@/components/ui/BulkActionBar";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DateInput } from "@/components/ui/DateInput";
 import { FilterButton, filterPanelClass } from "@/components/ui/FilterButton";
 import { Icon } from "@/components/ui/Icon";
+import { Pagination } from "@/components/ui/Pagination";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { RowCheckbox, SelectAllCheckbox } from "@/components/ui/SelectAllCheckbox";
 import { DocumentsLoginRequired } from "@/features/documents/components/DocumentsLoginRequired";
-import { formatDateTime } from "@/features/documents/format";
+import { reportBulk } from "@/features/training/bulkResult";
 import { ExamDueText } from "@/features/training/components/ExamDueText";
 import { ExamStatusBadge } from "@/features/training/components/ExamStatusBadge";
-import { currentMonth, isCurrentMonth, rangeText } from "@/features/training/monthRange";
-import { getPracticeResults } from "@/api/practice";
-import { AttemptHistoryModal, findBestAttempt } from "@/features/training/components/AttemptHistoryModal";
+import { currentMonth, currentYear, formatDay, rangeText } from "@/features/training/monthRange";
 import { ExamKindBadge } from "@/features/training/components/ExamKindBadge";
-import { PracticeHistoryModal } from "@/features/training/components/PracticeHistoryModal";
-import { OutcomeBadge, PercentBar } from "@/features/training/components/OutcomeBadge";
+import { GradingNotice } from "@/features/training/components/GradingNotice";
+import { MyHistory } from "@/features/training/components/MyHistory";
+import { PersonResults, RESULT_PAGE_SIZES } from "@/features/training/components/PersonResults";
+import { ExamResultRows, PracticeResultRows } from "@/features/training/components/ResultRows";
 import { useCanManageTraining } from "@/features/training/useCanManageTraining";
+import { useSurveyActions } from "@/features/training/useSurveyActions";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useRowSelection } from "@/hooks/useRowSelection";
 import { reportError } from "@/lib/errorReporter";
@@ -39,22 +46,13 @@ import { useAuthStore } from "@/store/authStore";
 import {
   candidateName,
   EXAM_OUTCOME_LABELS,
-  formatPercent,
-  formatPoints,
   type Candidate,
   type ExamOutcome,
-  type ExamResultRow,
   type ExamResultSummary,
-  type MyExam,
+  type GradingQueueItem,
   type ResultPeopleFilters,
 } from "@/types/exam";
 import { POSITION_LEVEL_LABELS, POSITION_LEVELS, type PositionLevel } from "@/types/personnel";
-import type { PracticeRow } from "@/types/practice";
-
-/** Ngày (giờ VN) của mốc UTC từ API */
-function formatDay(value: string): string {
-  return new Date(/(Z|[+-]\d{2}:\d{2})$/.test(value) ? value : `${value}Z`).toLocaleDateString("vi-VN");
-}
 
 /** "Điều dưỡng, Bác sĩ +3" */
 function shortList(names: string[], shown = 3): string {
@@ -65,11 +63,11 @@ const selectClass =
   "w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30";
 const emptyClass = "rounded-2xl border border-slate-200 bg-white px-4 py-10 text-center text-sm text-slate-500";
 
-/** Người quản lý: mọi kỳ khảo sát đã công khai + kết quả của mình (nếu có thi). Người khác: chỉ các kỳ mình đã thi. */
+/** Người quản lý: kết quả các kỳ mình tạo (System Admin, CEO: mọi kỳ), kết quả của chính mình nằm ở trang Đào tạo nội bộ.
+ *  Người khác: chỉ các kỳ mình đã tham gia. */
 export function ExamResultsPage() {
   const canManage = useCanManageTraining();
   const token = useAuthStore((state) => state.token);
-  const mine = useQuery({ queryKey: MY_RESULTS_KEY, queryFn: listMyResults, enabled: !!token });
 
   if (!token) return <DocumentsLoginRequired icon="chart" message="Bạn cần đăng nhập để xem kết quả đánh giá." />;
 
@@ -87,69 +85,16 @@ export function ExamResultsPage() {
           {canManage ? "Kết quả đánh giá" : "Kết quả của tôi"}
         </h1>
 
-        {canManage && <ManagerResults />}
-
-        {(!canManage || !!mine.data?.length) && (
-          <section className={canManage ? "mt-8" : ""}>
-            {canManage && <h2 className="mb-3 font-semibold text-slate-900">Kết quả của tôi</h2>}
-            {mine.isLoading && <p className="py-10 text-center text-sm text-slate-500">Đang tải...</p>}
-            {mine.isError && (
-              <p className="py-10 text-center text-sm text-red-600">Không tải được kết quả. Vui lòng tải lại trang.</p>
-            )}
-            {mine.data?.length === 0 && <p className={emptyClass}>Bạn chưa thi kỳ khảo sát nào.</p>}
-            {!!mine.data?.length && <MyResults exams={mine.data} />}
-          </section>
-        )}
+        {canManage ? <ManagerResults /> : <MyHistory />}
       </div>
     </PageShell>
   );
 }
 
-function MyResults({ exams }: { exams: MyExam[] }) {
-  return (
-    <ul className="grid gap-3 sm:grid-cols-2">
-      {exams.map(
-        (exam) =>
-          exam.result && (
-            <li key={exam.id}>
-              <Link
-                to={`/training/my-exams/${exam.id}`}
-                className={`block h-full rounded-2xl border border-l-4 border-slate-200 bg-white p-4 shadow-sm hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
-                  exam.result.passed ? "border-l-emerald-500" : "border-l-red-500"
-                }`}
-              >
-                <span className="flex items-start justify-between gap-3">
-                  <span className="min-w-0 text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">{exam.name}</span>
-                  <OutcomeBadge passed={exam.result.passed} />
-                </span>
-                <span className="mt-2 flex items-center gap-3">
-                  <strong
-                    className={`text-2xl font-extrabold tabular-nums ${exam.result.passed ? "text-emerald-700" : "text-red-600"}`}
-                  >
-                    {formatPercent(exam.result.percent)}
-                  </strong>
-                  <span className="min-w-0 flex-1">
-                    <PercentBar
-                      percent={exam.result.percent}
-                      passPercent={exam.result.pass_percent}
-                      passed={exam.result.passed}
-                    />
-                  </span>
-                </span>
-                <span className="mt-2 block text-xs text-slate-500">
-                  Đúng {exam.result.correct_count}/{exam.result.question_count} câu · Cần đạt {exam.result.pass_percent}% ·{" "}
-                  {exam.attempt_count > 1 && `Cao nhất trong ${exam.attempt_count} lần · `}
-                  {formatDateTime(exam.result.submitted_at)}
-                </span>
-              </Link>
-            </li>
-          ),
-      )}
-    </ul>
-  );
-}
-
-const NO_FILTERS = { user: "", department: "", position: "", level: "", outcome: "" };
+const NO_FILTERS = { user: "", department: "", position: "", level: "", outcome: "", archived: "" };
+const ALL_TIME = { from: "", to: "" };
+type ViewMode = "survey" | "person";
+const VIEW_LABELS: Record<ViewMode, string> = { survey: "Theo kỳ khảo sát", person: "Theo nhân sự" };
 type Filters = typeof NO_FILTERS;
 
 /** Các giá trị có thật trong danh sách người thi, xếp theo tên */
@@ -165,13 +110,38 @@ function distinct(people: Candidate[], id: (c: Candidate) => number | null, labe
 }
 
 function ManagerResults() {
+  const queryClient = useQueryClient();
+  const isAdmin = useAuthStore((state) => !!state.user && ACCESS_ADMIN_ROLES.includes(state.user.role));
+  const [mode, setMode] = useState<ViewMode>("survey");
   const [searchInput, setSearchInput] = useState("");
   const search = useDebouncedValue(searchInput.trim(), 300);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  // Ngày thực hiện: mặc định tháng hiện tại (user chốt); "" = không giới hạn
-  const [range, setRange] = useState(currentMonth);
+  // Ngày thực hiện, user chốt mặc định: xem theo kỳ = tháng hiện tại, theo nhân sự = cả năm hiện tại; "" = không giới hạn
+  const [ranges, setRanges] = useState(() => ({ survey: currentMonth(), person: currentYear() }));
+  const range = ranges[mode];
+  const defaultRange = mode === "person" ? currentYear() : currentMonth();
+  const [pageSize, setPageSize] = useState(RESULT_PAGE_SIZES[0]);
+  /** Trang đang xem, chỉ đúng với bộ lọc lúc bấm: đổi bộ lọc thì về trang 1 */
+  const [paging, setPaging] = useState({ key: "", page: 1 });
+  const setRange = (next: typeof ALL_TIME) => setRanges((prev) => ({ ...prev, [mode]: next }));
   const [showFilters, setShowFilters] = useState(false);
   const [openId, setOpenId] = useState<number | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const actions = useSurveyActions();
+
+  function switchMode(next: ViewMode) {
+    setMode(next);
+    setSearchInput("");
+  }
+
+  function openForGrading(item: GradingQueueItem) {
+    setMode("survey");
+    setFilters(NO_FILTERS);
+    setRanges((prev) => ({ ...prev, survey: ALL_TIME }));
+    setSearchInput(item.code);
+    setShowFilters(false);
+    setOpenId(item.survey_id);
+  }
 
   const people = useQuery({ queryKey: [...EXAM_RESULTS_KEY, "people"], queryFn: listResultPeople });
   const options = useMemo(() => people.data ?? [], [people.data]);
@@ -206,19 +176,24 @@ function ManagerResults() {
   };
   const params = {
     ...peopleFilters,
-    search: search || undefined,
+    archived: filters.archived === "yes",
     performed_from: range.from || undefined,
     performed_to: range.to || undefined,
   };
   const { data, isLoading, error, isPlaceholderData } = useQuery({
-    queryKey: [...EXAM_RESULTS_KEY, "list", params],
-    queryFn: () => listExamResults(params),
+    queryKey: [...EXAM_RESULTS_KEY, "list", params, search],
+    queryFn: () => listExamResults({ ...params, search: search || undefined }),
+    enabled: mode === "survey",
     placeholderData: (previous) => previous,
   });
   const peopleFilterCount = Object.values(filters).filter(Boolean).length;
   const activeFilters = peopleFilterCount + [range.from, range.to].filter(Boolean).length;
   const rangeLabel = rangeText(range.from, range.to);
-  const selection = useRowSelection(data ?? [], (item) => item.survey.id);
+  const pagingKey = JSON.stringify([params, search]);
+  const total = data?.length ?? 0;
+  const page = Math.min(paging.key === pagingKey ? paging.page : 1, Math.max(1, Math.ceil(total / pageSize)));
+  const visible = (data ?? []).slice((page - 1) * pageSize, page * pageSize);
+  const selection = useRowSelection(visible, (item) => item.survey.id);
   const exportMutation = useMutation({
     mutationFn: () => exportExamResults(selection.selected.map((item) => item.survey.id), peopleFilters),
     onSuccess: () => toast.success(`Đã xuất Excel ${selection.selected.length} kỳ`),
@@ -228,6 +203,23 @@ function ManagerResults() {
       toast.error(detail ?? getErrorDetail(err) ?? "Không xuất được file Excel. Vui lòng thử lại.");
     },
   });
+
+  const deletable = selection.selected.filter((item) => !item.survey.archived_at);
+  const deleteMutation = useMutation({
+    mutationFn: () => bulkArchiveSurveys(deletable.map((item) => item.survey.id)),
+    onSuccess: (result) => {
+      reportBulk(result, "chuyển vào Lưu trữ", "kỳ");
+      selection.clear();
+    },
+    onError: (err) => toast.error(getErrorDetail(err) ?? "Không xóa được. Vui lòng thử lại."),
+    onSettled: () => {
+      setConfirmDelete(false);
+      for (const queryKey of [EXAM_RESULTS_KEY, SURVEYS_KEY, EXAMS_KEY, MY_EXAMS_KEY, EXAM_ARCHIVE_INFO_KEY]) {
+        queryClient.invalidateQueries({ queryKey });
+      }
+    },
+  });
+  const toGrade = deletable.reduce((sum, item) => sum + item.to_grade, 0);
 
   const setFilter = (key: keyof Filters, value: string) =>
     setFilters((prev) => ({ ...prev, [key]: value, ...(key === "department" ? { position: "" } : {}) }));
@@ -245,6 +237,26 @@ function ManagerResults() {
 
   return (
     <>
+      <GradingNotice onOpen={openForGrading} />
+      <div
+        role="group"
+        aria-label="Cách xem kết quả"
+        className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1 sm:max-w-sm"
+      >
+        {(Object.keys(VIEW_LABELS) as ViewMode[]).map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={mode === key}
+            onClick={() => mode !== key && switchMode(key)}
+            className={`min-h-[2.5rem] rounded-lg px-1 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+              mode === key ? "bg-white text-brand-700 shadow-sm" : "text-slate-600"
+            }`}
+          >
+            {VIEW_LABELS[key]}
+          </button>
+        ))}
+      </div>
       <div className="mb-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
         <div className="flex gap-2">
           <div className="relative min-w-0 flex-1">
@@ -256,8 +268,8 @@ function ManagerResults() {
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               maxLength={200}
-              placeholder="Tìm theo mã, tên kỳ khảo sát"
-              aria-label="Tìm theo mã, tên kỳ khảo sát"
+              placeholder={mode === "person" ? "Tìm nhân sự theo tên, tài khoản" : "Tìm theo mã, tên kỳ khảo sát"}
+              aria-label={mode === "person" ? "Tìm nhân sự theo tên, tài khoản" : "Tìm theo mã, tên kỳ khảo sát"}
               className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
             />
           </div>
@@ -266,7 +278,11 @@ function ManagerResults() {
         <div className={`mt-2 ${filterPanelClass(showFilters).replace("sm:contents", "sm:grid sm:grid-cols-3")}`}>
           <SearchSelect
             value={filters.user}
-            onChange={(value) => setFilter("user", value)}
+            onChange={(value) => {
+              setFilter("user", value);
+              // Chọn 1 người = muốn xem người đó tham gia các kỳ nào, kết quả ra sao
+              if (value && mode === "survey") switchMode("person");
+            }}
             options={users}
             emptyLabel="Người thi"
             placeholder="Gõ tên, tài khoản..."
@@ -280,18 +296,19 @@ function ManagerResults() {
             "Zei Level",
             POSITION_LEVELS.map((l) => ({ value: l, label: POSITION_LEVEL_LABELS[l] })),
           )}
+          {filterSelect(
+            "outcome",
+            "Kết quả",
+            Object.entries(EXAM_OUTCOME_LABELS).map(([value, label]) => ({ value, label })),
+          )}
           <span className="contents max-sm:[&>select]:col-span-2">
-            {filterSelect(
-              "outcome",
-              "Kết quả",
-              Object.entries(EXAM_OUTCOME_LABELS).map(([value, label]) => ({ value, label })),
-            )}
+            {filterSelect("archived", "Kỳ đang dùng", [{ value: "yes", label: "Kỳ trong Lưu trữ (đã xóa)" }])}
           </span>
           <DateInput
             label="Thực hiện từ ngày"
             placeholder="Thực hiện từ ngày"
             value={range.from}
-            onChange={(value) => setRange((prev) => ({ ...prev, from: value }))}
+            onChange={(value) => setRange({ ...range, from: value })}
             max={range.to || undefined}
             inputClassName="py-2"
           />
@@ -299,7 +316,7 @@ function ManagerResults() {
             label="Thực hiện đến ngày"
             placeholder="Đến ngày"
             value={range.to}
-            onChange={(value) => setRange((prev) => ({ ...prev, to: value }))}
+            onChange={(value) => setRange({ ...range, to: value })}
             min={range.from || undefined}
             inputClassName="py-2"
           />
@@ -308,15 +325,15 @@ function ManagerResults() {
         <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-slate-500">
           <span className="min-w-0 flex-1">
             {rangeLabel ? `Kỳ thực hiện ${rangeLabel}` : "Mọi thời gian"}
-            {peopleFilterCount > 0 && " · Số liệu chỉ tính người khớp bộ lọc"}
+            {peopleFilterCount > 0 && " · Đang lọc"}
           </span>
-          {!isCurrentMonth(range.from, range.to) && (
+          {(range.from !== defaultRange.from || range.to !== defaultRange.to) && (
             <button
               type="button"
-              onClick={() => setRange(currentMonth())}
+              onClick={() => setRange(defaultRange)}
               className="min-h-[2.5rem] shrink-0 rounded-lg px-2 font-medium text-brand-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
-              Tháng này
+              {mode === "person" ? "Năm nay" : "Tháng này"}
             </button>
           )}
           {activeFilters > 0 && (
@@ -334,6 +351,18 @@ function ManagerResults() {
         </div>
       </div>
 
+      {mode === "person" && (
+        <PersonResults
+          key={pagingKey}
+          search={search}
+          params={params}
+          pageSize={pageSize}
+          onPageSizeChange={setPageSize}
+          onShowAllTime={rangeLabel ? () => setRange(ALL_TIME) : undefined}
+        />
+      )}
+      {mode === "survey" && (
+      <>
       {isLoading && <p className="py-10 text-center text-sm text-slate-500">Đang tải...</p>}
       {!isLoading && !data && (
         <p className="py-10 text-center text-sm text-red-600">
@@ -346,7 +375,7 @@ function ManagerResults() {
             ? rangeLabel
               ? `Không có kỳ nào thực hiện ${rangeLabel} khớp bộ lọc.`
               : "Không có kết quả phù hợp."
-            : "Chưa có kỳ khảo sát nào được công khai."}
+            : "Chưa có kỳ khảo sát nào của bạn được công khai."}
           {rangeLabel && (
             <button
               type="button"
@@ -367,23 +396,26 @@ function ManagerResults() {
               disabled={exportMutation.isPending}
               onClick={() => exportMutation.mutate()}
             />
+            {deletable.length > 0 && (
+              <BulkButton icon="trash" label="Xóa" danger onClick={() => setConfirmDelete(true)} />
+            )}
           </BulkActionBar>
           <label className="flex min-h-[2.75rem] cursor-pointer items-center gap-3 px-4 text-sm text-slate-600">
             <SelectAllCheckbox
               checked={selection.allSelected}
               indeterminate={selection.partlySelected}
               onChange={selection.toggleAll}
-              label="Chọn tất cả kỳ"
+              label="Chọn tất cả kỳ trong trang"
             />
-            Chọn tất cả {data.length} kỳ
+            Chọn tất cả {visible.length} kỳ trong trang
             <span className="ml-auto hidden text-xs text-slate-400 sm:inline">
-              Tick các kỳ để xuất Excel{activeFilters ? " (theo bộ lọc đang bật)" : ""}
+              Tick các kỳ để xuất Excel{activeFilters ? " (theo bộ lọc đang bật)" : ""} hoặc xóa
             </span>
           </label>
         </div>
       )}
       <ul className={`space-y-3 transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}>
-        {data?.map((item) => (
+        {visible.map((item) => (
           <ExamResultCard
             key={item.survey.id}
             selected={selection.isSelected(item)}
@@ -392,9 +424,50 @@ function ManagerResults() {
             filters={peopleFilters}
             open={openId === item.survey.id}
             onToggle={() => setOpenId(openId === item.survey.id ? null : item.survey.id)}
+            onDelete={item.survey.archived_at ? undefined : () => actions.remove(item.survey, item.to_grade)}
+            onRestore={item.survey.archived_at && isAdmin ? () => actions.restore(item.survey) : undefined}
           />
         ))}
       </ul>
+      {total > 0 && (
+        <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            pageSizeOptions={RESULT_PAGE_SIZES}
+            total={total}
+            onPageChange={(next) => setPaging({ key: pagingKey, page: next })}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPaging({ key: pagingKey, page: 1 });
+            }}
+          />
+        </div>
+      )}
+      </>
+      )}
+      {actions.dialogs}
+      {confirmDelete && (
+        <ConfirmDialog
+          tone="danger"
+          title={`Xóa ${deletable.length} kỳ khảo sát?`}
+          message={
+            <>
+              Các kỳ cùng đề bên trong chuyển vào Lưu trữ, người thi không thấy nữa, ai đang làm dở vẫn được làm nốt. Kết
+              quả còn nguyên, xem lại bằng bộ lọc Kỳ trong Lưu trữ.
+              {toGrade > 0 && (
+                <span className="mt-2 block rounded-lg bg-amber-50 px-3 py-2 text-amber-800">
+                  Còn {toGrade} người chờ chấm tự luận trong các kỳ này.
+                </span>
+              )}
+            </>
+          }
+          confirmLabel="Xóa"
+          loading={deleteMutation.isPending}
+          onConfirm={() => deleteMutation.mutate()}
+          onCancel={() => setConfirmDelete(false)}
+        />
+      )}
     </>
   );
 }
@@ -406,7 +479,11 @@ function ExamResultCard({
   onToggle,
   selected,
   onSelect,
+  onDelete,
+  onRestore,
 }: {
+  onDelete?: () => void;
+  onRestore?: () => void;
   selected: boolean;
   onSelect: () => void;
   item: ExamResultSummary;
@@ -414,27 +491,35 @@ function ExamResultCard({
   open: boolean;
   onToggle: () => void;
 }) {
-  const { survey: exam, total, passed, failed, in_progress } = item;
+  const { survey: exam, total, passed, failed, pending, in_progress, to_grade } = item;
   const practice = exam.kind === "practice";
   const audience = [shortList(item.positions), shortList(item.departments)].filter(Boolean).join(" · ");
   const facts = [
     { label: "Danh mục", value: exam.categories.map((c) => c.name).join(", ") || "—" },
     { label: "Đối tượng", value: audience || "—", title: [...item.positions, ...item.departments].join(", ") },
     { label: "Ngày thực hiện", value: exam.published_at ? formatDay(exam.published_at) : "Chưa công khai" },
+    { label: "Người tạo", value: exam.created_by_name ?? "—" },
   ];
-  const done = passed + failed;
+  const done = passed + failed + pending;
   const width = (count: number) => ({ width: `${total ? (count / total) * 100 : 0}%` });
   const legend = [
     { label: "Đạt", count: passed, dot: "bg-emerald-500" },
     { label: "Không đạt", count: failed, dot: "bg-red-500" },
-    { label: "Đang làm", count: in_progress, dot: "bg-amber-400" },
+    { label: "Chờ chấm", count: pending, dot: "bg-amber-500" },
+    { label: "Đang làm", count: in_progress, dot: "bg-amber-300" },
     { label: "Chưa làm", count: total - done - in_progress, dot: "bg-slate-300" },
   ];
   return (
     <li
-      className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${selected ? "border-brand-300 ring-1 ring-brand-300" : "border-slate-200"}`}
+      className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${
+        selected
+          ? "border-brand-300 ring-1 ring-brand-300"
+          : to_grade
+            ? "border-amber-400 ring-1 ring-amber-400"
+            : "border-slate-200"
+      }`}
     >
-      <div className={`flex items-stretch ${selected ? "bg-brand-50/60" : ""}`}>
+      <div className={`relative flex items-stretch ${selected ? "bg-brand-50/60" : ""}`}>
         {/* Ô tick nằm ngoài nút mở thẻ (không lồng phần tử tương tác) */}
         <RowCheckbox padded checked={selected} onChange={onSelect} label={`Chọn kỳ ${exam.code}`} />
         <button
@@ -443,30 +528,9 @@ function ExamResultCard({
           aria-expanded={open}
           className="block min-w-0 flex-1 py-4 pl-2 pr-4 text-left hover:bg-brand-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
         >
-          <span className="flex items-start gap-3">
+          <span className="flex items-start gap-3 pr-9">
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-semibold text-slate-900 [overflow-wrap:anywhere] sm:text-base">{exam.name}</span>
-              <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
-                <span className="tabular-nums">{exam.code}</span>
-                <ExamKindBadge kind={exam.kind} />
-                {exam.archived_at ? (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800">Lưu trữ</span>
-                ) : (
-                  exam.status === "draft" && <ExamStatusBadge status={exam.status} />
-                )}
-                <span>{practice ? `${exam.criteria_count} tiêu chí` : `${exam.exam_count} đề`}</span>
-                <span>Đạt từ {exam.pass_percent}%</span>
-                {!practice && exam.allow_retake && <span>Được thi lại</span>}
-                {!practice && <ExamDueText exam={exam} />}
-              </span>
-              <span className="mt-2 grid gap-x-4 gap-y-0.5 text-xs sm:grid-cols-3">
-                {facts.map((fact) => (
-                  <span key={fact.label} className="min-w-0 truncate" title={fact.title ?? fact.value}>
-                    <span className="text-slate-400">{fact.label}: </span>
-                    <span className="text-slate-700">{fact.value}</span>
-                  </span>
-                ))}
-              </span>
             </span>
             <span className="shrink-0 text-right">
               <strong className="block text-xl font-extrabold tabular-nums text-brand-700">
@@ -481,10 +545,39 @@ function ExamResultCard({
               className={`mt-1 h-5 w-5 shrink-0 text-slate-400 transition-transform ${open ? "-rotate-90" : "rotate-90"}`}
             />
           </span>
+          <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+            <span className="tabular-nums">{exam.code}</span>
+            <ExamKindBadge kind={exam.kind} />
+            {exam.archived_at ? (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800">Lưu trữ</span>
+            ) : (
+              exam.status === "draft" && <ExamStatusBadge status={exam.status} />
+            )}
+            <span>{practice ? `${exam.criteria_count} tiêu chí` : `${exam.exam_count} đề`}</span>
+            <span>Đạt từ {exam.pass_percent}%</span>
+            {exam.essay_exam_count > 0 && <span>Có tự luận</span>}
+            {!practice && exam.allow_retake && <span>Được thi lại</span>}
+            {!practice && <ExamDueText exam={exam} />}
+          </span>
+          {to_grade > 0 && (
+            <span className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-200 px-2.5 py-1 text-xs font-semibold text-amber-900">
+              <Icon name="edit" className="h-3.5 w-3.5" />
+              Cần chấm tự luận: {to_grade} người
+            </span>
+          )}
+          <span className="mt-2 grid gap-x-4 gap-y-0.5 text-xs sm:grid-cols-2">
+            {facts.map((fact) => (
+              <span key={fact.label} className="min-w-0 max-sm:[overflow-wrap:anywhere] sm:truncate" title={fact.title ?? fact.value}>
+                <span className="text-slate-400">{fact.label}: </span>
+                <span className="text-slate-700">{fact.value}</span>
+              </span>
+            ))}
+          </span>
           <span className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-slate-200" aria-hidden="true">
             <span className="bg-emerald-500" style={width(passed)} />
             <span className="bg-red-500" style={width(failed)} />
-            <span className="bg-amber-400" style={width(in_progress)} />
+            <span className="bg-amber-500" style={width(pending)} />
+            <span className="bg-amber-300" style={width(in_progress)} />
           </span>
           <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
             {legend
@@ -497,224 +590,17 @@ function ExamResultCard({
               ))}
           </span>
         </button>
+        <span className="absolute right-1 top-3">
+          <ActionMenu
+            title={`${exam.code} · ${exam.name}`}
+            items={[
+              onRestore && { icon: "refresh", label: "Khôi phục", onClick: onRestore },
+              onDelete && { icon: "trash", label: "Xóa", danger: true, onClick: onDelete },
+            ]}
+          />
+        </span>
       </div>
       {open && (practice ? <PracticeResultRows surveyId={exam.id} filters={filters} /> : <ExamResultRows examId={exam.id} filters={filters} />)}
-    </li>
-  );
-}
-
-const PRACTICE_FILTERS = {
-  all: { label: "Tất cả", match: () => true },
-  passed: { label: "Đạt", match: (r: PracticeRow) => r.result.passed },
-  failed: { label: "Không đạt", match: (r: PracticeRow) => !r.result.passed },
-};
-type PracticeFilter = keyof typeof PRACTICE_FILTERS;
-
-/** Kỳ thực hành: mỗi người được chấm 1 dòng, lấy lần tốt nhất; nút lịch sử khi chấm nhiều lần */
-function PracticeResultRows({ surveyId, filters }: { surveyId: number; filters: ResultPeopleFilters }) {
-  const [filter, setFilter] = useState<PracticeFilter>("all");
-  const [history, setHistory] = useState<PracticeRow | null>(null);
-  const { data: rows, isLoading, error } = useQuery({
-    queryKey: [...EXAM_RESULTS_KEY, "practice", surveyId, filters],
-    queryFn: () => getPracticeResults(surveyId, filters),
-    placeholderData: (previous) => previous,
-  });
-  if (!rows) {
-    return (
-      <p className={`border-t border-slate-200 px-4 py-6 text-center text-sm ${isLoading ? "text-slate-500" : "text-red-600"}`}>
-        {isLoading ? "Đang tải..." : (getErrorDetail(error) ?? "Không tải được chi tiết. Vui lòng thử lại.")}
-      </p>
-    );
-  }
-  const visible = rows.filter(PRACTICE_FILTERS[filter].match);
-  return (
-    <div className="border-t border-slate-200">
-      <div className="no-scrollbar flex gap-2 overflow-x-auto bg-brand-50/70 px-4 py-2">
-        {(Object.keys(PRACTICE_FILTERS) as PracticeFilter[]).map((key) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setFilter(key)}
-            aria-pressed={filter === key}
-            className={`min-h-[2.5rem] shrink-0 whitespace-nowrap rounded-full px-3 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
-              filter === key ? "bg-brand-700 text-white" : "bg-white text-slate-600 ring-1 ring-inset ring-slate-200"
-            }`}
-          >
-            {PRACTICE_FILTERS[key].label} {rows.filter(PRACTICE_FILTERS[key].match).length}
-          </button>
-        ))}
-      </div>
-      {visible.length === 0 && <p className="px-4 py-6 text-center text-sm text-slate-500">Chưa có ai được đánh giá.</p>}
-      <ul className="divide-y divide-slate-100">
-        {visible.map((row) => (
-          <li key={row.key} className="flex items-start gap-3 px-4 py-3">
-            <div className="min-w-0 flex-1 sm:grid sm:grid-cols-2 sm:items-start sm:gap-4">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-slate-900">{row.person_name}</p>
-                <p className="truncate text-xs text-slate-500">
-                  {[row.position_title, row.department_name].filter(Boolean).join(" · ") || row.user?.username}
-                  {!row.user && " · Nhập tay"}
-                </p>
-              </div>
-              <div className="mt-1.5 min-w-0 sm:mt-0">
-                <PercentBar percent={row.result.percent} passPercent={row.result.pass_percent} passed={row.result.passed} />
-                <p className="mt-1 text-xs text-slate-500">
-                  {formatPoints(row.result.score)}/{formatPoints(row.result.total_points)} điểm ·{" "}
-                  {formatDateTime(row.result.created_at)}
-                  {row.result.evaluator_name && ` · ${row.result.evaluator_name} chấm`}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setHistory(row)}
-                  className="mt-0.5 inline-flex min-h-[2.5rem] items-center gap-1.5 rounded-lg text-xs font-medium text-brand-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-0"
-                >
-                  <Icon name="history" className="h-3.5 w-3.5" />
-                  {row.evaluations.length > 1
-                    ? `Lịch sử ${row.evaluations.length} lần đánh giá, tính lần tốt nhất`
-                    : "Xem chi tiết tiêu chí"}
-                </button>
-              </div>
-            </div>
-            <div className="flex w-24 shrink-0 flex-col items-end gap-1">
-              <strong className={`text-base font-bold tabular-nums ${row.result.passed ? "text-emerald-700" : "text-red-600"}`}>
-                {formatPercent(row.result.percent)}
-              </strong>
-              <OutcomeBadge passed={row.result.passed} />
-            </div>
-          </li>
-        ))}
-      </ul>
-      {history && <PracticeHistoryModal row={history} onClose={() => setHistory(null)} />}
-    </div>
-  );
-}
-
-const ROW_FILTERS = {
-  all: { label: "Tất cả", match: () => true },
-  passed: { label: "Đạt", match: (r: ExamResultRow) => !!r.result?.passed },
-  failed: { label: "Không đạt", match: (r: ExamResultRow) => r.result?.passed === false },
-  waiting: { label: "Chưa xong", match: (r: ExamResultRow) => !r.result },
-};
-type RowFilter = keyof typeof ROW_FILTERS;
-
-function ExamResultRows({ examId, filters }: { examId: number; filters: ResultPeopleFilters }) {
-  const [filter, setFilter] = useState<RowFilter>("all");
-  const { data: rows, isLoading, error } = useQuery({
-    queryKey: [...EXAM_RESULTS_KEY, examId, filters],
-    queryFn: () => getExamResults(examId, filters),
-    placeholderData: (previous) => previous,
-  });
-
-  if (!rows) {
-    return (
-      <p className={`border-t border-slate-200 px-4 py-6 text-center text-sm ${isLoading ? "text-slate-500" : "text-red-600"}`}>
-        {isLoading ? "Đang tải..." : (getErrorDetail(error) ?? "Không tải được chi tiết. Vui lòng thử lại.")}
-      </p>
-    );
-  }
-  const visible = rows.filter(ROW_FILTERS[filter].match);
-  return (
-    <div className="border-t border-slate-200">
-      <div className="no-scrollbar flex gap-2 overflow-x-auto bg-brand-50/70 px-4 py-2">
-        {(Object.keys(ROW_FILTERS) as RowFilter[]).map((key) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setFilter(key)}
-            aria-pressed={filter === key}
-            className={`min-h-[2.5rem] shrink-0 whitespace-nowrap rounded-full px-3 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
-              filter === key ? "bg-brand-700 text-white" : "bg-white text-slate-600 ring-1 ring-inset ring-slate-200"
-            }`}
-          >
-            {ROW_FILTERS[key].label} {rows.filter(ROW_FILTERS[key].match).length}
-          </button>
-        ))}
-      </div>
-      {visible.length === 0 && <p className="px-4 py-6 text-center text-sm text-slate-500">Không có ai.</p>}
-      <ul className="divide-y divide-slate-100">
-        {visible.map((row) => (
-          <ResultRow key={row.user.id} row={row} />
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/** Quá nhiều lần thi thì chỉ hiện các lần gần nhất, tránh dòng quá dài */
-function ResultRow({ row: { user, outcome, result, attempts, retaking } }: { row: ExamResultRow }) {
-  const leaves = attempts.reduce((sum, a) => sum + a.leave_count, 0);
-  /** Đề của lượt được tính kết quả (mỗi lượt có thể là 1 đề khác trong kỳ) */
-  const bestCode = findBestAttempt(attempts, result)?.exam_code;
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const name = candidateName(user);
-  const tone = !result ? "bg-slate-100 text-slate-500" : result.passed ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-700";
-  return (
-    <li className={`flex items-center gap-3 px-4 py-3 ${result ? (result.passed ? "bg-emerald-50/40" : "bg-red-50/40") : ""}`}>
-      <span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold ${tone}`}>
-        {(name.split(/\s+/).pop() ?? name).charAt(0).toUpperCase()}
-      </span>
-      <div className="min-w-0 flex-1 sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center sm:gap-4">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-slate-900 [overflow-wrap:anywhere]">{name}</p>
-          <p className="text-xs text-slate-500">
-            {[user.position_title, user.department_name].filter(Boolean).join(" · ") || user.username}
-          </p>
-        </div>
-        {result && (
-          <div className="mt-1.5 min-w-0 sm:mt-0">
-            <PercentBar percent={result.percent} passPercent={result.pass_percent} passed={result.passed} />
-            <p className="mt-1 text-xs text-slate-500">
-              {result.end_reason === "stopped" ? "Dừng thi" : `Đúng ${result.correct_count}/${result.question_count} câu`}
-              {result.end_reason === "timed_out" && " · Hết giờ"}
-              {bestCode && ` · Đề ${bestCode}`}
-              {` · ${formatDateTime(result.submitted_at)}`}
-            </p>
-            {attempts.length > 1 && (
-              <button
-                type="button"
-                onClick={() => setHistoryOpen(true)}
-                className="mt-0.5 inline-flex min-h-[2.5rem] items-center gap-1.5 rounded-lg text-xs font-medium text-brand-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-0"
-              >
-                <Icon name="history" className="h-3.5 w-3.5" />
-                Lịch sử {attempts.length} lần thi, tính lần tốt nhất
-              </button>
-            )}
-            {retaking && <p className="mt-0.5 text-xs text-amber-700">Đang thi lại</p>}
-            {leaves > 0 && (
-              <p className="mt-0.5 text-xs text-amber-700" title="Chỉ để tham khảo, không ảnh hưởng kết quả">
-                Rời màn hình {leaves} lần
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-      <div className="flex w-24 shrink-0 flex-col items-end gap-1">
-        {result ? (
-          <>
-            <strong className={`text-base font-bold tabular-nums ${result.passed ? "text-emerald-700" : "text-red-600"}`}>
-              {formatPercent(result.percent)}
-            </strong>
-            <OutcomeBadge passed={result.passed} />
-          </>
-        ) : (
-          <span
-            className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${
-              outcome === "in_progress" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"
-            }`}
-          >
-            {EXAM_OUTCOME_LABELS[outcome]}
-          </span>
-        )}
-      </div>
-      {historyOpen && (
-        <AttemptHistoryModal
-          title={`Lịch sử thi: ${candidateName(user)}`}
-          subtitle={[user.position_title, user.department_name].filter(Boolean).join(" · ") || user.username}
-          attempts={attempts}
-          result={result}
-          onClose={() => setHistoryOpen(false)}
-        />
-      )}
     </li>
   );
 }

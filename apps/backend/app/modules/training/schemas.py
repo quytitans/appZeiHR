@@ -7,6 +7,7 @@ from app.models.training import QuestionDifficulty, QuestionType
 MAX_CONTENT = 2000
 MAX_CATEGORY = 255
 MAX_OPTION = 500
+MAX_SAMPLE_ANSWER = 2000
 
 
 class QuestionCategoryIn(BaseModel):
@@ -26,7 +27,9 @@ class QuestionCategoryOut(BaseModel):
 
 class QuestionCategoryWithCountOut(QuestionCategoryOut):
     question_count: int
+    # Chỉ câu trắc nghiệm: tạo đề chọn trắc nghiệm theo độ khó, tự luận thì không xét độ khó
     difficulty_counts: dict[QuestionDifficulty, int]
+    essay_count: int
 
 
 class QuestionCategoryDeleteOut(BaseModel):
@@ -52,7 +55,9 @@ class QuestionIn(BaseModel):
     difficulty: QuestionDifficulty
     type: QuestionType
     # Số phương án / số đáp án đúng theo từng loại: service.check_options
-    options: list[QuestionOptionIn] = Field(max_length=20)
+    options: list[QuestionOptionIn] = Field(default=[], max_length=20)
+    # Gợi ý đáp án cho người chấm, chỉ câu tự luận (loại khác gửi lên thì bỏ qua)
+    sample_answer: Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_SAMPLE_ANSWER)] | None = None
 
 
 class QuestionOut(BaseModel):
@@ -65,6 +70,7 @@ class QuestionOut(BaseModel):
     difficulty: QuestionDifficulty
     type: QuestionType
     options: list[QuestionOptionOut]
+    sample_answer: str | None
 
 
 class QuestionPage(BaseModel):
@@ -81,6 +87,7 @@ class QuestionImportRow(BaseModel):
     difficulty: QuestionDifficulty | None = None
     type: QuestionType | None = None
     options: list[QuestionOptionIn] = []
+    sample_answer: str | None = None
     status: Literal["new", "exists", "error"]
     message: str | None = None
 

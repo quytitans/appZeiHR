@@ -89,11 +89,14 @@ export function ExamResultView({ exam, result }: { exam: MyExamDetail; result: A
   const start = useStartExam(exam.id);
   const [dialog, setDialog] = useState<"retake" | "review" | "history" | null>(null);
   const user = useAuthStore((state) => state.user);
-  const { passed } = result;
+  /** Còn câu tự luận chờ chấm: chưa có kết quả cuối, chưa xem lại bài được */
+  const waiting = result.passed === null;
+  const passed = result.passed === true;
   const endNote = END_NOTES[result.end_reason];
   const { attempts } = exam;
   const best = findBestAttempt(attempts, result);
   const last = attempts[attempts.length - 1];
+  const canReview = attempts.some((a) => a.result.passed !== null);
   const review = (confirm: boolean) => navigate(`/training/my-exams/${exam.id}/review`, { state: { confirm } });
   const mainButton = `mt-3 flex min-h-[3rem] w-full items-center justify-center gap-2 rounded-xl text-base font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
     passed ? "focus-visible:ring-emerald-500" : "focus-visible:ring-brand-500"
@@ -102,7 +105,19 @@ export function ExamResultView({ exam, result }: { exam: MyExamDetail; result: A
   const outline = passed
     ? "border border-emerald-200 text-emerald-800 hover:bg-emerald-50"
     : "border border-brand-200 text-brand-700 hover:bg-brand-50";
-  const facts = [
+  const facts = waiting
+    ? [
+        {
+          label: "Trắc nghiệm đúng",
+          value:
+            result.question_count > result.essay_count
+              ? `${result.correct_count}/${result.question_count - result.essay_count}`
+              : "—",
+        },
+        { label: "Tự luận chờ chấm", value: `${result.ungraded_count} câu` },
+        { label: "Thời gian", value: formatDuration(result.seconds_used) },
+      ]
+    : [
     { label: "Câu đúng", value: `${result.correct_count}/${result.question_count}` },
     { label: "Điểm", value: `${formatPoints(result.score)}/${formatPoints(result.total_points)}` },
     { label: "Thời gian", value: formatDuration(result.seconds_used) },
@@ -121,13 +136,15 @@ export function ExamResultView({ exam, result }: { exam: MyExamDetail; result: A
             className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full ${
               passed
                 ? "bg-amber-300 text-emerald-900 shadow-lg ring-8 ring-white/20 animate-[popIn_400ms_ease-out]"
-                : "bg-red-100 text-red-600"
+                : waiting
+                  ? "bg-amber-100 text-amber-700"
+                  : "bg-red-100 text-red-600"
             }`}
           >
-            <Icon name={passed ? "trophy" : "exam"} className="h-8 w-8" />
+            <Icon name={passed ? "trophy" : waiting ? "edit" : "exam"} className="h-8 w-8" />
           </span>
           <h1 className={`mt-5 text-2xl font-extrabold ${passed ? "text-white" : "text-slate-900"}`}>
-            {passed ? "Chúc mừng, bạn đã đạt!" : "Bài thi không đạt"}
+            {passed ? "Chúc mừng, bạn đã đạt!" : waiting ? "Đã nộp bài, đang chờ chấm" : "Bài thi không đạt"}
           </h1>
           <p className={`mt-1 text-sm [overflow-wrap:anywhere] ${passed ? "text-emerald-50" : "text-slate-600"}`}>
             {user?.employee?.full_name && <span className="font-semibold">{user.employee.full_name} · </span>}
@@ -138,7 +155,13 @@ export function ExamResultView({ exam, result }: { exam: MyExamDetail; result: A
         <section
           className={`rounded-3xl bg-white p-6 ${passed ? "shadow-2xl shadow-emerald-950/30" : "border border-slate-200 shadow-sm"}`}
         >
-          <PercentRing result={result} />
+          {waiting ? (
+            <p className="rounded-xl bg-amber-50 px-4 py-3 text-center text-sm text-amber-800">
+              Phần tự luận do người quản lý chấm. Kết quả hiện ở đây sau khi chấm xong, cần đạt {result.pass_percent}%.
+            </p>
+          ) : (
+            <PercentRing result={result} />
+          )}
           {endNote && <p className="mt-4 text-center text-sm text-slate-600">{endNote}</p>}
           <dl className="mt-5 grid grid-cols-3 gap-2 text-center">
             {facts.map((fact) => (
@@ -156,11 +179,14 @@ export function ExamResultView({ exam, result }: { exam: MyExamDetail; result: A
           {attempts.length > 1 && (
             <div className="mt-5">
               <h2 className="text-sm font-semibold text-slate-900">{attempts.length} lần thi, lấy kết quả cao nhất</h2>
-              {best && last.attempt_no !== best.attempt_no && (
+              {best && !waiting && last.result.passed !== null && last.attempt_no !== best.attempt_no && (
                 <p className="mt-1 text-sm text-slate-600">
                   Lần {last.attempt_no} vừa rồi được {formatPercent(last.result.percent)}, kết quả vẫn tính theo lần{" "}
                   {best.attempt_no}.
                 </p>
+              )}
+              {!waiting && last.result.passed === null && (
+                <p className="mt-1 text-sm text-slate-600">Lần {last.attempt_no} đang chờ chấm tự luận.</p>
               )}
               <button
                 type="button"
@@ -180,6 +206,7 @@ export function ExamResultView({ exam, result }: { exam: MyExamDetail; result: A
                 Thi lại
               </button>
             )}
+            {canReview && (
             <button
               type="button"
               onClick={() => (exam.can_retake ? setDialog("review") : review(false))}
@@ -188,6 +215,7 @@ export function ExamResultView({ exam, result }: { exam: MyExamDetail; result: A
               <Icon name="eye" className="h-5 w-5" />
               Xem lại bài
             </button>
+            )}
             {exam.allow_retake && exam.reviewed && !exam.is_overdue && (
               <p className="mt-2 text-center text-xs text-slate-500">Bạn đã xem lại bài nên không thi lại được nữa.</p>
             )}

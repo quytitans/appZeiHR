@@ -108,6 +108,11 @@ function ExamIntro({ exam }: { exam: MyExamDetail }) {
           <li>Bấm bắt đầu là tính giờ. Thoát ra giữa chừng, đồng hồ vẫn chạy.</li>
           <li>Câu trả lời tự lưu, mở lại là làm tiếp được khi còn giờ.</li>
           <li>Hết giờ, bài tự nộp với các câu đã trả lời.</li>
+          {exam.essay_count > 0 && (
+            <li>
+              Đề có câu tự luận, bạn tự gõ câu trả lời. Người quản lý chấm phần này nên kết quả có sau khi chấm xong.
+            </li>
+          )}
           <li>Câu có nhiều đáp án phải chọn đủ và đúng hết mới tính điểm.</li>
           <li>Số lần rời màn hình làm bài được ghi lại để người quản lý tham khảo.</li>
         </ul>

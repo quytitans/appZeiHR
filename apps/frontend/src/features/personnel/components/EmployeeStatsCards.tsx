@@ -50,7 +50,7 @@ export function EmployeeStatsCards({ active, onSelect }: { active: QuickFilter; 
             type="button"
             onClick={() => onSelect(selected ? {} : card.filter)}
             aria-pressed={selected}
-            className={`flex items-center justify-center gap-3 rounded-xl border bg-white px-1 py-2 text-center shadow-sm sm:justify-start sm:rounded-2xl sm:p-4 sm:text-left transition-colors ${
+            className={`flex items-start justify-center gap-3 rounded-xl sm:items-center border bg-white px-1 py-2 text-center shadow-sm sm:justify-start sm:rounded-2xl sm:p-4 sm:text-left transition-colors ${
               selected ? "border-brand-500 ring-2 ring-brand-500/20" : "border-slate-200 hover:border-brand-200 hover:bg-brand-50/40"
             }`}
           >
@@ -59,10 +59,10 @@ export function EmployeeStatsCards({ active, onSelect }: { active: QuickFilter; 
             </span>
             <span className="min-w-0">
               <span className="block text-lg font-bold leading-6 sm:text-2xl tabular-nums text-slate-900">{data ? data[card.key] : "–"}</span>
-              <span className="block truncate text-[11px] text-slate-500 sm:hidden">{card.short}</span>
-              <span className="hidden truncate text-xs text-slate-500 sm:block">{card.label}</span>
+              <span className="block text-2xs leading-4 text-slate-500 sm:hidden">{card.short}</span>
+              <span className="hidden text-xs text-slate-500 sm:block">{card.label}</span>
               {card.key === "probation" && !!data?.probation_overdue && (
-                <span className="block truncate text-[10px] text-amber-700 sm:text-xs">
+                <span className="block text-2xs leading-4 text-amber-700 sm:text-xs">
                   {data.probation_overdue}
                   <span className="max-sm:hidden"> người</span> quá hạn
                 </span>

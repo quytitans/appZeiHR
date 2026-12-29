@@ -3,6 +3,10 @@ import { saveBlob } from "@/api/documents";
 import type { BulkResult } from "@/types/training";
 import type {
   Answers,
+  EssayAttempt,
+  Essays,
+  GradingQueueItem,
+  PersonResult,
   Candidate,
   ExamArchiveInfo,
   ExamDetail,
@@ -24,6 +28,7 @@ import type {
   SurveySettings,
   SurveySummary,
 } from "@/types/exam";
+import type { MyPractice } from "@/types/practice";
 
 const BASE = "/training/exams";
 
@@ -191,6 +196,13 @@ export async function listMyResults(): Promise<MyExam[]> {
   return data;
 }
 
+/** Các kỳ thực hành mình đã được chấm */
+export const MY_PRACTICE_KEY = ["my-practice-results"];
+export async function listMyPractice(): Promise<MyPractice[]> {
+  const { data } = await apiClient.get<MyPractice[]>(`${MY_BASE}/practice`);
+  return data;
+}
+
 export async function getMyExam(id: number): Promise<MyExamDetail> {
   const { data } = await apiClient.get<MyExamDetail>(`${MY_BASE}/${id}`);
   return data;
@@ -204,6 +216,7 @@ export async function startMyExam(id: number): Promise<MyExamDetail> {
 
 interface AnswersPayload {
   answers: Answers;
+  essays: Essays;
   attempt_no: number | null;
   /** Số lần rời màn hình kể từ lần gửi trước */
   leaves: number;
@@ -233,10 +246,48 @@ export interface ListResultsParams extends ResultPeopleFilters {
   /** yyyy-mm-dd, theo ngày thực hiện (lần đầu công khai), tính trọn ngày */
   performed_from?: string;
   performed_to?: string;
+  /** false = kỳ đang dùng, true = kỳ đã xóa (trong Lưu trữ) */
+  archived?: boolean;
 }
 
 export async function listExamResults(params: ListResultsParams): Promise<ExamResultSummary[]> {
   const { data } = await apiClient.get<ExamResultSummary[]>("/training/results", { params });
+  return data;
+}
+
+export const GRADING_QUEUE_KEY = [...EXAM_RESULTS_KEY, "grading-queue"];
+
+/** Kỳ còn bài tự luận chờ chấm, không theo bộ lọc nào */
+export async function getGradingQueue(): Promise<GradingQueueItem[]> {
+  const { data } = await apiClient.get<GradingQueueItem[]>("/training/results/grading-queue");
+  return data;
+}
+
+/** Xem theo nhân sự: mỗi người kèm mọi kỳ đã tham gia và kết quả */
+export async function listResultsByPerson(params: Omit<ListResultsParams, "search">): Promise<PersonResult[]> {
+  const { data } = await apiClient.get<PersonResult[]>("/training/results/by-person", { params });
+  return data;
+}
+
+export const essaysKey = (surveyId: number, userId: number) => ["exam-essays", surveyId, userId];
+
+/** Câu tự luận + câu trả lời của 1 người trong kỳ, lượt chờ chấm trước */
+export async function getEssays(surveyId: number, userId: number): Promise<EssayAttempt[]> {
+  const { data } = await apiClient.get<EssayAttempt[]>(`/training/results/${surveyId}/essays/${userId}`);
+  return data;
+}
+
+/** Chấm (hoặc chấm lại) 1 câu tự luận */
+export async function gradeEssay(
+  surveyId: number,
+  attemptId: number,
+  questionId: number,
+  passed: boolean,
+): Promise<EssayAttempt> {
+  const { data } = await apiClient.put<EssayAttempt>(
+    `/training/results/${surveyId}/attempts/${attemptId}/essays/${questionId}`,
+    { passed },
+  );
   return data;
 }
 
@@ -258,12 +309,19 @@ export async function fillExam(id: number): Promise<ExamSummary> {
 }
 
 /** Excel kết quả các kỳ đã chọn, cùng bộ lọc người đang bật (số liệu khớp màn hình) */
-export async function exportExamResults(surveyIds: number[], filters: ResultPeopleFilters): Promise<void> {
+export const exportExamResults = (surveyIds: number[], filters: ResultPeopleFilters) =>
+  downloadResults("/training/results/export", "survey_id", surveyIds, filters);
+
+/** Excel kết quả các nhân sự đã chọn (key của PersonResult), cùng bộ lọc đang bật */
+export const exportPeopleResults = (keys: string[], filters: Omit<ListResultsParams, "search">) =>
+  downloadResults("/training/results/by-person/export", "key", keys, filters);
+
+async function downloadResults(url: string, name: string, values: (string | number)[], filters: object): Promise<void> {
   // Lặp tham số survey_id=1&survey_id=2 (FastAPI đọc danh sách kiểu này, không đọc survey_id[]=)
   const params = new URLSearchParams();
-  for (const id of surveyIds) params.append("survey_id", String(id));
+  for (const value of values) params.append(name, String(value));
   for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== "") params.append(key, String(value));
-  const { data, headers } = await apiClient.get<Blob>("/training/results/export", { params, responseType: "blob" });
+  const { data, headers } = await apiClient.get<Blob>(url, { params, responseType: "blob" });
   const match = /filename\*=UTF-8''([^;]+)/.exec(String(headers["content-disposition"] ?? ""));
   saveBlob(data, match ? decodeURIComponent(match[1]) : "ket-qua-danh-gia.xlsx");
 }

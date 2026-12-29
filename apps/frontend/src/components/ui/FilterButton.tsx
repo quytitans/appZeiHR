@@ -17,7 +17,7 @@ export function FilterButton({ open, count, onClick }: { open: boolean; count: n
     >
       <Icon name="filter" className="h-5 w-5" />
       {count > 0 && (
-        <span className="absolute -right-1.5 -top-1.5 min-w-[1.25rem] rounded-full bg-brand-700 px-1 text-center text-[11px] font-semibold leading-5 text-white">
+        <span className="absolute -right-1.5 -top-1.5 min-w-[1.25rem] rounded-full bg-brand-700 px-1 text-center text-2xs font-semibold leading-5 text-white">
           {count}
         </span>
       )}

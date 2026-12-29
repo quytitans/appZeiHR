@@ -33,6 +33,7 @@ class QuestionType(str, enum.Enum):
     SINGLE = "single"  # trắc nghiệm, đúng 1 đáp án
     MULTIPLE = "multiple"  # trắc nghiệm, nhiều đáp án đúng
     TRUE_FALSE = "true_false"  # đúng / sai
+    ESSAY = "essay"  # tự luận: người thi gõ câu trả lời, người quản lý chấm tay Đạt / Không đạt
 
 
 class QuestionDifficulty(str, enum.Enum):
@@ -76,10 +77,13 @@ class Question(TimestampMixin, Base):
     )
     type: Mapped[QuestionType] = mapped_column(Enum(QuestionType), nullable=False, index=True)
     difficulty: Mapped[QuestionDifficulty] = mapped_column(Enum(QuestionDifficulty), nullable=False, index=True)
+    # Chỉ câu tự luận: gợi ý đáp án cho người chấm, không bắt buộc. KHÔNG trả cho người đang làm bài
+    sample_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     category: Mapped[QuestionCategory] = relationship(QuestionCategory, lazy="joined")
-    # Đủ phương án + đáp án đúng cho MỌI loại (Đúng / Sai cũng lưu 2 dòng) -> chấm thi dùng chung 1 cách
+    # Đủ phương án + đáp án đúng cho mọi loại trắc nghiệm (Đúng / Sai cũng lưu 2 dòng) -> chấm thi dùng chung 1 cách.
+    # Câu tự luận không có phương án nào
     options: Mapped[list["QuestionOption"]] = relationship(
         "QuestionOption", lazy="selectin", order_by="QuestionOption.position", cascade="all, delete-orphan",
         passive_deletes=True,
@@ -169,6 +173,7 @@ class ExamSurvey(TimestampMixin, Base):
     archived_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     archived_by: Mapped["User | None"] = relationship("User", foreign_keys=[archived_by_id])
+    created_by: Mapped["User | None"] = relationship("User", foreign_keys=[created_by_id])
     exams: Mapped[list["Exam"]] = relationship("Exam", back_populates="survey", order_by="Exam.id")
     # Tài khoản được chọn vào danh sách thi (danh sách cố định, không phải quy tắc tự cập nhật)
     candidates: Mapped[list["User"]] = relationship("User", secondary=exam_survey_candidates, passive_deletes=True)
@@ -202,6 +207,8 @@ class Exam(TimestampMixin, Base):
     )
     # Số câu đề phải có; thiếu thì kỳ chưa công khai được (lúc tạo ngân hàng có thể không đủ câu)
     target_question_count: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    # Tỉ lệ câu tự luận đã chọn lúc tạo đề (0-100), để bổ sung câu cho đề thiếu vẫn giữ đúng tỉ lệ
+    essay_percent: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0", nullable=False)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     # Đã xóa = nằm trong Lưu trữ (UTC): không giao cho người thi nữa. Bài làm và kết quả vẫn còn
     archived_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -236,6 +243,7 @@ class ExamQuestion(Base):
     type: Mapped[QuestionType] = mapped_column(Enum(QuestionType), nullable=False)
     difficulty: Mapped[QuestionDifficulty] = mapped_column(Enum(QuestionDifficulty), nullable=False)
     options: Mapped[list[dict]] = mapped_column(JSON, nullable=False)  # [{"content": ..., "is_correct": ...}]
+    sample_answer: Mapped[str | None] = mapped_column(Text, nullable=True)  # chỉ câu tự luận
     # Điểm khi trả lời đúng, NULL = chưa cấu hình
     points: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
 
@@ -275,6 +283,8 @@ class ExamAttempt(Base):
     option_order: Mapped[dict[str, list[int]] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     # {"<exam_questions.id>": [vị trí GỐC của phương án đã chọn, từ 0]}, chỉ chứa câu đã trả lời
     answers: Mapped[dict[str, list[int]]] = mapped_column(JSON, nullable=False)
+    # Câu tự luận: {"<exam_questions.id>": "câu trả lời"}, chỉ chứa câu đã trả lời. NULL = chưa có
+    essay_answers: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
     # NULL = đang làm
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -283,7 +293,14 @@ class ExamAttempt(Base):
     score: Mapped[Decimal | None] = mapped_column(Numeric(9, 2), nullable=True)
     total_points: Mapped[Decimal | None] = mapped_column(Numeric(9, 2), nullable=True)
     pass_percent: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    # Đã nộp mà còn NULL = CHỜ CHẤM tự luận; khi đó score / correct_count mới chỉ gồm phần đã có kết quả
     passed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Có từ lúc nộp, đủ mọi câu tự luận của đề: {"<exam_questions.id>": true đạt | false không đạt | null chờ chấm}.
+    # Câu bỏ trống tự tính là không đạt. NULL = đề không có câu tự luận
+    essay_grades: Mapped[dict[str, bool | None] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    # Lần chấm tự luận gần nhất (UTC)
+    graded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    graded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     # Số lần rời màn hình làm bài, do máy người thi báo: chỉ để tham khảo, không ảnh hưởng kết quả
     leave_count: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0", nullable=False)
     # Lần đầu người thi xem lại bài kèm đáp án đúng. Khác NULL ở bất kỳ lượt nào = không được thi lại nữa
@@ -291,6 +308,12 @@ class ExamAttempt(Base):
 
     exam: Mapped[Exam] = relationship(Exam)
     survey: Mapped[ExamSurvey] = relationship(ExamSurvey)
+    graded_by: Mapped["User | None"] = relationship("User", foreign_keys=[graded_by_id])
+
+    @property
+    def ungraded_count(self) -> int:
+        """Số câu tự luận còn chờ chấm (0 khi chưa nộp)."""
+        return sum(grade is None for grade in (self.essay_grades or {}).values())
 
 
 # ---------- Đánh giá thực hành ----------

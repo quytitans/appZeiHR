@@ -123,9 +123,11 @@ function ReviewContent({ review, onAttempt }: { review: ExamReview; onAttempt: (
               type="button"
               aria-pressed={attempt.attempt_no === attempt_no}
               onClick={() => onAttempt(attempt.attempt_no)}
-              className={chipClass(attempt.attempt_no === attempt_no)}
+              disabled={attempt.result.passed === null}
+              className={`${chipClass(attempt.attempt_no === attempt_no)} disabled:opacity-60`}
             >
-              Lần {attempt.attempt_no} · {formatPercent(attempt.result.percent)}
+              Lần {attempt.attempt_no} ·{" "}
+              {attempt.result.passed === null ? "Chờ chấm" : formatPercent(attempt.result.percent)}
             </button>
           ))}
         </div>
@@ -162,7 +164,8 @@ function ReviewContent({ review, onAttempt }: { review: ExamReview; onAttempt: (
 }
 
 function QuestionReview({ question, number }: { question: ReviewQuestion; number: number }) {
-  const answered = question.options.some((o) => o.chosen);
+  const essay = question.type === "essay";
+  const answered = essay ? !!question.essay_answer : question.options.some((o) => o.chosen);
   return (
     <li
       className={`rounded-2xl border border-l-4 border-slate-200 bg-white p-4 shadow-sm ${
@@ -172,19 +175,42 @@ function QuestionReview({ question, number }: { question: ReviewQuestion; number
       <p className="flex items-center justify-between gap-3 text-sm">
         <span className="font-medium text-brand-700">
           Câu {number}
+          {essay && <span className="font-normal text-slate-500"> · Tự luận</span>}
           {question.type === "multiple" && <span className="font-normal text-slate-500"> · Nhiều đáp án</span>}
         </span>
         <span
           className={`inline-flex shrink-0 items-center gap-1 font-semibold ${question.is_correct ? "text-emerald-700" : "text-red-600"}`}
         >
           <Icon name={question.is_correct ? "check" : "close"} className="h-4 w-4" strokeWidth={2.5} />
-          {question.is_correct ? "Đúng" : answered ? "Sai" : "Không trả lời"}
+          {question.is_correct ? (essay ? "Đạt" : "Đúng") : answered ? (essay ? "Không đạt" : "Sai") : "Không trả lời"}
         </span>
       </p>
       <p className="mt-1.5 whitespace-pre-line text-base font-semibold leading-snug text-slate-900 [overflow-wrap:anywhere]">
         {question.content}
       </p>
-      <ul className="mt-3 space-y-2">
+      {essay && (
+        <div className="mt-3 space-y-2 text-sm">
+          <div
+            className={`rounded-xl border px-3 py-2.5 ${
+              question.is_correct ? "border-emerald-300 bg-emerald-50" : "border-red-300 bg-red-50"
+            }`}
+          >
+            <p className={`text-xs font-semibold ${question.is_correct ? "text-emerald-700" : "text-red-700"}`}>
+              Câu trả lời của bạn
+            </p>
+            <p className="mt-0.5 whitespace-pre-line text-slate-800 [overflow-wrap:anywhere]">
+              {question.essay_answer ?? "(bỏ trống)"}
+            </p>
+          </div>
+          {question.sample_answer && (
+            <div className="rounded-xl border border-slate-200 px-3 py-2.5">
+              <p className="text-xs font-semibold text-slate-500">Gợi ý đáp án</p>
+              <p className="mt-0.5 whitespace-pre-line text-slate-800 [overflow-wrap:anywhere]">{question.sample_answer}</p>
+            </div>
+          )}
+        </div>
+      )}
+      <ul className="mt-3 space-y-2 empty:hidden">
         {question.options.map((option, index) => {
           const wrong = option.chosen && !option.is_correct;
           const note = option.chosen ? (wrong ? "Bạn chọn, sai" : "Bạn chọn, đúng") : option.is_correct ? "Đáp án đúng" : null;

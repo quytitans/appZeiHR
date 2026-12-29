@@ -22,6 +22,7 @@ import {
 } from "@/types/training";
 
 const MAX_CONTENT = 2000;
+const MAX_SAMPLE_ANSWER = 2000;
 const FORM_ID = "question-form";
 /** Số dòng phương án tự sinh khi tạo câu trắc nghiệm */
 const DEFAULT_OPTIONS = 4;
@@ -30,6 +31,7 @@ const TYPE_HINTS: Record<QuestionType, string> = {
   single: "Đánh dấu 1 đáp án đúng.",
   multiple: "Đánh dấu tất cả đáp án đúng, ít nhất 2.",
   true_false: "Chọn đáp án của câu này.",
+  essay: "Người thi tự gõ câu trả lời, người quản lý chấm Đạt / Không đạt ở Kết quả đánh giá.",
 };
 
 const emptyOptions = (): QuestionOption[] =>
@@ -59,8 +61,9 @@ export function QuestionFormModal({
   const [type, setType] = useState<QuestionType>(question?.type ?? "single");
   // Giữ riêng 2 kiểu trả lời: đổi loại qua lại không mất phương án đã gõ
   const [choices, setChoices] = useState<QuestionOption[]>(
-    question && question.type !== "true_false" ? question.options : emptyOptions,
+    question && (question.type === "single" || question.type === "multiple") ? question.options : emptyOptions,
   );
+  const [sampleAnswer, setSampleAnswer] = useState(question?.sample_answer ?? "");
   const [answer, setAnswer] = useState<boolean | null>(
     question?.type === "true_false" ? question.options[0].is_correct : null,
   );
@@ -85,7 +88,13 @@ export function QuestionFormModal({
   const errors = {
     content: content.trim() ? null : "Vui lòng nhập nội dung câu hỏi",
     options:
-      type !== "true_false" ? checkChoiceOptions(type, filled) : answer === null ? "Vui lòng chọn Đúng hoặc Sai" : null,
+      type === "essay"
+        ? null
+        : type === "true_false"
+          ? answer === null
+            ? "Vui lòng chọn Đúng hoặc Sai"
+            : null
+          : checkChoiceOptions(type, filled),
     category: categoryId ? null : "Vui lòng chọn danh mục",
     difficulty: difficulty ? null : "Vui lòng chọn độ khó",
   };
@@ -97,7 +106,8 @@ export function QuestionFormModal({
         category_id: Number(categoryId),
         difficulty: difficulty as QuestionDifficulty,
         type,
-        options: type === "true_false" ? trueFalseOptions(answer === true) : filled,
+        options: type === "essay" ? [] : type === "true_false" ? trueFalseOptions(answer === true) : filled,
+        sample_answer: type === "essay" ? sampleAnswer.trim() || null : null,
       };
       return question ? updateQuestion(question.id, payload) : createQuestion(payload);
     },
@@ -161,7 +171,7 @@ export function QuestionFormModal({
           <p id="question-type-label" className="mb-1 text-sm font-medium text-slate-700">
             Loại câu hỏi <span className="text-red-500">*</span>
           </p>
-          <div role="radiogroup" aria-labelledby="question-type-label" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+          <div role="radiogroup" aria-labelledby="question-type-label" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 sm:grid-cols-4">
             {QUESTION_TYPES.map((t) => (
               <button
                 key={t}
@@ -191,6 +201,26 @@ export function QuestionFormModal({
           />
           {errorText("content")}
         </div>
+        {type === "essay" ? (
+          <div>
+            <label htmlFor="question-sample" className="block text-sm font-medium text-slate-700">
+              Gợi ý đáp án <span className="font-normal text-slate-500">(không bắt buộc)</span>
+            </label>
+            <p className="mb-2 text-xs text-slate-500">{TYPE_HINTS.essay}</p>
+            <textarea
+              id="question-sample"
+              value={sampleAnswer}
+              onChange={(e) => setSampleAnswer(e.target.value)}
+              rows={4}
+              maxLength={MAX_SAMPLE_ANSWER}
+              placeholder="Các ý cần có, để người chấm đối chiếu"
+              className={fieldClass(false)}
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              Người thi không thấy khi đang làm bài, chỉ thấy khi xem lại bài đã chấm.
+            </p>
+          </div>
+        ) : (
         <div id="question-options" tabIndex={-1} className="focus:outline-none">
           <p className="text-sm font-medium text-slate-700">
             Phương án trả lời <span className="text-red-500">*</span>
@@ -203,6 +233,7 @@ export function QuestionFormModal({
           )}
           {errorText("options")}
         </div>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <div>
             {label("category", "Danh mục")}

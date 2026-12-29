@@ -71,7 +71,7 @@ const selectClass =
 function PriorityBadge({ priority }: { priority: DevRequestPriority }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${PRIORITY_CLASSES[priority]}`}
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-2xs font-medium ${PRIORITY_CLASSES[priority]}`}
     >
       {priority === "high" && <span className="h-1.5 w-1.5 rounded-full bg-red-500" />}
       {PRIORITY_LABELS[priority]}
@@ -84,7 +84,7 @@ function KindBadge({ kind }: { kind: DevRequestKind | null }) {
   if (!kind) return null;
   return (
     <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${
+      className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-2xs font-medium ring-1 ring-inset ${
         kind === "bug" ? "bg-white text-red-700 ring-red-200" : "bg-white text-brand-700 ring-brand-200"
       }`}
     >
@@ -96,7 +96,7 @@ function KindBadge({ kind }: { kind: DevRequestKind | null }) {
 function StatusBadge({ status }: { status: DevRequestStatus }) {
   return (
     <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${STATUS_CLASSES[status]}`}
+      className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-2xs font-medium ring-1 ring-inset ${STATUS_CLASSES[status]}`}
     >
       {DEV_STATUS_LABELS[status]}
     </span>
@@ -153,7 +153,7 @@ function StatusSelect({
       }}
       disabled={mutation.isPending}
       aria-label={`Trạng thái của ${request.title}`}
-      className={`rounded-full border-0 py-0.5 pl-2 pr-7 text-[11px] font-medium ring-1 ring-inset focus:ring-2 focus:ring-brand-500 disabled:opacity-60 ${STATUS_CLASSES[request.status]}`}
+      className={`rounded-full border-0 py-0.5 pl-2 pr-7 text-2xs font-medium ring-1 ring-inset focus:ring-2 focus:ring-brand-500 disabled:opacity-60 ${STATUS_CLASSES[request.status]}`}
     >
       {STATUSES.map((s) => (
         <option key={s} value={s} className="bg-white text-slate-800">
@@ -507,7 +507,7 @@ export function DevRequestsPage() {
                 >
                   {tab.label}
                   <span
-                    className={`min-w-[1.25rem] rounded-full px-1.5 py-0.5 text-center text-[11px] font-semibold ${
+                    className={`min-w-[1.25rem] rounded-full px-1.5 py-0.5 text-center text-2xs font-semibold ${
                       active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
                     }`}
                   >
@@ -687,7 +687,7 @@ export function DevRequestsPage() {
             <>
               {/* Desktop: bảng */}
               <div className="hidden overflow-x-auto md:block">
-                <table className="w-full text-left text-[13px] leading-snug">
+                <table className="w-full text-left text-table leading-snug">
                   <thead className="bg-brand-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
                     <tr>
                       <th className="w-12 px-3 py-2 text-center">STT</th>
@@ -766,7 +766,7 @@ export function DevRequestsPage() {
                 {items.map((req) => (
                   <li
                     key={req.id}
-                    className={`space-y-1.5 p-3 text-[13px] ${highlightId === req.id ? "bg-amber-50 ring-2 ring-inset ring-amber-300" : ""}`}
+                    className={`space-y-1.5 p-3 text-table ${highlightId === req.id ? "bg-amber-50 ring-2 ring-inset ring-amber-300" : ""}`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <button

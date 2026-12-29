@@ -30,7 +30,7 @@ export function useSurveyActions({
   onRestored?: () => void;
 } = {}) {
   const queryClient = useQueryClient();
-  const [dialog, setDialog] = useState<{ kind: DialogKind; survey: SurveySummary } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: DialogKind; survey: SurveySummary; waiting?: number } | null>(null);
   const close = () => setDialog(null);
 
   function refreshLists() {
@@ -81,9 +81,16 @@ export function useSurveyActions({
           <>
             <span className="line-clamp-3 font-medium text-slate-700 [overflow-wrap:anywhere]">{dialog.survey.name}</span>
             <span className="mt-1 block">
-              Kỳ cùng {dialog.survey.exam_count} đề chuyển vào Lưu trữ, người thi không thấy kỳ này nữa. Ai đang làm dở
-              vẫn được làm nốt, kết quả đã thi còn nguyên.
+              {dialog.survey.kind === "practice"
+                ? "Kỳ chuyển vào Lưu trữ, không chấm thêm được nữa."
+                : `Kỳ cùng ${dialog.survey.exam_count} đề chuyển vào Lưu trữ, người thi không thấy kỳ này nữa. Ai đang làm dở vẫn được làm nốt.`}{" "}
+              Kết quả còn nguyên, xem lại ở Kết quả đánh giá, bộ lọc Kỳ trong Lưu trữ.
             </span>
+            {!!dialog.waiting && (
+              <span className="mt-2 block rounded-lg bg-amber-50 px-3 py-2 text-amber-800">
+                Còn {dialog.waiting} người chờ chấm tự luận. Xóa rồi thì kỳ này không được nhắc chấm nữa.
+              </span>
+            )}
           </>
         }
         confirmLabel="Xóa"
@@ -118,6 +125,7 @@ export function useSurveyActions({
     editCandidates: (survey: SurveySummary) => setDialog({ kind: "candidates", survey }),
     addExams: (survey: SurveySummary) => setDialog({ kind: "exams", survey }),
     restore: (survey: SurveySummary) => setDialog({ kind: "restore", survey }),
-    remove: (survey: SurveySummary) => setDialog({ kind: "delete", survey }),
+    /** waiting: số người còn bài tự luận chờ chấm, để cảnh báo trước khi xóa */
+    remove: (survey: SurveySummary, waiting?: number) => setDialog({ kind: "delete", survey, waiting }),
   };
 }

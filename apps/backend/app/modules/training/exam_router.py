@@ -34,7 +34,7 @@ from app.modules.training.exam_schemas import (
 router = APIRouter(
     prefix="/training/exams",
     tags=["training"],
-    dependencies=[Depends(require_module_manage("training"))],
+    dependencies=[Depends(require_module_manage("training")), Depends(service.require_visible_survey)],
 )
 
 CHANGED = HTTPException(
@@ -48,6 +48,11 @@ def _commit(db: Session) -> None:
     except IntegrityError as exc:
         db.rollback()
         raise CHANGED from exc
+
+
+def _scope(user: User) -> list:
+    """Đề theo kỳ chứa nó: ngoài admin và CEO chỉ thấy đề của kỳ mình tạo."""
+    return [Exam.survey.has(condition) for condition in service.survey_scope(user)]
 
 
 def _get_exam(db: Session, exam_id: int, *options) -> Exam:
@@ -117,7 +122,7 @@ def list_exams(
     else:
         # Đề của kỳ đã vào Lưu trữ đi theo kỳ, không hiện ở danh sách đề
         query = db.query(Exam).filter(Exam.archived_at.is_(None), Exam.survey.has(ExamSurvey.archived_at.is_(None)))
-    query = query.filter(*service.search_conditions(search))
+    query = query.filter(*service.search_conditions(search), *_scope(current_user))
     if category_id is not None:
         query = query.filter(Exam.category_id == category_id)
     if kind is not None:
@@ -141,8 +146,8 @@ def get_archive_info(db: Session = Depends(get_db), current_user: User = Depends
     if not can_view_exam_archive(db, current_user):
         return None
     return ExamArchiveInfoOut(
-        item_count=db.query(Exam).filter(Exam.archived_at.is_not(None)).count()
-        + db.query(ExamSurvey).filter(ExamSurvey.archived_at.is_not(None)).count(),
+        item_count=db.query(Exam).filter(Exam.archived_at.is_not(None), *_scope(current_user)).count()
+        + db.query(ExamSurvey).filter(ExamSurvey.archived_at.is_not(None), *service.survey_scope(current_user)).count(),
         is_restricted=not get_module_access(db, TRAINING_ARCHIVE_KEY).nobody_selected,
         is_blocked=is_module_blocked(db, TRAINING_ARCHIVE_KEY),
     )
@@ -177,10 +182,11 @@ def bulk_archive(payload: BulkIdsIn, db: Session = Depends(get_db), current_user
     """Xóa nhiều đề = chuyển vào Lưu trữ, xử lý lần lượt như xóa từng đề: đề làm kỳ đang công khai hết đề đủ điều
     kiện thì giữ lại (báo trong danh sách bỏ qua)."""
     user_id = current_user.id
+    visible = {i for (i,) in db.query(Exam.id).filter(Exam.id.in_(payload.ids), *_scope(current_user))}
     done, skipped = 0, []
     for exam_id in payload.ids:
         service.lock_exam(db, exam_id)
-        exam = db.get(Exam, exam_id)
+        exam = db.get(Exam, exam_id) if exam_id in visible else None
         if exam is None:
             skipped.append(BulkSkipOut(code=f"#{exam_id}", reason=bulk.NOT_FOUND))
             continue

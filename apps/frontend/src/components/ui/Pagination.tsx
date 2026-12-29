@@ -24,7 +24,7 @@ export function Pagination({
 
   return (
     <div className="flex items-center justify-between gap-2 border-t border-slate-200 px-3 py-3 sm:px-4">
-      <div className="flex items-center gap-2 text-sm text-slate-500">
+      <div className="flex items-center gap-2 whitespace-nowrap text-sm text-slate-500">
         <span>
           {from}-{to} / {total}
         </span>
@@ -32,15 +32,18 @@ export function Pagination({
         <select
           value={pageSize}
           onChange={(e) => onPageSizeChange(Number(e.target.value))}
+          aria-label="Số dòng mỗi trang"
           className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
         >
           {pageSizeOptions.map((size) => (
             <option key={size} value={size}>
-              {size} / trang
+              {size}
             </option>
           ))}
         </select>
         )}
+        {/* Để ngoài ô chọn: điện thoại hẹp thì bỏ chữ này để số trang không xuống dòng */}
+        {onPageSizeChange && <span className="max-sm:hidden">/ trang</span>}
       </div>
 
       <div className="flex items-center gap-1">

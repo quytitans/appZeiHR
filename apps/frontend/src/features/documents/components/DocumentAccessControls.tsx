@@ -67,7 +67,7 @@ export function DocumentStateBadges({ doc }: { doc: IssuedDocument }) {
           ]
             .filter(Boolean)
             .join(" · ")}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-1.5 py-0.5 text-2xs font-medium text-amber-700"
         >
           <Icon name="lock" className="h-3 w-3" />
           Tạm khóa
@@ -76,7 +76,7 @@ export function DocumentStateBadges({ doc }: { doc: IssuedDocument }) {
       {doc.can_manage && doc.is_restricted && (
         <span
           title="Tài liệu có danh sách người xem riêng (hẹp hơn nhóm)"
-          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium text-brand-700"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand-50 px-1.5 py-0.5 text-2xs font-medium text-brand-700"
         >
           <Icon name="shield" className="h-3 w-3" />
           Giới hạn
@@ -278,7 +278,7 @@ export function LockDocumentsDialog({
           ) : (
             <>Các tài liệu đã chọn vẫn hiện trong danh sách kèm nhãn </>
           )}
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700">
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-1.5 py-0.5 text-2xs font-medium text-amber-700">
             <Icon name="lock" className="h-3 w-3" />
             Tạm khóa
           </span>{" "}

@@ -374,7 +374,7 @@ export function PersonnelPage() {
                 updateParams({ sort_by: field, sort_dir: dir, page: undefined });
               }}
               aria-label="Sắp xếp"
-              className={`${selectClass} sm:w-52 lg:hidden`}
+              className={`${selectClass} sm:w-52 xl:hidden`}
             >
               {SORT_FIELDS.flatMap((field) =>
                 (["asc", "desc"] as SortDir[]).map((dir) => (

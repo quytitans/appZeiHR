@@ -4,6 +4,7 @@ mỗi lượt thi nhận ngẫu nhiên 1 đề đủ điều kiện trong kỳ. 
 from collections import defaultdict
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
@@ -11,7 +12,16 @@ from app.common.access import require_module_access
 from app.common.dates import today_vn
 from app.common.deps import get_current_user
 from app.db.session import get_db
-from app.models.training import OVERDUE_VISIBLE, AttemptEnd, Exam, ExamAttempt, ExamKind, ExamStatus, ExamSurvey
+from app.models.training import (
+    OVERDUE_VISIBLE,
+    AttemptEnd,
+    Exam,
+    ExamAttempt,
+    ExamKind,
+    ExamStatus,
+    ExamSurvey,
+    PracticeEvaluation,
+)
 from app.models.user import User
 from app.modules.training import attempt_service as service
 from app.modules.training import exam_service
@@ -25,7 +35,10 @@ from app.modules.training.attempt_schemas import (
     ReviewOut,
     SubmitIn,
 )
-from app.modules.training.exam_schemas import ExamSummaryOut
+from app.modules.training.exam_schemas import CategoryBriefOut, ExamSummaryOut
+from app.modules.training.practice_router import load_evaluations
+from app.modules.training.practice_schemas import PracticeRowOut
+from app.modules.training.results_router import SurveyRefOut, load_users, practice_row, survey_ref
 
 router = APIRouter(
     prefix="/training/my-exams", tags=["training"], dependencies=[Depends(require_module_access("training"))]
@@ -107,6 +120,7 @@ def _my_exam(
         "name": survey.name,
         "category": shown.category if shown else None,
         "question_count": len(latest.question_order) if latest else (shown.question_count if shown else 0),
+        "essay_count": shown.essay_count if shown else 0,
         "total_points": shown.total_points if shown else 0,
         "exam_count": len(ready),
         "pass_percent": survey.pass_percent,
@@ -138,6 +152,7 @@ def _detail(db: Session, survey: ExamSurvey, user: User) -> MyExamDetailOut:
             for q in questions
         ]
         out.answers = service.shown_answers(attempt, questions)
+        out.essays = {int(k): v for k, v in (attempt.essay_answers or {}).items()}
         out.remaining_seconds = max(0.0, (attempt.deadline_at - service.utc_now()).total_seconds())
     return out
 
@@ -176,6 +191,40 @@ def list_my_results(db: Session = Depends(get_db), current_user: User = Depends(
     surveys = db.query(ExamSurvey).filter(ExamSurvey.id.in_(list(attempts))).all()
     surveys.sort(key=lambda s: max((a.submitted_at, a.id) for a in attempts[s.id] if a.submitted_at), reverse=True)
     return _list(db, current_user, surveys, attempts)
+
+
+class MyPracticeOut(BaseModel):
+    """1 kỳ thực hành mình đã được chấm: lượt tốt nhất + mọi lượt."""
+
+    survey: SurveyRefOut
+    category: CategoryBriefOut | None
+    row: PracticeRowOut
+
+
+@router.get("/practice", response_model=list[MyPracticeOut])
+def list_my_practice(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Các kỳ thực hành mình đã được chấm (chỉ lượt chấm của chính mình)."""
+    surveys = (
+        db.query(ExamSurvey)
+        .filter(ExamSurvey.id.in_(select(PracticeEvaluation.survey_id).where(PracticeEvaluation.user_id == current_user.id)))
+        .order_by(ExamSurvey.id.desc())
+        .all()
+    )
+    evaluations = load_evaluations(db, [s.id for s in surveys])
+    users = load_users(db, {current_user.id})
+    return [
+        MyPracticeOut(
+            survey=survey_ref(s),
+            category=CategoryBriefOut(id=s.category.id, name=s.category.name) if s.category else None,
+            row=practice_row(
+                f"user:{current_user.id}",
+                [e for e in evaluations[s.id] if e.user_id == current_user.id],
+                {c.id: c for c in s.criteria},
+                users,
+            ),
+        )
+        for s in surveys
+    ]
 
 
 @router.get("/{survey_id}", response_model=MyExamDetailOut)
@@ -221,7 +270,9 @@ def save_answers(
     """Tự lưu trong lúc làm: tắt máy, rớt mạng vào lại vẫn còn câu trả lời."""
     attempt = _require_attempt(db, survey_id, current_user, payload.attempt_no)
     if attempt.submitted_at is None and not service.finish_if_expired(db, attempt):
-        service.merge_answers(attempt, service.questions_of(db, attempt), payload.answers)
+        questions = service.questions_of(db, attempt)
+        service.merge_answers(attempt, questions, payload.answers)
+        service.merge_essays(attempt, questions, payload.essays)
         service.add_leaves(attempt, payload.leaves)
     finished = attempt.submitted_at is not None
     db.commit()
@@ -237,12 +288,13 @@ def submit_exam(
     if attempt.submitted_at is None and not service.finish_if_expired(db, attempt):
         questions = service.questions_of(db, attempt)
         service.merge_answers(attempt, questions, payload.answers)
+        service.merge_essays(attempt, questions, payload.essays)
         service.add_leaves(attempt, payload.leaves)
         if service.utc_now() >= attempt.deadline_at:
             service.finish(attempt, questions, AttemptEnd.TIMED_OUT)
         elif payload.stop:
             service.finish(attempt, questions, AttemptEnd.STOPPED)
-        elif missing := len(questions) - len(attempt.answers):
+        elif missing := len(questions) - service.answered_count(attempt):
             db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail=f"Còn {missing} câu chưa trả lời, chưa nộp bài được"
@@ -271,6 +323,12 @@ def review_exam(
     chosen = [a for a in attempts if payload.attempt_no in (None, a.attempt_no)]
     if not chosen:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy lần thi này")
+    # Bài chờ chấm tự luận: chưa có kết quả thì chưa cho xem đáp án (xem rồi là mất quyền thi lại)
+    chosen = [a for a in chosen if not service.is_waiting(a)]
+    if not chosen:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Bài đang chờ chấm tự luận, có kết quả rồi mới xem lại được"
+        )
     assigned = _is_assigned(db, survey_id, current_user)
     ready = _ready_exams(db, [survey_id])[survey_id]
     if not payload.confirm and service.can_retake(survey, attempts, assigned) and ready:

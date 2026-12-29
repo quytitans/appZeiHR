@@ -96,7 +96,7 @@ export function MultiSelectList<T extends number | string>({
               <span className="min-w-0">
                 <span className="block text-sm text-slate-800">{o.label}</span>
                 {o.lockedReason && <span className="block text-xs font-medium text-brand-700">{o.lockedReason}</span>}
-                {o.hint && <span className="block truncate text-xs text-slate-400">{o.hint}</span>}
+                {o.hint && <span className="block text-xs text-slate-400 [overflow-wrap:anywhere]">{o.hint}</span>}
               </span>
             </label>
           </li>

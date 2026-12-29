@@ -28,15 +28,15 @@ export function DocumentList({ documents, onSelect, onDelete, deletingId, employ
   return (
     <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
       {documents.map((doc) => (
-        <li key={doc.id} className="flex items-center gap-3 px-3 py-2.5">
+        <li key={doc.id} className="flex flex-wrap items-center justify-end gap-x-3 px-3 py-2.5">
           <button
             type="button"
             onClick={() => onSelect(doc)}
-            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+            className="flex min-w-0 flex-1 items-center gap-3 text-left max-sm:basis-full"
           >
             <FileTypeIcon fileName={doc.file_name} />
             <span className="min-w-0">
-              <span className="block truncate text-sm font-medium text-slate-800 hover:text-brand-700 hover:underline">
+              <span className="block text-sm font-medium text-slate-800 max-sm:[overflow-wrap:anywhere] sm:truncate hover:text-brand-700 hover:underline">
                 {doc.file_name}
               </span>
               <span className="block text-xs text-slate-500">
@@ -88,7 +88,7 @@ export function DocumentList({ documents, onSelect, onDelete, deletingId, employ
                 type="button"
                 onClick={() => setConfirmingId(doc.id)}
                 disabled={deletingId === doc.id}
-                className="shrink-0 rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                className="shrink-0 rounded-md p-3 text-slate-400 sm:p-1.5 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
                 aria-label={`Xóa ${doc.file_name}`}
               >
                 <Icon name={deletingId === doc.id ? "spinner" : "trash"} className="h-4 w-4" />

@@ -52,7 +52,7 @@ export const MODULES: ModuleConfig[] = [
   {
     key: "attendance",
     title: "Chấm công & Nghỉ phép",
-    shortTitle: "Chấm công, nghỉ phép",
+    shortTitle: "Chấm công",
     description: "Check-in/out, đăng ký nghỉ phép năm, nghỉ ốm, ngủ bù, thai sản.",
     path: "/attendance",
     icon: "attendance",

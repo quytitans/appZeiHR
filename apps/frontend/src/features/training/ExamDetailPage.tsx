@@ -12,7 +12,7 @@ import { formatDateTime } from "@/features/documents/format";
 import { DifficultyBadge } from "@/features/training/components/DifficultyBadge";
 import { ExamKindBadge } from "@/features/training/components/ExamKindBadge";
 import { ExamStatusBadge } from "@/features/training/components/ExamStatusBadge";
-import { QuestionOptionList } from "@/features/training/components/QuestionOptionList";
+import { QuestionAnswer } from "@/features/training/components/QuestionOptionList";
 import { useCanManageTraining } from "@/features/training/useCanManageTraining";
 import { useExamActions } from "@/features/training/useExamActions";
 import { getErrorDetail } from "@/lib/errors";
@@ -86,6 +86,9 @@ export function ExamDetailPage() {
   );
 }
 
+/** Nhóm câu để đặt điểm nhanh: độ khó chỉ tính câu trắc nghiệm */
+type BulkScope = QuestionDifficulty | "essay" | "choice" | "";
+
 function ExamContent({ exam }: { exam: ExamDetail }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -101,7 +104,7 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   /** Cấu hình đang sửa, chưa lưu */
   const [edits, setEdits] = useState<Partial<Record<"name" | "target", string>>>({});
-  const [bulkScope, setBulkScope] = useState<QuestionDifficulty | "">("");
+  const [bulkScope, setBulkScope] = useState<BulkScope>("");
   const [bulkPoints, setBulkPoints] = useState("");
   const [showAnswers, setShowAnswers] = useState(false);
 
@@ -239,12 +242,19 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
     </div>
   );
 
+  /** Số câu trắc nghiệm trong đề (theo độ khó nếu có) */
+  const choiceCount = (level?: QuestionDifficulty) =>
+    rows.filter(({ question: q }) => q.type !== "essay" && (!level || q.difficulty === level)).length;
   const bulkValue = parsePoints(bulkPoints);
   function applyBulk() {
     if (!bulkValue) return;
     const next = { ...drafts };
     for (const { question } of rows) {
-      if (!bulkScope || question.difficulty === bulkScope) next[question.id] = pointsText(bulkValue);
+      const essay = question.type === "essay";
+      const matches =
+        !bulkScope ||
+        (bulkScope === "essay" ? essay : !essay && (bulkScope === "choice" || question.difficulty === bulkScope));
+      if (matches) next[question.id] = pointsText(bulkValue);
     }
     setDrafts(next);
   }
@@ -371,6 +381,7 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
               <h2 className="font-semibold text-slate-900">Câu hỏi và điểm ({rows.length})</h2>
               <p className="mt-0.5 text-sm text-slate-500" aria-live="polite">
                 Tổng <strong className="text-brand-700">{formatPoints(total)} điểm</strong>
+                {exam.essay_count > 0 && ` · ${exam.essay_count} câu tự luận, chấm tay`}
                 {unscored > 0 && <span className="text-amber-700"> · {unscored} câu chưa đặt điểm</span>}
               </p>
             </div>
@@ -394,14 +405,18 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
           >
             <select
               value={bulkScope}
-              onChange={(e) => setBulkScope(e.target.value as QuestionDifficulty | "")}
+              onChange={(e) => setBulkScope(e.target.value as BulkScope)}
               aria-label="Đặt điểm nhanh cho nhóm câu"
               className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
             >
               <option value="">Tất cả câu</option>
-              {QUESTION_DIFFICULTIES.filter((d) => exam.difficulty_counts[d]).map((d) => (
+              {exam.essay_count > 0 && <option value="essay">Câu Tự luận ({exam.essay_count})</option>}
+              {exam.essay_count > 0 && choiceCount() > 0 && (
+                <option value="choice">Câu Trắc nghiệm ({choiceCount()})</option>
+              )}
+              {QUESTION_DIFFICULTIES.filter((d) => choiceCount(d)).map((d) => (
                 <option key={d} value={d}>
-                  Câu {QUESTION_DIFFICULTY_LABELS[d]} ({exam.difficulty_counts[d]})
+                  {exam.essay_count > 0 ? "Trắc nghiệm" : "Câu"} {QUESTION_DIFFICULTY_LABELS[d]} ({choiceCount(d)})
                 </option>
               ))}
             </select>
@@ -433,7 +448,7 @@ function ExamContent({ exam }: { exam: ExamDetail }) {
                   <span>{QUESTION_TYPE_LABELS[question.type]}</span>
                   <span className="tabular-nums">{question.question_code ?? "Câu gốc đã xóa"}</span>
                 </div>
-                {showAnswers && <QuestionOptionList options={question.options} />}
+                {showAnswers && <QuestionAnswer question={question} />}
               </div>
               <div className="w-20 shrink-0 text-right">
                 {readOnly ? (

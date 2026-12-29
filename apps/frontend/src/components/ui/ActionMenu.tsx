@@ -61,7 +61,7 @@ export function ActionMenu({
                     setOpen(false);
                     item.onClick();
                   }}
-                  className={`flex min-h-[3rem] w-full items-center gap-3 rounded-xl px-2 text-left text-[15px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-40 ${
+                  className={`flex min-h-[3rem] w-full items-center gap-3 rounded-xl px-2 text-left text-base font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-40 ${
                     item.danger ? "text-red-600 active:bg-red-50" : "text-slate-800 active:bg-brand-50"
                   }`}
                 >

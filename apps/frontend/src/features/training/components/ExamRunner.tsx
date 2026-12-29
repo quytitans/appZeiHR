@@ -8,10 +8,12 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/Icon";
 import { getErrorDetail } from "@/lib/errors";
 import { toast } from "@/lib/toast";
-import type { Answers, MyExamDetail } from "@/types/exam";
+import { EXAM_LIMITS, type Answers, type Essays, type MyExamDetail } from "@/types/exam";
 import { optionLetter } from "@/types/training";
 
 const RETRY_MS = 3000;
+/** Câu tự luận: ngừng gõ bấy lâu mới gửi, không gửi từng phím */
+const TYPING_MS = 800;
 const WARN_SECONDS = 300;
 const DANGER_SECONDS = 60;
 
@@ -26,6 +28,7 @@ function clock(seconds: number): string {
 function useAnswerSaver(examId: number, attemptNo: number | null, onEnded: () => void) {
   const [offline, setOffline] = useState(false);
   const pending = useRef<Answers>({});
+  const pendingEssays = useRef<Essays>({});
   /** Số lần rời màn hình chưa gửi được */
   const leaves = useRef(0);
   const saving = useRef(false);
@@ -35,15 +38,22 @@ function useAnswerSaver(examId: number, attemptNo: number | null, onEnded: () =>
 
   const flush = useCallback(async () => {
     clearTimeout(timer.current);
-    if (saving.current || (!Object.keys(pending.current).length && !leaves.current)) return;
+    if (saving.current || (!Object.keys(pending.current).length && !Object.keys(pendingEssays.current).length && !leaves.current)) return;
     const batch = pending.current;
+    const essayBatch = pendingEssays.current;
     const leaveBatch = leaves.current;
     pending.current = {};
+    pendingEssays.current = {};
     leaves.current = 0;
     saving.current = true;
     let retry = false;
     try {
-      const { finished } = await saveMyAnswers(examId, { answers: batch, attempt_no: attemptNo, leaves: leaveBatch });
+      const { finished } = await saveMyAnswers(examId, {
+        answers: batch,
+        essays: essayBatch,
+        attempt_no: attemptNo,
+        leaves: leaveBatch,
+      });
       setOffline(false);
       if (finished) ended.current();
     } catch (err) {
@@ -54,6 +64,7 @@ function useAnswerSaver(examId: number, attemptNo: number | null, onEnded: () =>
       } else {
         retry = true;
         pending.current = { ...batch, ...pending.current };
+        pendingEssays.current = { ...essayBatch, ...pendingEssays.current };
         leaves.current += leaveBatch;
         setOffline(true);
       }
@@ -72,11 +83,19 @@ function useAnswerSaver(examId: number, attemptNo: number | null, onEnded: () =>
     },
     [flush],
   );
+  const saveEssay = useCallback(
+    (questionId: number, text: string) => {
+      pendingEssays.current = { ...pendingEssays.current, [questionId]: text };
+      clearTimeout(timer.current);
+      timer.current = setTimeout(flush, TYPING_MS);
+    },
+    [flush],
+  );
   const addLeave = useCallback(() => {
     leaves.current += 1;
     void flush();
   }, [flush]);
-  return { save, addLeave, leaves, offline };
+  return { save, saveEssay, addLeave, leaves, offline };
 }
 
 /** Đếm số lần rời màn hình làm bài: chuyển tab / ứng dụng, sang cửa sổ khác, thoát ra trang khác của app.
@@ -114,7 +133,10 @@ export function ExamRunner({ exam, deadline }: { exam: MyExamDetail; deadline: n
   const { questions } = exam;
   const [answers, setAnswers] = useState<Answers>(exam.answers);
   // Mở lại bài đang làm dở thì tới câu chưa trả lời đầu tiên
-  const [index, setIndex] = useState(() => Math.max(0, questions.findIndex((q) => !exam.answers[q.id]?.length)));
+  const [essays, setEssays] = useState<Essays>(exam.essays);
+  const isDone = (q: MyExamDetail["questions"][number]) =>
+    q.type === "essay" ? !!essays[q.id]?.trim() : !!answers[q.id]?.length;
+  const [index, setIndex] = useState(() => Math.max(0, questions.findIndex((q) => !isDone(q))));
   const [confirm, setConfirm] = useState<"submit" | "stop" | null>(null);
   const [now, setNow] = useState(Date.now);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -124,7 +146,7 @@ export function ExamRunner({ exam, deadline }: { exam: MyExamDetail; deadline: n
     () => void queryClient.invalidateQueries({ queryKey: myExamKey(exam.id) }),
     [queryClient, exam.id],
   );
-  const { save, addLeave, leaves, offline } = useAnswerSaver(exam.id, exam.attempt_no, reload);
+  const { save, saveEssay, addLeave, leaves, offline } = useAnswerSaver(exam.id, exam.attempt_no, reload);
   const finished = useRef(false);
   useLeaveCounter(addLeave, finished);
 
@@ -132,7 +154,7 @@ export function ExamRunner({ exam, deadline }: { exam: MyExamDetail; deadline: n
   const timeUp = secondsLeft === 0;
 
   const submit = useMutation({
-    mutationFn: (stop: boolean) => submitMyExam(exam.id, { answers, stop, attempt_no: exam.attempt_no, leaves: leaves.current }),
+    mutationFn: (stop: boolean) => submitMyExam(exam.id, { answers, essays, stop, attempt_no: exam.attempt_no, leaves: leaves.current }),
     onSuccess: (detail) => {
       finished.current = true;
       queryClient.setQueryData(myExamKey(exam.id), detail);
@@ -171,7 +193,8 @@ export function ExamRunner({ exam, deadline }: { exam: MyExamDetail; deadline: n
   const question = questions[index];
   const chosen = answers[question.id] ?? [];
   const isMultiple = question.type === "multiple";
-  const answered = questions.filter((q) => answers[q.id]?.length).length;
+  const isEssay = question.type === "essay";
+  const answered = questions.filter(isDone).length;
   const missing = questions.length - answered;
   const isLast = index === questions.length - 1;
 
@@ -234,7 +257,7 @@ export function ExamRunner({ exam, deadline }: { exam: MyExamDetail; deadline: n
         <nav aria-label="Danh sách câu hỏi" className="mx-auto max-w-3xl">
           <ol ref={stripRef} className="no-scrollbar relative flex gap-1.5 overflow-x-auto px-4 pb-2.5 pt-0.5">
             {questions.map((q, i) => {
-              const done = !!answers[q.id]?.length;
+              const done = isDone(q);
               return (
                 <li key={q.id} className="shrink-0">
                   <button
@@ -267,14 +290,33 @@ export function ExamRunner({ exam, deadline }: { exam: MyExamDetail; deadline: n
               Câu {index + 1}/{questions.length}
               <span className="font-normal text-slate-500">
                 {" · "}
-                {isMultiple ? "Chọn nhiều đáp án" : "Chọn 1 đáp án"}
+                {isEssay ? "Tự luận, gõ câu trả lời" : isMultiple ? "Chọn nhiều đáp án" : "Chọn 1 đáp án"}
               </span>
             </span>
             <span className="mt-2 block whitespace-pre-line text-lg font-semibold leading-snug text-slate-900 [overflow-wrap:anywhere]">
               {question.content}
             </span>
           </legend>
-          <div className="mt-5 space-y-2.5">
+          {isEssay && (
+            <div className="mt-5">
+              <textarea
+                value={essays[question.id] ?? ""}
+                onChange={(e) => {
+                  setEssays({ ...essays, [question.id]: e.target.value });
+                  saveEssay(question.id, e.target.value);
+                }}
+                rows={9}
+                maxLength={EXAM_LIMITS.essay}
+                placeholder="Nhập câu trả lời của bạn"
+                aria-label={`Câu trả lời câu ${index + 1}`}
+                className="w-full rounded-xl border-2 border-slate-200 bg-white px-3 py-3 text-base leading-relaxed text-slate-900 focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500/50"
+              />
+              <p className="mt-1 text-right text-xs tabular-nums text-slate-500">
+                {(essays[question.id] ?? "").length}/{EXAM_LIMITS.essay} ký tự
+              </p>
+            </div>
+          )}
+          <div className="mt-5 space-y-2.5 empty:hidden">
             {question.options.map((option, i) => {
               const picked = chosen.includes(i);
               return (
@@ -323,7 +365,7 @@ export function ExamRunner({ exam, deadline }: { exam: MyExamDetail; deadline: n
           {isLast && missing > 0 ? (
             <Button
               variant="secondary"
-              onClick={() => setIndex(questions.findIndex((q) => !answers[q.id]?.length))}
+              onClick={() => setIndex(questions.findIndex((q) => !isDone(q)))}
               className="min-h-[3rem] !px-2 sm:order-3 sm:min-w-[9rem]"
             >
               Còn {missing} câu chưa làm

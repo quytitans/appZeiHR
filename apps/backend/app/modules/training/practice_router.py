@@ -42,7 +42,7 @@ from app.modules.training.practice_schemas import (
 router = APIRouter(
     prefix="/training/practice",
     tags=["training"],
-    dependencies=[Depends(require_module_manage("training"))],
+    dependencies=[Depends(require_module_manage("training")), Depends(service.require_visible_survey)],
 )
 
 

@@ -92,7 +92,7 @@ const iconButton =
 function StatusBadge({ status }: { status: DocumentStatus }) {
   return (
     <span
-      className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_CLASSES[status]}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-2xs font-medium ${STATUS_CLASSES[status]}`}
     >
       {DOCUMENT_STATUS_LABELS[status]}
     </span>
@@ -512,7 +512,7 @@ export function DocumentListPage() {
             </span>
           )}
           {doc.is_locked && doc.lock_reason && (
-            <span className="mt-0.5 block text-[11px] font-normal text-amber-700">Lý do khóa: {doc.lock_reason}</span>
+            <span className="mt-0.5 block text-2xs font-normal text-amber-700">Lý do khóa: {doc.lock_reason}</span>
           )}
         </span>
       </div>
@@ -782,7 +782,7 @@ export function DocumentListPage() {
               {/* Desktop/tablet: bảng */}
               {/* Cuộn trong khung để tiêu đề bảng luôn nằm trên cùng khi danh sách dài */}
               <div className="hidden max-h-[calc(100vh-15rem)] overflow-auto lg:block">
-                <table className="w-full text-left text-[13px] leading-snug">
+                <table className="w-full text-left text-table leading-snug">
                   <thead className="sticky top-0 z-10 bg-brand-50 text-xs font-semibold uppercase tracking-wide text-slate-500 shadow-[inset_0_-1px_0_theme(colors.slate.200)]">
                     <tr>
                       {canSelect && (
@@ -906,7 +906,7 @@ export function DocumentListPage() {
                   const editing = draft?.id === doc.id ? draft : null;
                   if (editing) {
                     return (
-                      <li key={doc.id} className="space-y-2 bg-brand-50/40 p-3 text-[13px]">
+                      <li key={doc.id} className="space-y-2 bg-brand-50/40 p-3 text-table">
                         <p className="text-xs text-slate-400">#{rowNumber(index)} · Đang sửa</p>
                         <label className="block text-xs font-medium text-slate-600">
                           Tên tài liệu
@@ -942,7 +942,7 @@ export function DocumentListPage() {
                         </div>
                         <div className="text-xs font-medium text-slate-600">
                           File
-                          <div className="mt-1 text-[13px] font-normal">
+                          <div className="mt-1 text-table font-normal">
                             <FileEditCell
                               fileName={doc.file_name}
                               draft={editing}
@@ -990,7 +990,7 @@ export function DocumentListPage() {
                               <HighlightText text={doc.file_name} query={searchFromUrl} />
                             </span>
                           )}
-                          <span className="mt-0.5 block truncate text-xs text-slate-500">
+                          <span className="mt-0.5 block text-xs text-slate-500 sm:truncate">
                             {[doc.category.name, size, formatDateTime(doc.updated_at)].filter(Boolean).join(" · ")}
                           </span>
                           <span className="mt-1 flex flex-wrap gap-1">

@@ -7,13 +7,15 @@ export const QUESTION_DIFFICULTY_LABELS: Record<QuestionDifficulty, string> = {
   hard: "Khó",
 };
 
-export type QuestionType = "single" | "multiple" | "true_false";
+/** essay = tự luận: người thi gõ câu trả lời, người quản lý chấm tay Đạt / Không đạt */
+export type QuestionType = "single" | "multiple" | "true_false" | "essay";
 
-export const QUESTION_TYPES: QuestionType[] = ["single", "multiple", "true_false"];
+export const QUESTION_TYPES: QuestionType[] = ["single", "multiple", "true_false", "essay"];
 export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
   single: "1 đáp án",
   multiple: "Nhiều đáp án",
   true_false: "Đúng / Sai",
+  essay: "Tự luận",
 };
 
 export interface QuestionOption {
@@ -53,8 +55,11 @@ export interface QuestionCategory {
 }
 
 export interface QuestionCategoryWithCount extends QuestionCategory {
+  /** Mọi loại */
   question_count: number;
+  /** Chỉ câu trắc nghiệm */
   difficulty_counts: Record<QuestionDifficulty, number>;
+  essay_count: number;
 }
 
 export interface Question {
@@ -66,6 +71,8 @@ export interface Question {
   difficulty: QuestionDifficulty;
   type: QuestionType;
   options: QuestionOption[];
+  /** Chỉ câu tự luận: gợi ý đáp án cho người chấm */
+  sample_answer: string | null;
 }
 
 export interface QuestionInput {
@@ -74,6 +81,7 @@ export interface QuestionInput {
   difficulty: QuestionDifficulty;
   type: QuestionType;
   options: QuestionOption[];
+  sample_answer: string | null;
 }
 
 export interface QuestionPage {
@@ -89,6 +97,7 @@ export interface QuestionImportRow {
   difficulty: QuestionDifficulty | null;
   type: QuestionType | null;
   options: QuestionOption[];
+  sample_answer: string | null;
   status: "new" | "exists" | "error";
   message: string | null;
 }

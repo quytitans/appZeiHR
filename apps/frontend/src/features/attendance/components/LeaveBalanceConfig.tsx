@@ -96,7 +96,7 @@ export function LeaveBalanceConfig() {
                         </span>
                         <span className="text-slate-400"> / {b.total_days}</span>
                         {b.pending_days > 0 && (
-                          <span className="block text-[11px] text-amber-700">chờ duyệt {b.pending_days}</span>
+                          <span className="block text-2xs text-amber-700">chờ duyệt {b.pending_days}</span>
                         )}
                       </td>
                     );

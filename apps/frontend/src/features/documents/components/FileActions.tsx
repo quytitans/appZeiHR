@@ -181,9 +181,9 @@ export function FileCell({
           <span className="block truncate font-medium text-slate-400">
             <HighlightText text={fileName} query={search} />
           </span>
-          {size && <span className="block text-[11px] text-slate-400">{size}</span>}
+          {size && <span className="block text-2xs text-slate-400">{size}</span>}
         </div>
-        <span className="flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+        <span className="flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-2xs font-medium text-amber-700">
           <Icon name="lock" className="h-3 w-3" />
           Tạm khóa
         </span>
@@ -203,7 +203,7 @@ export function FileCell({
         >
           <HighlightText text={fileName} query={search} />
         </button>
-        {size && <span className="block text-[11px] text-slate-400">{size}</span>}
+        {size && <span className="block text-2xs text-slate-400">{size}</span>}
       </div>
       <div className="flex shrink-0 items-center">
         <button

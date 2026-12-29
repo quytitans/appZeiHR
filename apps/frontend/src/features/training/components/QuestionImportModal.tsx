@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { DifficultyBadge } from "@/features/training/components/DifficultyBadge";
-import { QuestionOptionList } from "@/features/training/components/QuestionOptionList";
+import { QuestionAnswer } from "@/features/training/components/QuestionOptionList";
 import { getErrorDetail } from "@/lib/errors";
 import { toast } from "@/lib/toast";
 import { QUESTION_TYPE_LABELS, type QuestionImportRow } from "@/types/training";
@@ -173,7 +173,7 @@ export function QuestionImportModal({ onClose }: { onClose: () => void }) {
                     {row.category && <span className="break-words">{row.category}</span>}
                     {row.difficulty && <DifficultyBadge difficulty={row.difficulty} />}
                   </div>
-                  {row.status !== "exists" && row.options.length > 0 && <QuestionOptionList options={row.options} />}
+                  {row.status !== "exists" && (row.options.length > 0 || row.sample_answer) && <QuestionAnswer question={row} />}
                   {row.message && (
                     <p className={`mt-1 text-xs ${row.status === "error" ? "font-medium text-red-600" : "text-slate-500"}`}>
                       {row.message}

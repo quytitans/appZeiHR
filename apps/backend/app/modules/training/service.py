@@ -24,6 +24,7 @@ from app.modules.training.schemas import (
     MAX_CATEGORY,
     MAX_CONTENT,
     MAX_OPTION,
+    MAX_SAMPLE_ANSWER,
     QuestionImportPreview,
     QuestionImportRow,
     QuestionOptionIn,
@@ -43,10 +44,12 @@ TYPE_LABELS = {
     QuestionType.SINGLE: "1 đáp án",
     QuestionType.MULTIPLE: "Nhiều đáp án",
     QuestionType.TRUE_FALSE: "Đúng / Sai",
+    QuestionType.ESSAY: "Tự luận",
 }
 TYPES = {text_key(label): value for value, label in TYPE_LABELS.items()} | {
     "trac nghiem 1 dap an dung": QuestionType.SINGLE,
     "trac nghiem nhieu dap an dung": QuestionType.MULTIPLE,
+    "cau hoi tu luan": QuestionType.ESSAY,
 }
 OPTION_LETTERS = "ABCDEF"
 MAX_OPTIONS = len(OPTION_LETTERS)
@@ -64,7 +67,7 @@ COLUMNS = {
     **{f"option_{x}": (f"Phương án {x}", f"Đáp án {x}", x) for x in OPTION_LETTERS},
     "answer": ("Đáp án đúng", "Đáp án"),
 }
-# File chỉ có câu Đúng / Sai thì không cần cột phương án
+# File chỉ có câu Đúng / Sai, Tự luận thì không cần cột phương án
 OPTIONAL_COLUMNS = {f"option_{x}" for x in OPTION_LETTERS}
 
 
@@ -77,6 +80,8 @@ def true_false_options(answer: bool) -> list[QuestionOptionIn]:
 
 def check_options(question_type: QuestionType, options: list[QuestionOptionIn]) -> str | None:
     """Câu báo lỗi nếu phương án chưa đủ để đưa vào đề và chấm được; None = hợp lệ."""
+    if question_type is QuestionType.ESSAY:
+        return "Câu Tự luận không có phương án trả lời" if options else None
     if question_type is QuestionType.TRUE_FALSE:
         if [o.content for o in options] != list(TRUE_FALSE_LABELS) or sum(o.is_correct for o in options) != 1:
             return "Câu Đúng / Sai phải chọn đáp án là Đúng hoặc Sai"
@@ -126,6 +131,13 @@ def _text(value: object) -> str:
 
 def _read_options(question_type: QuestionType, texts: dict[str, str], answer: str) -> tuple[list[QuestionOptionIn], str | None]:
     """(phương án, câu báo lỗi) của 1 dòng. Ô phương án trống thì bỏ qua."""
+    if question_type is QuestionType.ESSAY:
+        # Có phương án = nhiều khả năng chọn nhầm loại: báo lỗi, không âm thầm bỏ phương án
+        if filled := [x for x, text in texts.items() if text]:
+            return [], f"Câu Tự luận phải để trống các phương án (đang có {', '.join(filled)}), hoặc đổi lại cột Loại"
+        if len(answer) > MAX_SAMPLE_ANSWER:
+            return [], f"Gợi ý đáp án dài quá {MAX_SAMPLE_ANSWER} ký tự"
+        return [], None
     if question_type is QuestionType.TRUE_FALSE:
         value = TRUE_FALSE_ANSWERS.get(text_key(answer))
         if value is None:
@@ -226,6 +238,7 @@ def read_questions(db: Session, content: bytes) -> QuestionImportPreview:
         row = QuestionImportRow(
             row_number=index, content=text[:MAX_CONTENT], category=category[:MAX_CATEGORY], difficulty=difficulty,
             type=question_type, options=options, status="new",
+            sample_answer=(values["answer"][:MAX_SAMPLE_ANSWER] or None) if question_type is QuestionType.ESSAY else None,
         )
         rows.append(row)
         if errors:
@@ -273,6 +286,7 @@ def add_questions(db: Session, rows: list[QuestionImportRow], user_id: int | Non
                 difficulty=row.difficulty,
                 type=row.type,
                 options=option_rows(row.options),
+                sample_answer=row.sample_answer,
                 created_by_id=user_id,
                 created_at=now,
             )
@@ -296,6 +310,9 @@ TEMPLATE_EXAMPLES = (
      "Hô hoán báo mọi người", "Gọi 114", "Dùng thang máy thoát nạn", "Ngắt điện khu vực cháy", None, None, "A,B,D"),
     (4, "Được dùng thang máy khi có cháy.", "Đúng / Sai", "An toàn", "Dễ", *([None] * MAX_OPTIONS), "Sai"),
     (5, "Phải kiểm tra áp suất bình chữa cháy định kỳ.", "Đúng / Sai", "An toàn", "Dễ", *([None] * MAX_OPTIONS), "Đúng"),
+    (6, "Trình bày các bước bạn sẽ làm khi phát hiện cháy tại nơi làm việc.", "Tự luận", "An toàn", "Trung bình",
+     *([None] * MAX_OPTIONS), "Cần nêu đủ: hô hoán báo động, ngắt điện, gọi 114, dùng bình chữa cháy, thoát nạn bằng thang bộ."),
+    (7, "Theo bạn, cần làm gì để phòng cháy nổ tại cơ sở?", "Tự luận", "An toàn", "Khó", *([None] * MAX_OPTIONS), None),
 )
 
 _HEAD_FILL = PatternFill("solid", fgColor="21408F")
@@ -359,11 +376,13 @@ def _guide_sheet(workbook: Workbook, categories: list[str]) -> None:
         "trùng dòng khác trong file (không phân biệt hoa/thường, khoảng trắng thừa).")
     row("Loại", "Có", " | ".join(TYPE_LABELS.values()), "Ghi đúng 1 trong các giá trị bên trái (chọn từ danh sách).")
     row("Danh mục", "Có", f"Tên danh mục, tối đa {MAX_CATEGORY} ký tự", "Tên đã có (xem trang Danh mục) hoặc tên mới.")
-    row("Độ khó", "Có", " | ".join(DIFFICULTY_LABELS.values()), "Dùng để chia số câu theo độ khó khi tạo đề.")
+    row("Độ khó", "Có", " | ".join(DIFFICULTY_LABELS.values()), "Dùng để chia số câu trắc nghiệm theo độ khó khi tạo đề. "
+        "Câu Tự luận vẫn phải ghi độ khó để phân loại, nhưng khi tạo đề được chọn ngẫu nhiên, không xét độ khó.")
     row(f"Phương án {OPTION_LETTERS[0]} … Phương án {OPTION_LETTERS[-1]}", "Tùy loại",
         f"Chữ, mỗi ô tối đa {MAX_OPTION} ký tự", f"Tối đa {MAX_OPTIONS} phương án. Điền liên tục từ A, ô trống bị bỏ qua. "
-        "Câu Đúng / Sai để trống hết.")
-    row("Đáp án đúng", "Có", "Chữ cái của phương án, hoặc Đúng / Sai", "Xem quy tắc từng loại ở mục 3.")
+        "Câu Đúng / Sai và câu Tự luận để trống hết.")
+    row("Đáp án đúng", "Có (trừ Tự luận)", "Chữ cái của phương án, hoặc Đúng / Sai; câu Tự luận: gợi ý đáp án",
+        "Xem quy tắc từng loại ở mục 3.")
 
     title("3. Quy tắc từng loại câu hỏi")
     header("Loại", "Số phương án", "Cách ghi Đáp án đúng", "Ví dụ")
@@ -374,6 +393,12 @@ def _guide_sheet(workbook: Workbook, categories: list[str]) -> None:
         "4 phương án, đúng A, B, D → Đáp án đúng: A,B,D")
     row(TYPE_LABELS[QuestionType.TRUE_FALSE], "Không điền", "Ghi Đúng hoặc Sai",
         "“Được dùng thang máy khi có cháy.” → Đáp án đúng: Sai")
+    row(TYPE_LABELS[QuestionType.ESSAY], "Không điền",
+        f"Không bắt buộc. Ghi gợi ý đáp án / ý cần có cho người chấm, tối đa {MAX_SAMPLE_ANSWER} ký tự.",
+        "“Trình bày các bước khi phát hiện cháy.” → Đáp án đúng: Cần nêu đủ: báo động, ngắt điện, gọi 114…")
+    line("Câu Tự luận: người thi tự gõ câu trả lời; người quản lý chấm từng câu Đạt / Không đạt ở trang Kết quả đánh giá "
+         "(Đạt = đủ điểm của câu). Kỳ có câu tự luận chỉ có kết quả cuối cùng sau khi chấm xong. Người thi không thấy gợi "
+         "ý đáp án khi đang làm bài, chỉ thấy khi xem lại bài đã chấm.")
     line("Khi làm bài, câu Nhiều đáp án phải chọn đủ và đúng hết mới được điểm. Thứ tự phương án được xáo cho từng "
          "người thi, nên đừng viết phương án kiểu “Cả A và B đều đúng” hay “Tất cả các ý trên”.")
 
@@ -392,6 +417,8 @@ def _guide_sheet(workbook: Workbook, categories: list[str]) -> None:
     row("Thiếu cột", "", "Đổi tên / xóa cột tiêu đề", "Dùng lại file mẫu, giữ nguyên dòng tiêu đề.")
     row("Đáp án đúng không hợp lệ", "", "Ghi nội dung thay vì chữ cái, hoặc chữ cái của ô trống",
         "Ghi chữ cái (B, A,C); kiểm tra phương án đó đã có nội dung.")
+    row("Câu Tự luận phải để trống các phương án", "", "Chọn loại Tự luận nhưng vẫn điền Phương án A, B...",
+        "Xóa các phương án, hoặc đổi Loại thành 1 đáp án / Nhiều đáp án.")
     row("Loại / Độ khó không hợp lệ", "", "Gõ sai chính tả", "Chọn từ danh sách trong ô.")
     row("Phương án trùng nhau", "", "2 phương án giống hệt", "Sửa cho các phương án khác nhau.")
     row("Đã có trong ngân hàng", "", "Câu này đã được nhập trước đó", "Không cần làm gì, dòng bị bỏ qua.")
@@ -403,6 +430,8 @@ def _guide_sheet(workbook: Workbook, categories: list[str]) -> None:
          f"1 đáp án: {MIN_OPTIONS[QuestionType.SINGLE]}-{MAX_OPTIONS} phương án, Đáp án đúng = 1 chữ cái. "
          f"Nhiều đáp án: {MIN_OPTIONS[QuestionType.MULTIPLE]}-{MAX_OPTIONS} phương án, Đáp án đúng = ≥2 chữ cái cách "
          "nhau dấu phẩy, không được đúng hết. Đúng / Sai: để trống phương án, Đáp án đúng = Đúng hoặc Sai. "
+         "Tự luận: để trống phương án, Đáp án đúng = các ý cần có để người chấm đối chiếu (nên có, không bắt buộc), "
+         "câu hỏi phải trả lời được bằng vài câu văn và chấm được Đạt / Không đạt. "
          "Các phương án trong 1 câu không trùng nhau, không phụ thuộc thứ tự (không dùng “tất cả các ý trên”). "
          "Mỗi câu chỉ có 1 cách hiểu, đáp án dựa trên quy định chuyên môn hiện hành.")
     sheet.freeze_panes = "A2"

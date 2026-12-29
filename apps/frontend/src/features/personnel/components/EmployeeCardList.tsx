@@ -24,7 +24,7 @@ export function EmployeeCardList({
   onEdit,
 }: EmployeeCardListProps) {
   return (
-    <div className="divide-y divide-slate-100 lg:hidden">
+    <div className="divide-y divide-slate-100 xl:hidden">
       {employees.map((employee) => (
         <div key={employee.id} className="flex gap-3 px-3 py-3 sm:px-4">
           <EmployeeAvatar
@@ -40,7 +40,7 @@ export function EmployeeCardList({
                   employeeId={employee.id}
                   fullName={employee.full_name}
                   canView={canViewDetail}
-                  className="block truncate text-sm font-semibold"
+                  className="block text-sm font-semibold [overflow-wrap:anywhere]"
                 />
                 <p className="truncate text-xs text-slate-500">{employee.employee_code}</p>
               </div>
@@ -50,11 +50,11 @@ export function EmployeeCardList({
             </div>
             {employee.position && (
               <div className="mt-0.5 flex items-center gap-2">
-                <p className="truncate text-xs font-medium text-slate-700">{employee.position.title}</p>
+                <p className="min-w-0 text-xs font-medium text-slate-700">{employee.position.title}</p>
                 <LevelBadge level={employee.position.level} />
               </div>
             )}
-            {employee.department?.name && <p className="mt-0.5 truncate text-xs text-slate-500">{employee.department.name}</p>}
+            {employee.department?.name && <p className="mt-0.5 text-xs text-slate-500">{employee.department.name}</p>}
             <div className="mt-1 flex min-h-[2.25rem] flex-wrap items-center gap-x-4">
               {employee.phone && (
                 <a

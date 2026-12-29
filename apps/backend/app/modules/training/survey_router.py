@@ -34,7 +34,7 @@ from app.modules.training.exam_schemas import (
 router = APIRouter(
     prefix="/training/surveys",
     tags=["training"],
-    dependencies=[Depends(require_module_manage("training"))],
+    dependencies=[Depends(require_module_manage("training")), Depends(service.require_visible_survey)],
 )
 
 CHANGED = HTTPException(
@@ -84,6 +84,17 @@ def eligible_users(db: Session):
     )
 
 
+def _pick_candidates(db: Session, user_ids: set[int]) -> list[User]:
+    """Tài khoản theo id, chặn nếu có người không chọn được nữa (bị khóa / nghỉ việc trong lúc đang chọn)."""
+    users = eligible_users(db).filter(User.id.in_(user_ids)).all() if user_ids else []
+    if len(users) != len(user_ids):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Có tài khoản đã bị khóa, nghỉ việc hoặc không tồn tại. Vui lòng mở lại danh sách rồi chọn lại.",
+        )
+    return users
+
+
 def _log_short(survey: ExamSurvey, exams_out, payload: QuestionCountsIn, category: QuestionCategory, notices) -> None:
     wanted = sum(payload.wanted.values())
     if exams_out[0].question_count < wanted:
@@ -102,12 +113,19 @@ def _generate(db: Session, survey: ExamSurvey, payload: QuestionCountsIn, user_i
     if category is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy danh mục")
     exams, notices = service.generate(
-        db, survey=survey, category_id=category.id, wanted=payload.wanted, exam_count=payload.exam_count, user_id=user_id
+        db,
+        survey=survey,
+        category_id=category.id,
+        wanted=payload.wanted,
+        essay_percent=payload.essay_percent,
+        exam_count=payload.exam_count,
+        user_id=user_id,
     )
     if not exams:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Danh mục “{category.name}” chưa có câu hỏi nào, không tạo được đề thi",
+            detail=f"Danh mục “{category.name}” chưa có câu {'hỏi' if payload.essay_percent else 'trắc nghiệm'} nào, "
+            "không tạo được đề thi",
         )
     return exams, notices, category
 
@@ -132,6 +150,7 @@ def list_surveys(
     query = db.query(ExamSurvey).filter(
         ExamSurvey.archived_at.is_not(None) if archived else ExamSurvey.archived_at.is_(None),
         *service.survey_search_conditions(search),
+        *service.survey_scope(current_user),
     )
     if category_id is not None:
         # Kỳ có ít nhất 1 đề (chưa lưu trữ) thuộc danh mục này
@@ -151,7 +170,7 @@ def list_surveys(
 
 @router.post("", response_model=ExamGenerateOut, status_code=status.HTTP_201_CREATED)
 def create_survey(payload: SurveyCreateIn, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    """Tạo kỳ (Bản nháp) kèm 1 hoặc nhiều đề. Thiếu câu ở độ khó nào thì bù bằng độ khó khác và báo trong notices."""
+    """Tạo kỳ (Bản nháp) kèm 1 hoặc nhiều đề và người thi (nếu đã chọn). Thiếu câu ở độ khó nào thì bù bằng độ khó khác và báo trong notices."""
     survey = ExamSurvey(
         name=payload.name,
         pass_percent=payload.pass_percent,
@@ -159,6 +178,7 @@ def create_survey(payload: SurveyCreateIn, db: Session = Depends(get_db), curren
         due_date=payload.due_date,
         allow_retake=payload.allow_retake,
         created_by_id=current_user.id,
+        candidates=_pick_candidates(db, set(payload.user_ids)),
     )
     db.add(survey)
     db.flush()
@@ -248,13 +268,7 @@ def update_candidates(survey_id: int, payload: ExamCandidatesIn, db: Session = D
     survey = _editable_survey(db, survey_id)
     attempted = service.survey_attempted_user_ids(db, survey_id)
     kept = [u for u in survey.candidates if u.id in attempted]
-    user_ids = set(payload.user_ids) - {u.id for u in kept}
-    users = eligible_users(db).filter(User.id.in_(user_ids)).all() if user_ids else []
-    if len(users) != len(user_ids):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Có tài khoản đã bị khóa, nghỉ việc hoặc không tồn tại. Vui lòng mở lại danh sách rồi chọn lại.",
-        )
+    users = _pick_candidates(db, set(payload.user_ids) - {u.id for u in kept})
     if not users and not kept and survey.status is ExamStatus.PUBLISHED:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -269,8 +283,10 @@ class SurveyBulkStatusIn(BulkIdsIn):
     status: ExamStatus
 
 
-def _bulk_survey(db: Session, survey_id: int) -> tuple[ExamSurvey | None, str | None]:
+def _bulk_survey(db: Session, survey_id: int, visible: set[int]) -> tuple[ExamSurvey | None, str | None]:
     """Khóa + đọc 1 kỳ trong thao tác hàng loạt: (kỳ, None) hoặc (kỳ / None, lý do bỏ qua)."""
+    if survey_id not in visible:
+        return None, bulk.NOT_FOUND
     service.lock_survey(db, survey_id)
     survey = db.get(ExamSurvey, survey_id)
     if survey is None:
@@ -285,11 +301,14 @@ def _skip_code(survey: ExamSurvey | None, survey_id: int) -> str:
 
 
 @router.post("/bulk-status", response_model=BulkResultOut)
-def bulk_update_status(payload: SurveyBulkStatusIn, db: Session = Depends(get_db)):
+def bulk_update_status(
+    payload: SurveyBulkStatusIn, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
     """Công khai / chuyển về nháp nhiều kỳ. Từng kỳ kiểm tra như khi sửa riêng; kỳ chưa đủ điều kiện thì bỏ qua."""
+    visible = service.visible_ids(db, current_user, payload.ids)
     done, skipped = 0, []
     for survey_id in payload.ids:
-        survey, reason = _bulk_survey(db, survey_id)
+        survey, reason = _bulk_survey(db, survey_id, visible)
         if reason is None and payload.status is ExamStatus.PUBLISHED and survey.status is not ExamStatus.PUBLISHED:
             if survey.kind is ExamKind.PRACTICE:
                 errors = [] if survey.criteria else ["Chưa có tiêu chí"]
@@ -316,9 +335,10 @@ def bulk_update_status(payload: SurveyBulkStatusIn, db: Session = Depends(get_db
 def bulk_archive(payload: BulkIdsIn, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """Xóa nhiều kỳ = chuyển vào Lưu trữ (như xóa từng kỳ)."""
     user_id = current_user.id
+    visible = service.visible_ids(db, current_user, payload.ids)
     done, skipped = 0, []
     for survey_id in payload.ids:
-        survey, reason = _bulk_survey(db, survey_id)
+        survey, reason = _bulk_survey(db, survey_id, visible)
         if reason is not None:
             skipped.append(BulkSkipOut(code=_skip_code(survey, survey_id), reason=reason))
             continue

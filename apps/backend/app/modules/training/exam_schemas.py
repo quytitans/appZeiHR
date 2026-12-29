@@ -31,6 +31,8 @@ class QuestionCountsIn(BaseModel):
     easy: QuestionCount = 0
     medium: QuestionCount = 0
     hard: QuestionCount = 0
+    # % câu tự luận trong mỗi đề, còn lại là trắc nghiệm. Độ khó ở trên chỉ áp cho phần trắc nghiệm
+    essay_percent: int = Field(0, ge=0, le=100)
     exam_count: int = Field(1, ge=1, le=MAX_EXAMS)
 
     @model_validator(mode="after")
@@ -56,6 +58,8 @@ class SurveyCreateIn(QuestionCountsIn):
     duration_minutes: Duration
     due_date: date
     allow_retake: bool = False
+    # Người thi chọn ngay lúc tạo; trống = chọn sau
+    user_ids: list[int] = Field(default=[], max_length=10000)
 
     @model_validator(mode="after")
     def _due_not_past(self):
@@ -105,6 +109,8 @@ class ExamSummaryOut(BaseModel):
     archived_by_name: str | None
     difficulty_counts: dict[QuestionDifficulty, int]
     question_count: int
+    # Trong đó số câu tự luận (cần chấm tay)
+    essay_count: int
     # Số câu đề phải có, question_count ít hơn = đề đang thiếu câu
     target_question_count: int
     # Tổng điểm các câu đã cấu hình; unscored_count = số câu chưa cấu hình điểm
@@ -136,11 +142,15 @@ class SurveySummaryOut(BaseModel):
     # Đã có người làm bài: không đổi số phút, % đạt, hạn, thi lại, trạng thái được nữa (vẫn thêm / bỏ người thi được)
     is_locked: bool
     created_at: datetime
+    # Người tạo: ngoài System Admin và CEO, chỉ người này thấy kỳ. NULL = tài khoản đã xóa
+    created_by_name: str | None = None
     archived_at: UtcDateTime | None
     archived_by_name: str | None
     # Đề chưa lưu trữ trong kỳ / trong đó đủ điều kiện
     exam_count: int
     ready_exam_count: int
+    # Đề (chưa lưu trữ) có câu tự luận -> bài thi phải chấm tay
+    essay_exam_count: int = 0
     candidate_count: int
     # Danh mục câu hỏi của các đề chưa lưu trữ trong kỳ (1 kỳ có thể gồm đề của nhiều danh mục)
     categories: list[CategoryBriefOut] = []
@@ -181,6 +191,7 @@ class ExamQuestionOut(BaseModel):
     type: QuestionType
     difficulty: QuestionDifficulty
     options: list[QuestionOptionOut]
+    sample_answer: str | None
     points: float | None
 
 

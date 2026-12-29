@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Annotated
 
 from pydantic import BaseModel, Field
 
@@ -8,17 +9,24 @@ from app.modules.training.exam_schemas import MAX_QUESTIONS
 from app.modules.training.schemas import QuestionCategoryOut
 
 
+MAX_ESSAY = 5000  # khớp EXAM_LIMITS.essay ở frontend (types/exam.ts)
+
+
 class AttemptResultOut(BaseModel):
-    """Kết quả đã chốt. percent = % tổng điểm, làm tròn XUỐNG 1 số lẻ để không hiện 50% mà vẫn trượt."""
+    """Kết quả bài đã nộp. passed = NULL: còn câu tự luận CHỜ CHẤM, khi đó percent / score / correct_count mới chỉ gồm
+    phần đã có kết quả, không được hiện như kết quả cuối. percent = % tổng điểm, làm tròn XUỐNG 1 số lẻ để không hiện 50% mà vẫn trượt."""
 
     end_reason: AttemptEnd
     percent: float
     correct_count: int
     question_count: int
+    # Số câu tự luận trong bài / trong đó còn chờ chấm
+    essay_count: int
+    ungraded_count: int
     score: float
     total_points: float
     pass_percent: int
-    passed: bool
+    passed: bool | None
     seconds_used: int
     submitted_at: UtcDateTime
 
@@ -43,6 +51,8 @@ class MyExamOut(BaseModel):
     name: str
     category: QuestionCategoryOut | None
     question_count: int
+    # Số câu tự luận, > 0 thì kết quả chỉ có sau khi được chấm
+    essay_count: int = 0
     total_points: float
     # Số đề đủ điều kiện trong kỳ (mỗi lượt nhận ngẫu nhiên 1 đề)
     exam_count: int = 0
@@ -64,7 +74,7 @@ class MyExamOut(BaseModel):
 
 
 class AttemptQuestionOut(BaseModel):
-    """Câu hỏi khi đang làm bài. KHÔNG được thêm is_correct hay độ khó, điểm của phương án vào đây."""
+    """Câu hỏi khi đang làm bài. KHÔNG được thêm is_correct, gợi ý đáp án tự luận hay độ khó, điểm vào đây."""
 
     id: int
     content: str
@@ -81,6 +91,7 @@ class MyExamDetailOut(MyExamOut):
     attempts: list[AttemptOut] = []
     questions: list[AttemptQuestionOut] = []
     answers: dict[int, list[int]] = {}
+    essays: dict[int, str] = {}
     # Máy chủ giữ giờ; gửi số giây còn lại để không phụ thuộc đồng hồ của thiết bị
     remaining_seconds: float | None = None
 
@@ -89,6 +100,8 @@ class AnswersIn(BaseModel):
     """Các câu vừa đổi (id câu -> vị trí phương án đã chọn). Danh sách rỗng = bỏ trả lời câu đó."""
 
     answers: dict[int, list[int]] = Field(default={}, max_length=MAX_QUESTIONS)
+    # Câu tự luận vừa đổi (id câu -> chữ đã gõ). Rỗng = bỏ trả lời câu đó
+    essays: dict[int, Annotated[str, Field(max_length=MAX_ESSAY)]] = Field(default={}, max_length=MAX_QUESTIONS)
     # Lượt mà máy người thi đang mở. Tab cũ của lượt trước không được ghi vào lượt mới
     attempt_no: int | None = None
     # Số lần rời màn hình kể từ lần gửi trước
@@ -119,6 +132,10 @@ class ReviewQuestionOut(BaseModel):
     type: QuestionType
     # Đúng thứ tự người thi đã thấy lúc làm
     options: list[ReviewOptionOut]
+    # Chỉ câu tự luận: câu trả lời đã nộp, gợi ý đáp án
+    essay_answer: str | None = None
+    sample_answer: str | None = None
+    # Câu tự luận: được chấm Đạt
     is_correct: bool
     points: float | None
 

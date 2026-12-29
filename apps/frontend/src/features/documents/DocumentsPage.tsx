@@ -21,6 +21,7 @@ import { FeatureCard } from "@/components/ui/FeatureCard";
 import { Icon } from "@/components/ui/Icon";
 import { ManageSheet } from "@/components/ui/ManageSheet";
 import { DocumentShortcutsPanel } from "@/features/documents/components/DocumentShortcutsPanel";
+import { DocumentsGuide } from "@/features/documents/components/DocumentsGuide";
 import { DocumentsLoginRequired } from "@/features/documents/components/DocumentsLoginRequired";
 import { GroupAccessModal } from "@/features/documents/components/GroupAccessModal";
 import { GroupFormModal } from "@/features/documents/components/GroupFormModal";
@@ -82,7 +83,7 @@ export function DocumentsPage() {
   const { data: uploadConfig } = useQuery({
     queryKey: ["document-upload-config"],
     queryFn: getUploadConfig,
-    enabled: canManage,
+    enabled: !!user,
   });
 
   if (!user) return <DocumentsLoginRequired />;
@@ -138,6 +139,7 @@ export function DocumentsPage() {
           )}
         </div>
 
+        <DocumentsGuide isAdmin={canManage} canUpload={!!uploadConfig?.can_upload} />
         <DocumentShortcutsPanel />
 
         {isError && (
@@ -171,6 +173,7 @@ export function DocumentsPage() {
           {groups.map((group) => (
             <FeatureCard
               key={group.id}
+              compact
               icon="folder"
               title={group.name}
               description={group.description ?? ""}
@@ -198,6 +201,7 @@ export function DocumentsPage() {
           ))}
           {archiveInfo && (
             <FeatureCard
+              compact
               icon="trash"
               tone="amber"
               title="Lưu trữ"

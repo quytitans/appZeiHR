@@ -62,13 +62,13 @@ function ShortcutList({
                       className="flex max-w-full items-center gap-1.5 text-sm font-medium text-slate-400"
                     >
                       <span className="truncate">{item.title}</span>
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700">
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-1.5 py-0.5 text-2xs font-medium text-amber-700">
                         <Icon name="lock" className="h-3 w-3" />
                         Tạm khóa
                       </span>
                     </span>
                   )}
-                  <p className="truncate text-xs text-slate-400">
+                  <p className="text-xs text-slate-400 sm:truncate">
                     {item.group_id ? (
                       <Link to={`/documents/${item.group_id}`} className="hover:text-brand-700 hover:underline">
                         {item.group_name}

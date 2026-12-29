@@ -1,5 +1,5 @@
 import { Icon } from "@/components/ui/Icon";
-import { MAX_OPTIONS, OPTION_RULES, optionLetter, type QuestionOption, type QuestionType } from "@/types/training";
+import { MAX_OPTIONS, OPTION_RULES, optionLetter, type QuestionOption } from "@/types/training";
 
 const MAX_LENGTH = 500;
 
@@ -46,7 +46,7 @@ export function ChoiceEditor({
   options,
   onChange,
 }: {
-  type: Exclude<QuestionType, "true_false">;
+  type: "single" | "multiple";
   options: QuestionOption[];
   onChange: (options: QuestionOption[]) => void;
 }) {

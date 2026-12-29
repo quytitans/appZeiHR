@@ -1,4 +1,4 @@
-import type { Candidate, ExamStatus, SurveySummary } from "@/types/exam";
+import type { Candidate, ExamStatus, PersonSurvey, SurveySummary } from "@/types/exam";
 
 /** Khớp practice_schemas.py ở backend - sửa thì sửa cả 2 */
 export const PRACTICE_LIMITS = { criteria: 100, criterion: 500, note: 2000, personName: 255 };
@@ -55,6 +55,13 @@ export interface PracticeRow {
   result: Evaluation;
   /** Cũ trước */
   evaluations: Evaluation[];
+}
+
+/** 1 kỳ thực hành chính mình đã được chấm */
+export interface MyPractice {
+  survey: PersonSurvey["survey"];
+  category: { id: number; name: string } | null;
+  row: PracticeRow;
 }
 
 /** Danh mục của kỳ thực hành - tách riêng khỏi danh mục câu hỏi */

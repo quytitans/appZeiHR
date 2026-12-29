@@ -248,6 +248,16 @@ def can_export_personnel(db: Session, user: User) -> bool:
     return has_admin_default_access(db, user, PERSONNEL_EXPORT_KEY)
 
 
+def sees_all_surveys(user: User) -> bool:
+    """User chốt: System Admin và CEO thấy mọi kỳ khảo sát, đề thi, kết quả; người quản lý khác chỉ thấy của kỳ MÌNH TẠO.
+    CEO = chức danh "CEO" hoặc Zei Level CEO. Áp dụng qua survey_scope / require_visible_survey (exam_service.py)."""
+    position = user.employee.position if user.employee else None
+    return user.role in ACCESS_ADMIN_ROLES or (
+        position is not None
+        and (position.level is PositionLevel.CEO or position.title == DEFAULT_DOCUMENT_POSITION_TITLE)
+    )
+
+
 def can_view_exam_archive(db: Session, user: User) -> bool:
     return has_admin_default_access(db, user, TRAINING_ARCHIVE_KEY)
 

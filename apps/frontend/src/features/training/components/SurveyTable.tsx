@@ -372,7 +372,7 @@ export function SurveyTable() {
 
       {surveys.length > 0 && (
         <>
-          <table className="hidden w-full text-left text-sm lg:table">
+          <table className="hidden w-full text-left text-sm xl:table">
             <thead className="bg-brand-50/70 text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="w-10 py-3 pl-4 pr-0">
@@ -385,11 +385,11 @@ export function SurveyTable() {
                 </th>
                 <th className="w-14 px-4 py-3 text-center">STT</th>
                 <th className="w-24 px-3 py-3">Mã</th>
-                <th className="px-3 py-3">Tên kỳ khảo sát</th>
-                <th className="w-44 px-3 py-3">Danh mục</th>
-                <th className="w-40 px-3 py-3">Đề thi</th>
+                <th className="min-w-[15rem] px-3 py-3">Tên kỳ khảo sát</th>
+                <th className="w-36 px-3 py-3">Danh mục</th>
+                <th className="w-28 px-3 py-3">Đề thi</th>
                 <th className="w-24 px-3 py-3">Người thi</th>
-                <th className="w-40 px-3 py-3">Trạng thái</th>
+                <th className="w-32 px-3 py-3">Trạng thái</th>
                 <th className="w-28 px-3 py-3">Ngày tạo</th>
                 <th className="w-32 px-4 py-3 text-right">Thao tác</th>
               </tr>
@@ -446,7 +446,12 @@ export function SurveyTable() {
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-3 text-slate-600">{formatDateTime(survey.created_at)}</td>
+                  <td className="px-3 py-3 text-slate-600">
+                    {formatDateTime(survey.created_at)}
+                    {survey.created_by_name && (
+                      <span className="mt-0.5 block text-xs text-slate-500 [overflow-wrap:anywhere]">{survey.created_by_name}</span>
+                    )}
+                  </td>
                   <td className="whitespace-nowrap px-4 py-1.5 text-right">
                     {canEvaluate(survey) && (
                       <Button onClick={() => evaluate(survey)} className="mb-1 !px-3 !py-1.5 text-xs">
@@ -477,7 +482,7 @@ export function SurveyTable() {
           </table>
 
           {/* Điện thoại, máy tính bảng: chạm vào dòng để mở kỳ, thao tác khác nằm trong "⋯" */}
-          <label className="flex min-h-[2.5rem] items-center gap-3 border-b border-slate-100 px-3 text-xs font-medium text-slate-500 lg:hidden">
+          <label className="flex min-h-[2.5rem] items-center gap-3 border-b border-slate-100 px-3 text-xs font-medium text-slate-500 xl:hidden">
             <SelectAllCheckbox
               checked={selection.allSelected}
               indeterminate={selection.partlySelected}
@@ -486,7 +491,7 @@ export function SurveyTable() {
             />
             Chọn tất cả trong trang
           </label>
-          <ul className="divide-y divide-slate-100 lg:hidden">
+          <ul className="divide-y divide-slate-100 xl:hidden">
             {surveys.map((survey) => (
               <li
                 key={survey.id}
@@ -500,30 +505,35 @@ export function SurveyTable() {
                   onChange={() => selection.toggle(survey)}
                   label={`Chọn kỳ ${survey.code}`}
                 />
-                <Link
-                  to={surveyPath(survey)}
-                  className="min-w-0 flex-1 py-3 pl-1 pr-3 active:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 sm:px-4"
-                >
-                  <span className="block text-sm font-medium text-slate-900 [overflow-wrap:anywhere]">{survey.name}</span>
-                  <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
-                    <span className="tabular-nums">{survey.code}</span>
-                    {isPractice(survey) && <ExamKindBadge kind="practice" />}
-                    <ExamStatusBadge status={survey.status} />
-                    {!isPractice(survey) && <ExamDueText exam={survey} />}
-                  </span>
-                  {survey.categories.length > 0 && (
-                    <span className="mt-1 block text-xs text-slate-500 [overflow-wrap:anywhere]">{categoryText(survey)}</span>
-                  )}
-                  <span className="mt-1 block text-xs text-slate-500">
-                    <ExamsText survey={survey} /> · <PeopleText survey={survey} long /> · {configText(survey)}
-                  </span>
-                </Link>
-                <span className="flex items-center gap-1 pt-1">
+                <div className="min-w-0 flex-1">
+                  <Link
+                    to={surveyPath(survey)}
+                    className="block py-3 pl-1 pr-3 active:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 sm:px-4"
+                  >
+                    <span className="block text-sm font-medium text-slate-900 [overflow-wrap:anywhere]">{survey.name}</span>
+                    <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                      <span className="tabular-nums">{survey.code}</span>
+                      {isPractice(survey) && <ExamKindBadge kind="practice" />}
+                      <ExamStatusBadge status={survey.status} />
+                      {!isPractice(survey) && <ExamDueText exam={survey} />}
+                    </span>
+                    {survey.categories.length > 0 && (
+                      <span className="mt-1 block text-xs text-slate-500 [overflow-wrap:anywhere]">{categoryText(survey)}</span>
+                    )}
+                    <span className="mt-1 block text-xs text-slate-500">
+                      <ExamsText survey={survey} /> · <PeopleText survey={survey} long /> · {configText(survey)}
+                      {survey.created_by_name && ` · ${survey.created_by_name} tạo`}
+                    </span>
+                  </Link>
+                  {/* Nút nằm dưới nội dung để chữ được dùng hết bề ngang */}
                   {canEvaluate(survey) && (
-                    <Button onClick={() => evaluate(survey)} className="!px-3 !py-2 text-xs">
+                    <Button onClick={() => evaluate(survey)} className="mb-3 ml-1 sm:ml-4">
+                      <Icon name="check" className="h-4 w-4" />
                       Đánh giá
                     </Button>
                   )}
+                </div>
+                <span className="shrink-0 pt-1">
                   <ActionMenu title={survey.name} items={rowActions(survey)} />
                 </span>
               </li>

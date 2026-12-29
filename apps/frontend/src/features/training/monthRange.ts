@@ -17,6 +17,12 @@ export function currentMonth(): { from: string; to: string } {
   };
 }
 
+/** 01/01 - 31/12 năm hiện tại: mặc định của Kết quả đánh giá khi xem theo nhân sự (user chốt) */
+export function currentYear(): { from: string; to: string } {
+  const year = new Date().getFullYear();
+  return { from: `${year}-01-01`, to: `${year}-12-31` };
+}
+
 /** Đọc 1 mốc ngày từ URL: null = mặc định (tháng này), ALL / sai định dạng = không giới hạn ("") */
 export function readDateParam(raw: string | null, fallback: string): string {
   if (raw === null) return fallback;
@@ -32,11 +38,22 @@ export function isCurrentMonth(from: string, to: string): boolean {
   return from === month.from && to === month.to;
 }
 
+/** Mốc UTC từ API (có thể thiếu đuôi múi giờ) -> Date */
+const parseUtc = (value: string) => new Date(/(Z|[+-]\d{2}:\d{2})$/.test(value) ? value : `${value}Z`);
+
+/** Mốc UTC từ API -> ngày theo giờ máy người dùng, yyyy-mm-dd (so được với ô lọc ngày) */
+export const localDay = (value: string) => iso(parseUtc(value));
+
+/** Mốc UTC từ API -> "31/12/2026" */
+export const formatDay = (value: string) => parseUtc(value).toLocaleDateString("vi-VN");
+
 const dmy = (value: string) => value.split("-").reverse().join("/");
 
-/** "tháng 12/2026" | "01/12/2026 - 15/12/2026" | "từ 01/12/2026" | "đến 31/12/2026" | "" (không lọc ngày) */
+/** "tháng 12/2026" | "năm 2026" | "01/12/2026 - 15/12/2026" | "từ 01/12/2026" | "đến 31/12/2026" | "" (không lọc ngày) */
 export function rangeText(from: string, to: string): string {
   if (from && to && isCurrentMonth(from, to)) return `tháng ${dmy(from).slice(3)}`;
+  const year = from.slice(0, 4);
+  if (from === `${year}-01-01` && to === `${year}-12-31`) return `năm ${year}`;
   if (from && to) return `${dmy(from)} - ${dmy(to)}`;
   if (from) return `từ ${dmy(from)}`;
   if (to) return `đến ${dmy(to)}`;

@@ -1,8 +1,15 @@
 import type { EmployeeStatus, PositionLevel } from "@/types/personnel";
-import type { QuestionCategory, QuestionDifficulty, QuestionOption, QuestionType } from "@/types/training";
+import type { PracticeRow } from "@/types/practice";
+import {
+  QUESTION_DIFFICULTIES,
+  type QuestionCategory,
+  type QuestionDifficulty,
+  type QuestionOption,
+  type QuestionType,
+} from "@/types/training";
 
 /** Khớp exam_schemas.py ở backend - sửa thì sửa cả 2 */
-export const EXAM_LIMITS = { name: 200, perDifficulty: 100, questions: 300, exams: 50, points: 1000, minutes: 600 };
+export const EXAM_LIMITS = { name: 200, perDifficulty: 100, questions: 300, exams: 50, points: 1000, minutes: 600, essay: 5000 };
 
 /** theory: đề lý thuyết (mã LT...) · practice: đánh giá thực hành (mã TH..., chưa làm) */
 export type ExamKind = "theory" | "practice";
@@ -53,11 +60,15 @@ export interface SurveySummary {
   /** Đã có người làm bài: khóa số phút, % đạt, thi lại */
   is_locked: boolean;
   created_at: string;
+  /** Ngoài System Admin và CEO, chỉ người tạo thấy kỳ. null = tài khoản đã xóa */
+  created_by_name: string | null;
   archived_at: string | null;
   archived_by_name: string | null;
   /** Đề chưa lưu trữ trong kỳ / trong đó đủ câu và đủ điểm */
   exam_count: number;
   ready_exam_count: number;
+  /** Đề có câu tự luận (bài thi phải chấm tay) */
+  essay_exam_count: number;
   candidate_count: number;
   /** Danh mục câu hỏi của các đề chưa xóa trong kỳ, xếp theo tên */
   categories: { id: number; name: string }[];
@@ -87,6 +98,8 @@ export interface ExamSummary {
   archived_by_name: string | null;
   difficulty_counts: Record<QuestionDifficulty, number>;
   question_count: number;
+  /** Trong đó số câu tự luận */
+  essay_count: number;
   /** Số câu đề phải có, question_count ít hơn = đang thiếu câu */
   target_question_count: number;
   total_points: number;
@@ -99,17 +112,21 @@ export interface ExamSummary {
 /** submitted: nộp bài · stopped: dừng thi, nộp giấy trắng · timed_out: hết giờ tự nộp */
 export type AttemptEnd = "submitted" | "stopped" | "timed_out";
 
-/** Kết quả đã chốt của 1 bài làm */
+/** Kết quả 1 bài đã nộp. passed = null: CHỜ CHẤM tự luận, percent / score / correct_count mới chỉ gồm phần đã chấm
+ *  nên không được hiện như kết quả cuối */
 export interface AttemptResult {
   end_reason: AttemptEnd;
   /** % tổng điểm, làm tròn xuống 1 số lẻ */
   percent: number;
   correct_count: number;
   question_count: number;
+  /** Số câu tự luận / trong đó còn chờ chấm */
+  essay_count: number;
+  ungraded_count: number;
   score: number;
   total_points: number;
   pass_percent: number;
-  passed: boolean;
+  passed: boolean | null;
   seconds_used: number;
   submitted_at: string;
 }
@@ -124,6 +141,8 @@ export interface MyExam
   kind: ExamKind;
   category: QuestionCategory | null;
   question_count: number;
+  /** > 0: có câu tự luận, kết quả chỉ có sau khi được chấm */
+  essay_count: number;
   total_points: number;
   /** Số đề đủ điều kiện trong kỳ, mỗi lượt nhận ngẫu nhiên 1 đề */
   exam_count: number;
@@ -156,6 +175,8 @@ export interface AttemptQuestion {
 
 /** id câu -> vị trí các phương án đã chọn */
 export type Answers = Record<number, number[]>;
+/** id câu tự luận -> chữ đã gõ */
+export type Essays = Record<number, string>;
 
 /** questions / answers / remaining_seconds chỉ có khi đang làm bài */
 export interface MyExamDetail extends MyExam {
@@ -165,6 +186,7 @@ export interface MyExamDetail extends MyExam {
   attempts: Attempt[];
   questions: AttemptQuestion[];
   answers: Answers;
+  essays: Essays;
   remaining_seconds: number | null;
 }
 
@@ -174,6 +196,9 @@ export interface ReviewQuestion {
   content: string;
   type: QuestionType;
   options: { content: string; is_correct: boolean; chosen: boolean }[];
+  /** Chỉ câu tự luận */
+  essay_answer: string | null;
+  sample_answer: string | null;
   is_correct: boolean;
   points: number | null;
 }
@@ -186,10 +211,11 @@ export interface ExamReview {
   questions: ReviewQuestion[];
 }
 
-export type ExamOutcome = "passed" | "failed" | "in_progress" | "not_started";
+export type ExamOutcome = "passed" | "failed" | "pending" | "in_progress" | "not_started";
 export const EXAM_OUTCOME_LABELS: Record<ExamOutcome, string> = {
   passed: "Đạt",
   failed: "Không đạt",
+  pending: "Chờ chấm",
   in_progress: "Đang làm",
   not_started: "Chưa làm",
 };
@@ -213,6 +239,62 @@ export interface ExamResultSummary {
   in_progress: number;
   passed: number;
   failed: number;
+  /** Đã nộp, chờ chấm tự luận */
+  pending: number;
+  /** Số người còn bài tự luận chờ chấm (kể cả người đã đạt ở lượt khác) */
+  to_grade: number;
+}
+
+/** 1 kỳ còn bài tự luận chờ chấm */
+export interface GradingQueueItem {
+  survey_id: number;
+  code: string;
+  name: string;
+  people: number;
+}
+
+export interface EssayItem {
+  question_id: number;
+  content: string;
+  sample_answer: string | null;
+  points: number | null;
+  /** null = bỏ trống, tự tính không đạt */
+  answer: string | null;
+  /** null = chờ chấm */
+  passed: boolean | null;
+}
+
+/** Phần tự luận của 1 lượt thi, cho người chấm */
+export interface EssayAttempt extends Attempt {
+  attempt_id: number;
+  essays: EssayItem[];
+  graded_at: string | null;
+  graded_by_name: string | null;
+}
+
+/** 1 kỳ của 1 người, có đúng 1 trong 2: theory / practice */
+export interface PersonSurvey {
+  survey: {
+    id: number;
+    code: string;
+    name: string;
+    kind: ExamKind;
+    published_at: string | null;
+    archived: boolean;
+  };
+  outcome: ExamOutcome;
+  theory: ExamResultRow | null;
+  practice: PracticeRow | null;
+}
+
+export interface PersonResult {
+  key: string;
+  /** null = người nhập tay ở kỳ thực hành */
+  user: Candidate | null;
+  person_name: string;
+  position_title: string | null;
+  department_name: string | null;
+  surveys: PersonSurvey[];
 }
 
 export interface ExamResultRow {
@@ -224,6 +306,9 @@ export interface ExamResultRow {
   attempts: (Attempt & { leave_count: number })[];
   /** Đang làm thêm 1 lần nữa */
   retaking: boolean;
+  /** Có bài chứa câu tự luận / số câu còn chờ chấm ở mọi lần */
+  has_essay: boolean;
+  ungraded_count: number;
 }
 
 export interface ExamArchiveInfo {
@@ -241,6 +326,8 @@ export interface ExamPage {
 export interface QuestionCountsInput extends Record<QuestionDifficulty, number> {
   category_id: number;
   exam_count: number;
+  /** % câu tự luận trong mỗi đề; phần trắc nghiệm còn lại chia theo tỉ lệ độ khó */
+  essay_percent: number;
 }
 
 export interface SurveyCreateInput extends QuestionCountsInput {
@@ -249,6 +336,7 @@ export interface SurveyCreateInput extends QuestionCountsInput {
   duration_minutes: number;
   due_date: string;
   allow_retake: boolean;
+  user_ids: number[];
 }
 
 export interface SurveySettings {
@@ -281,6 +369,7 @@ export interface ExamQuestion {
   type: QuestionType;
   difficulty: QuestionDifficulty;
   options: QuestionOption[];
+  sample_answer: string | null;
   points: number | null;
 }
 
@@ -317,6 +406,25 @@ export function surveyPublishErrors(survey: Pick<SurveySummary, "ready_exam_coun
     !survey.candidate_count && "Chưa chọn người thi",
     !survey.due_date && "Chưa đặt hạn làm bài",
   ].filter((e): e is string => !!e);
+}
+
+/** Số câu tự luận trong đề; chọn cả 2 loại thì mỗi loại ít nhất 1 câu.
+ *  Khớp essay_target ở backend (exam_service.py) - sửa thì sửa cả 2 */
+export function essayTarget(total: number, percent: number): number {
+  const count = Math.floor((total * percent + 50) / 100);
+  return percent > 0 && percent < 100 && total > 1 ? Math.min(Math.max(count, 1), total - 1) : count;
+}
+
+/** Chia số câu trắc nghiệm theo tỉ lệ độ khó đã nhập. Khớp split_by_difficulty ở backend - sửa thì sửa cả 2 */
+export function splitByDifficulty(wanted: Record<QuestionDifficulty, number>, total: number) {
+  const base = QUESTION_DIFFICULTIES.reduce((sum, d) => sum + wanted[d], 0);
+  const result = { easy: 0, medium: 0, hard: 0 };
+  if (!base) return result;
+  for (const d of QUESTION_DIFFICULTIES) result[d] = Math.floor((wanted[d] * total) / base);
+  const left = total - QUESTION_DIFFICULTIES.reduce((sum, d) => sum + result[d], 0);
+  const byRemainder = [...QUESTION_DIFFICULTIES].sort((a, b) => ((wanted[b] * total) % base) - ((wanted[a] * total) % base));
+  for (const d of byRemainder.slice(0, left)) result[d] += 1;
+  return result;
 }
 
 export const candidateName = (c: Candidate) => c.full_name ?? c.username;

@@ -360,7 +360,7 @@ export function AccessOverviewPage() {
               ].map((s) => (
                 <div key={s.label} className="rounded-xl border border-slate-200 bg-white px-1 py-2 shadow-sm max-sm:text-center sm:px-4 sm:py-3">
                   <p className={`text-lg font-bold leading-6 tabular-nums sm:text-2xl ${s.tone}`}>{s.value}</p>
-                  <p className="truncate text-[11px] text-slate-500 sm:hidden">{s.short}</p>
+                  <p className="text-2xs leading-4 text-slate-500 sm:hidden">{s.short}</p>
                   <p className="hidden text-xs text-slate-500 sm:block">{s.label}</p>
                 </div>
               ))}

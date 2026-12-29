@@ -313,7 +313,7 @@ export function DevRequestFormModal({
                   role="radio"
                   aria-checked={active}
                   onClick={() => setPriority(p)}
-                  className={`relative flex cursor-pointer items-center justify-center gap-2 rounded-lg border px-2 py-2 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+                  className={`relative flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-1 py-2.5 text-sm font-medium transition sm:gap-2 sm:px-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
                     active
                       ? `border-2 ${tone.border} ${tone.bg} ${tone.text}`
                       : "border-slate-300 bg-white text-slate-600 shadow-sm hover:border-brand-400 hover:bg-brand-50/50 hover:text-slate-900 active:scale-[0.98]"

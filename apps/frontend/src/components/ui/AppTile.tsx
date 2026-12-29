@@ -5,6 +5,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 const TONE = {
   brand: "bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100",
   amber: "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200",
+  gold: "bg-gradient-to-br from-amber-200 to-amber-400 text-amber-950 ring-1 ring-inset ring-amber-500",
   solid: "bg-gradient-to-br from-brand-700 to-brand-900 text-white",
 };
 
@@ -39,12 +40,12 @@ export function AppTile({
       <span className={`relative flex h-14 w-14 items-center justify-center rounded-2xl ${TONE[tone]}`}>
         <Icon name={icon} className="h-7 w-7" />
         {step !== undefined && (
-          <span className="absolute -left-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-brand-700 text-[11px] font-bold text-white shadow ring-2 ring-white">
+          <span className="absolute -left-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-brand-700 text-2xs font-bold text-white shadow ring-2 ring-white">
             {step}
           </span>
         )}
         {!!badge && (
-          <span className="absolute -right-1.5 -top-1.5 min-w-[1.25rem] rounded-full bg-white px-1 text-center text-[11px] font-semibold leading-5 text-brand-700 shadow ring-1 ring-brand-100">
+          <span className="absolute -right-1.5 -top-1.5 min-w-[1.25rem] rounded-full bg-white px-1 text-center text-2xs font-semibold leading-5 text-brand-700 shadow ring-1 ring-brand-100">
             {badge > 99 ? "99+" : badge}
           </span>
         )}
@@ -54,7 +55,7 @@ export function AppTile({
           </span>
         )}
       </span>
-      <span className="line-clamp-2 w-full break-words text-xs font-medium leading-tight text-slate-700">{label}</span>
+      <span className="line-clamp-3 w-full break-words text-xs font-medium leading-tight text-slate-700">{label}</span>
     </Link>
   );
 }

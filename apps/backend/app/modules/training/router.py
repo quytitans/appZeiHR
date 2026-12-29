@@ -77,12 +77,17 @@ def _check_category_name(db: Session, name: str, exclude_id: int | None = None) 
 
 @router.get("/question-categories", response_model=list[QuestionCategoryWithCountOut])
 def list_categories(db: Session = Depends(get_db)):
-    """Danh mục kèm số câu hỏi (tổng và theo độ khó), "Khác" luôn đứng cuối."""
+    """Danh mục kèm số câu hỏi (tổng, trắc nghiệm theo độ khó, tự luận), "Khác" luôn đứng cuối."""
     counts: dict[int, dict[QuestionDifficulty, int]] = {}
-    for category_id, difficulty, count in db.query(
-        Question.category_id, Question.difficulty, func.count(Question.id)
-    ).group_by(Question.category_id, Question.difficulty):
-        counts.setdefault(category_id, dict.fromkeys(QuestionDifficulty, 0))[difficulty] = count
+    essays: dict[int, int] = {}
+    is_essay = Question.type == QuestionType.ESSAY
+    for category_id, difficulty, essay, count in db.query(
+        Question.category_id, Question.difficulty, is_essay, func.count(Question.id)
+    ).group_by(Question.category_id, Question.difficulty, is_essay):
+        if essay:
+            essays[category_id] = essays.get(category_id, 0) + count
+        else:
+            counts.setdefault(category_id, dict.fromkeys(QuestionDifficulty, 0))[difficulty] = count
     empty = dict.fromkeys(QuestionDifficulty, 0)
     categories = db.query(QuestionCategory).order_by(QuestionCategory.is_default, QuestionCategory.name).all()
     return [
@@ -90,8 +95,9 @@ def list_categories(db: Session = Depends(get_db)):
             id=c.id,
             name=c.name,
             is_default=c.is_default,
-            question_count=sum(counts.get(c.id, empty).values()),
+            question_count=sum(counts.get(c.id, empty).values()) + essays.get(c.id, 0),
             difficulty_counts=counts.get(c.id, empty),
+            essay_count=essays.get(c.id, 0),
         )
         for c in categories
     ]
@@ -224,6 +230,7 @@ def _apply(db: Session, question: Question, payload: QuestionIn) -> None:
     question.difficulty = payload.difficulty
     question.type = payload.type
     question.options = service.option_rows(payload.options)
+    question.sample_answer = (payload.sample_answer or None) if payload.type is QuestionType.ESSAY else None
 
 
 @router.get("/questions", response_model=QuestionPage)

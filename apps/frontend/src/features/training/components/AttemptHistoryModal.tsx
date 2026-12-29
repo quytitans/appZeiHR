@@ -38,7 +38,11 @@ export function AttemptHistoryModal({
       <p className="text-sm text-slate-600">
         {subtitle && <span className="font-medium text-slate-800 [overflow-wrap:anywhere]">{subtitle} · </span>}
         {attempts.length} lần thi
-        {best && (
+        {best?.result.passed === null ? (
+          <>
+            , <strong className="text-slate-900">lần {best.attempt_no}</strong> đang chờ chấm tự luận
+          </>
+        ) : best && (
           <>
             , kết quả ghi nhận là <strong className="text-slate-900">lần {best.attempt_no}</strong> (tốt nhất,{" "}
             {formatPercent(best.result.percent)})
@@ -57,17 +61,21 @@ export function AttemptHistoryModal({
             >
               <div className="flex items-center gap-2">
                 <span className="text-sm font-semibold text-slate-900">Lần {attempt.attempt_no}</span>
-                {isBest && (
+                {isBest && r.passed !== null && (
                   <span className="rounded-full bg-brand-700 px-2 py-0.5 text-xs font-medium text-white">Được tính</span>
                 )}
-                <span className="ml-auto text-base font-bold tabular-nums text-slate-900">{formatPercent(r.percent)}</span>
+                <span className="ml-auto text-base font-bold tabular-nums text-slate-900">
+                  {r.passed !== null && formatPercent(r.percent)}
+                </span>
                 <OutcomeBadge passed={r.passed} />
               </div>
               <p className="mt-1 text-xs text-slate-500">
                 {formatDateTime(r.submitted_at)} · Đề <span className="tabular-nums">{attempt.exam_code}</span>
               </p>
               <p className="mt-0.5 text-xs text-slate-500">
-                Đúng {r.correct_count}/{r.question_count} câu · {formatPoints(r.score)}/{formatPoints(r.total_points)} điểm
+                {r.passed === null
+                  ? `Còn ${r.ungraded_count} câu tự luận chờ chấm`
+                  : `Đúng ${r.correct_count}/${r.question_count} câu · ${formatPoints(r.score)}/${formatPoints(r.total_points)} điểm`}{" "}
                 · {formatDuration(r.seconds_used)} · {END_LABELS[r.end_reason]}
               </p>
               {!!attempt.leave_count && (

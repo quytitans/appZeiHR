@@ -5,8 +5,8 @@ import { useState } from "react";
  * Chỉ tính các dòng đã tick CÒN nằm trong `rows` (trang / bộ lọc hiện tại): dòng vừa bị xóa, chuyển trang
  * hay lọc đi thì tự rơi khỏi danh sách đã chọn, không thao tác nhầm lên dòng người dùng không còn thấy.
  */
-export function useRowSelection<T>(rows: T[], getId: (row: T) => number) {
-  const [ids, setIds] = useState<Set<number>>(new Set());
+export function useRowSelection<T, K extends string | number>(rows: T[], getId: (row: T) => K) {
+  const [ids, setIds] = useState<Set<K>>(new Set());
   const selected = rows.filter((row) => ids.has(getId(row)));
   const allSelected = rows.length > 0 && selected.length === rows.length;
 

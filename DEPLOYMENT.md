@@ -14,6 +14,7 @@ Server: hosting **thứ 2** (`ssh hkmedi-vps`, xem CLAUDE.md mục "Server produ
 | `SECRET_KEY`, mật khẩu DB, mật khẩu admin ban đầu | sinh riêng trên server | sinh riêng trên server |
 | Dải cảnh báo "DEV" trên giao diện | có (đọc `APP_ENV` lúc chạy qua `GET /api/v1/meta`) | không |
 | Script dữ liệu test (`seed_test_data.py`, `seed_documents.py`) | chạy được | bị chặn |
+| `seed_training_essay.py` (dữ liệu thử Đào tạo) | bị chặn, chỉ local | bị chặn |
 
 `SECRET_KEY` **bắt buộc khác nhau**: dùng chung thì token đăng nhập ở dev dùng được ở product.
 

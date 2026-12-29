@@ -101,7 +101,7 @@ export function LoginPage() {
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-[11px] text-slate-300">
+        <p className="mt-6 text-center text-2xs text-slate-300">
           API: {apiClient.defaults.baseURL}
         </p>
       </div>

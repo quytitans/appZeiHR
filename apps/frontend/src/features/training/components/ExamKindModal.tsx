@@ -6,7 +6,7 @@ const KINDS: { key: "theory" | "practice"; icon: IconName; title: string; descri
     key: "theory",
     icon: "exam",
     title: "Đề lý thuyết",
-    description: "Chọn câu hỏi trắc nghiệm từ ngân hàng câu hỏi.",
+    description: "Trắc nghiệm, tự luận, chọn từ ngân hàng câu hỏi.",
     ready: true,
   },
   {

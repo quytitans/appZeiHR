@@ -37,7 +37,7 @@ export function getDraftProblem(draft: DocumentDraft): string | null {
 }
 
 export const editInputClass =
-  "w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-[13px] focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30";
+  "w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-table focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30";
 
 const smallButton =
   "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-50";
@@ -96,7 +96,7 @@ export function FileEditCell({
             <Icon name="close" className="h-3.5 w-3.5" />
           </button>
         </div>
-        <p className="text-[11px] leading-snug text-amber-700">
+        <p className="text-2xs leading-snug text-amber-700">
           Thay cho <span className="font-medium">{fileName}</span>. File cũ bị xóa vĩnh viễn khi Lưu.
         </p>
       </div>
@@ -107,7 +107,7 @@ export function FileEditCell({
     return (
       <div className="space-y-1 rounded-md border border-dashed border-amber-300 bg-amber-50/60 px-2 py-1.5">
         {picker}
-        <p className="truncate text-[11px] text-amber-800" title={fileName}>
+        <p className="truncate text-2xs text-amber-800" title={fileName}>
           Đã gỡ <span className="line-through">{fileName}</span>
         </p>
         <div className="flex flex-wrap gap-1">
@@ -131,9 +131,9 @@ export function FileEditCell({
             Hoàn tác
           </button>
         </div>
-        {problem && <p className="text-[11px] text-red-600">{problem}</p>}
+        {problem && <p className="text-2xs text-red-600">{problem}</p>}
         {config && (
-          <p className="text-[11px] text-slate-400">
+          <p className="text-2xs text-slate-400">
             {config.extensions.join(", ")} · tối đa {config.max_size_mb}MB
           </p>
         )}

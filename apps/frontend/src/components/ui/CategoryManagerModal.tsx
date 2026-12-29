@@ -209,7 +209,7 @@ export function CategoryManagerModal<T extends ManagedCategory>({
                     <p className="flex items-center gap-2 text-sm text-slate-800">
                       <span className="truncate">{category.name}</span>
                       {category.is_default && (
-                        <span className="shrink-0 rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700">
+                        <span className="shrink-0 rounded-full bg-brand-50 px-2 py-0.5 text-2xs font-medium text-brand-700">
                           Mặc định
                         </span>
                       )}

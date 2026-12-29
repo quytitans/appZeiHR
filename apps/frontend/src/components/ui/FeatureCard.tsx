@@ -20,10 +20,13 @@ interface FeatureCardProps {
   /** Nút phụ ở góc phải trên thẻ (vd Sửa/Xóa) - không dùng cùng `favorite` */
   headerAction?: ReactNode;
   /** amber: thẻ đặc biệt cần phân biệt với các thẻ thường (vd nhóm Lưu trữ);
+   *  gold: nền vàng đậm - đang có việc phải xử lý bên trong (vd bài tự luận chờ chấm);
    *  solid: nền navy thương hiệu, chữ trắng - thẻ cần nổi bật (vd Gửi yêu cầu phát triển) */
-  tone?: "brand" | "amber" | "solid";
+  tone?: "brand" | "amber" | "gold" | "solid";
   /** Số thứ tự khi các thẻ là các bước nối tiếp nhau (hiện nhãn "Bước N" cạnh icon) */
   step?: number;
+  /** Thẻ thấp bằng nửa thẻ thường, cho trang có nhiều thẻ: icon cạnh tên, mô tả 1 dòng (rê chuột thấy đủ) */
+  compact?: boolean;
 }
 
 const TONE = {
@@ -36,6 +39,11 @@ const TONE = {
     card: "border-amber-300 bg-amber-50 hover:border-amber-400 focus-visible:ring-amber-500",
     icon: "bg-amber-100 text-amber-700 group-hover:bg-amber-200",
     action: "text-amber-800",
+  },
+  gold: {
+    card: "border-amber-400 bg-gradient-to-br from-amber-200 to-amber-300 hover:border-amber-500 focus-visible:ring-amber-600",
+    icon: "bg-white/70 text-amber-800 group-hover:bg-white",
+    action: "font-semibold text-amber-950",
   },
   solid: {
     card: "border-brand-700 bg-gradient-to-br from-brand-700 to-brand-900 hover:border-brand-500 focus-visible:ring-brand-300",
@@ -55,35 +63,61 @@ export function FeatureCard({
   headerAction,
   tone = "brand",
   step,
+  compact = false,
 }: FeatureCardProps) {
   const styles = TONE[tone];
+  const action = (
+    <span className={`mt-auto inline-flex items-center gap-1.5 text-sm font-medium ${styles.action}`}>
+      {actionLabel}
+      <Icon name="arrow-right" className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+    </span>
+  );
   return (
     <div className="relative h-full">
       <Link
         to={to}
-        className={`group flex h-full flex-col gap-4 rounded-2xl border p-6 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 ${styles.card}`}
+        className={`group flex h-full flex-col rounded-2xl border shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 ${
+          compact ? "gap-2 px-4 py-3" : "gap-4 p-6"
+        } ${styles.card}`}
       >
-        <div className="flex items-start justify-between gap-3">
-          <span className={`flex h-12 w-12 items-center justify-center rounded-xl ${styles.icon}`}>
-            <Icon name={icon} className="h-6 w-6" />
-          </span>
-          {step !== undefined && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 py-1 pl-1 pr-3 text-xs font-semibold text-brand-700 ring-1 ring-inset ring-brand-100">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-700 text-xs font-bold text-white">
-                {step}
-              </span>
-              Bước {step}
+        {compact ? (
+          <div className="flex items-center gap-3">
+            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${styles.icon}`}>
+              <Icon name={icon} className="h-5 w-5" />
             </span>
-          )}
-        </div>
-        <div className="space-y-1.5">
-          <h3 className={`text-base font-semibold ${tone === "solid" ? "text-white" : "text-slate-900"}`}>{title}</h3>
-          <p className={`text-sm leading-relaxed ${tone === "solid" ? "text-brand-100" : "text-slate-500"}`}>{description}</p>
-        </div>
-        <span className={`mt-auto inline-flex items-center gap-1.5 text-sm font-medium ${styles.action}`}>
-          {actionLabel}
-          <Icon name="arrow-right" className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-        </span>
+            <span className="min-w-0 flex-1">
+              <h3 className={`truncate text-base font-semibold text-slate-900 ${headerAction ? "pr-16" : ""}`} title={title}>
+                {title}
+              </h3>
+              {description && (
+                <p className="truncate text-xs text-slate-500" title={description}>
+                  {description}
+                </p>
+              )}
+            </span>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-start justify-between gap-3">
+              <span className={`flex h-12 w-12 items-center justify-center rounded-xl ${styles.icon}`}>
+                <Icon name={icon} className="h-6 w-6" />
+              </span>
+              {step !== undefined && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 py-1 pl-1 pr-3 text-xs font-semibold text-brand-700 ring-1 ring-inset ring-brand-100">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-700 text-xs font-bold text-white">
+                    {step}
+                  </span>
+                  Bước {step}
+                </span>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <h3 className={`text-base font-semibold ${tone === "solid" ? "text-white" : "text-slate-900"}`}>{title}</h3>
+              <p className={`text-sm leading-relaxed ${tone === "solid" ? "text-brand-100" : tone === "gold" ? "text-amber-950/80" : "text-slate-500"}`}>{description}</p>
+            </div>
+          </>
+        )}
+        {action}
       </Link>
 
       {/* Nút nằm ngoài <Link> (không lồng phần tử tương tác vào thẻ <a>) */}
@@ -115,8 +149,8 @@ export function FeatureCard({
         </div>
       )}
 
-      {headerAction && <div className="absolute right-4 top-4">{headerAction}</div>}
-      {footerAction && <div className="absolute bottom-5 right-5">{footerAction}</div>}
+      {headerAction && <div className={`absolute ${compact ? "right-2 top-2" : "right-4 top-4"}`}>{headerAction}</div>}
+      {footerAction && <div className={`absolute ${compact ? "bottom-2.5 right-3" : "bottom-5 right-5"}`}>{footerAction}</div>}
     </div>
   );
 }

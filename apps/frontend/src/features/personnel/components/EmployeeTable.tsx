@@ -65,7 +65,7 @@ export function EmployeeTable({
   onEdit,
 }: EmployeeTableProps) {
   return (
-    <div className="hidden overflow-x-auto lg:block">
+    <div className="hidden overflow-x-auto xl:block">
       <table className="w-full text-left text-sm">
         <thead>
           <tr className="border-b border-slate-200 bg-brand-50/70">

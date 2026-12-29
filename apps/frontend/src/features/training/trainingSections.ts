@@ -29,7 +29,7 @@ export const TRAINING_SECTIONS: TrainingSection[] = [
   {
     title: "Kết quả đánh giá",
     shortTitle: "Kết quả",
-    description: "Theo dõi ai đã làm bài, đạt hay không đạt.",
+    description: "Xem kết quả theo kỳ hoặc theo nhân sự, chấm bài tự luận.",
     path: "/training/results",
     icon: "chart",
   },

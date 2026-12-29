@@ -219,7 +219,7 @@ function Field({ id, label, hint, wide, required, error, children }: { id: strin
           {error}
         </p>
       )}
-      {hint && <p className="mt-1 text-[11px] text-slate-400">{hint}</p>}
+      {hint && <p className="mt-1 text-2xs text-slate-400">{hint}</p>}
     </div>
   );
 }
@@ -422,7 +422,7 @@ export function EmployeeFormFields({
         )}
         {date("termination_date", "Ngày nghỉ việc", !terminated)}
         {text("termination_reason", "Lý do nghỉ việc", { maxLength: 2000, disabled: !terminated })}
-        <p className={`-mt-2 text-[11px] sm:col-span-full ${terminated ? "text-amber-700" : "text-slate-400"}`}>
+        <p className={`-mt-2 text-2xs sm:col-span-full ${terminated ? "text-amber-700" : "text-slate-400"}`}>
           {terminated
             ? "Lưu với trạng thái Đã nghỉ việc, tài khoản đăng nhập của nhân viên sẽ tự bị khóa."
             : "Ngày và lý do nghỉ việc nhập được khi Trạng thái NS là Đã nghỉ việc."}

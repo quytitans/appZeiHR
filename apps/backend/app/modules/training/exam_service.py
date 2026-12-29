@@ -5,9 +5,13 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 
+from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.common.access import sees_all_surveys
+from app.common.deps import get_current_user
+from app.db.session import get_db
 from app.models.personnel import Employee
 from app.models.training import (
     EXAM_CODE_PREFIXES,
@@ -22,6 +26,7 @@ from app.models.training import (
     PracticeEvaluation,
     Question,
     QuestionDifficulty,
+    QuestionType,
     exam_survey_candidates,
 )
 from app.models.user import User
@@ -40,6 +45,52 @@ FALLBACK = {EASY: (MEDIUM, HARD), MEDIUM: (EASY, HARD), HARD: (MEDIUM, EASY)}
 COPY_SUFFIX = " (bản sao)"
 # Tên kỳ tối đa 200 ký tự, cột tên đề 255: chừa chỗ cho " - Đề 01" + " (bản sao)"
 MAX_BASE_NAME = 200
+
+
+def survey_scope(user: User) -> list:
+    """Điều kiện lọc MỌI danh sách kỳ (join / lọc trên ExamSurvey): người quản lý chỉ thấy kỳ mình tạo, xem
+    sees_all_surveys. Đề và kết quả đi theo kỳ chứa nó."""
+    return [] if sees_all_surveys(user) else [ExamSurvey.created_by_id == user.id]
+
+
+def require_visible_survey(
+    request: Request, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+) -> None:
+    """Gắn ở cấp router: đường dẫn có {survey_id} / {exam_id} của kỳ người này không được thấy -> 404, như không tồn tại.
+    API nhận id trong body hoặc trả danh sách thì tự lọc bằng survey_scope."""
+    if sees_all_surveys(current_user):
+        return
+    survey_id, exam_id = request.path_params.get("survey_id"), request.path_params.get("exam_id")
+    query = db.query(ExamSurvey.id).filter(*survey_scope(current_user))
+    if survey_id is not None and str(survey_id).isdigit():
+        if query.filter(ExamSurvey.id == int(survey_id)).first() is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy kỳ khảo sát")
+    if exam_id is not None and str(exam_id).isdigit():
+        if query.filter(ExamSurvey.exams.any(Exam.id == int(exam_id))).first() is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy đề thi")
+
+
+def visible_ids(db: Session, user: User, ids: list[int]) -> set[int]:
+    """Trong các kỳ gửi lên (thao tác hàng loạt), kỳ nào người này được thấy."""
+    return {i for (i,) in db.query(ExamSurvey.id).filter(ExamSurvey.id.in_(ids), *survey_scope(user))}
+
+
+def essay_target(total: int, percent: int) -> int:
+    """Số câu tự luận trong đề `total` câu. Có chọn cả 2 loại (1-99%) thì mỗi loại ít nhất 1 câu.
+    Khớp essayTarget ở frontend (types/exam.ts) - sửa thì sửa cả 2."""
+    count = (total * percent + 50) // 100
+    return min(max(count, 1), total - 1) if 0 < percent < 100 and total > 1 else count
+
+
+def split_by_difficulty(wanted: dict[QuestionDifficulty, int], total: int) -> dict[QuestionDifficulty, int]:
+    """Chia `total` câu trắc nghiệm theo đúng tỉ lệ độ khó của `wanted`, phần lẻ cho độ khó có số dư lớn nhất.
+    Khớp splitByDifficulty ở frontend (types/exam.ts) - sửa thì sửa cả 2."""
+    base = sum(wanted.values())
+    result = {level: wanted[level] * total // base for level in QuestionDifficulty}
+    by_remainder = sorted(QuestionDifficulty, key=lambda level: -(wanted[level] * total % base))  # sort ổn định
+    for level in by_remainder[: total - sum(result.values())]:
+        result[level] += 1
+    return result
 
 
 def plan_counts(
@@ -63,28 +114,32 @@ def plan_counts(
                 left[other] -= count
                 still_missing -= count
                 filled.append(f"{count} câu {DIFFICULTY_LABELS[other]}")
-        notice = f"Độ khó {DIFFICULTY_LABELS[level]}: cần {wanted[level]} câu, danh mục chỉ có {available.get(level, 0)}."
+        notice = f"Độ khó {DIFFICULTY_LABELS[level]}: cần {wanted[level]} câu trắc nghiệm, danh mục chỉ có {available.get(level, 0)}."
         if filled:
             notice += f" Đã chọn bù {' và '.join(filled)}."
         if still_missing:
-            notice += f" Vẫn thiếu {still_missing} câu vì danh mục đã hết câu hỏi."
+            notice += f" Vẫn thiếu {still_missing} câu vì danh mục đã hết câu trắc nghiệm."
         notices.append(notice)
     return take, notices
 
 
 def pick_questions(
-    pools: dict[QuestionDifficulty, list[Question]], take: dict[QuestionDifficulty, int], exam_count: int
+    pools: dict[QuestionDifficulty, list[Question]],
+    take: dict[QuestionDifficulty, int],
+    exam_count: int,
+    essays: list[Question],
+    essay_count: int,
 ) -> list[list[Question]]:
-    """Câu hỏi của từng đề, xếp từ dễ đến khó. Ngẫu nhiên nhưng ưu tiên câu ít dùng nhất ở các đề cùng đợt,
+    """Câu hỏi của từng đề: trắc nghiệm từ dễ đến khó, rồi tự luận (không xét độ khó). Ngẫu nhiên nhưng ưu tiên câu ít dùng nhất ở các đề cùng đợt,
     nên các đề khác nhau nhiều nhất có thể."""
     used: Counter[int] = Counter()
     exams = []
     for _ in range(exam_count):
         chosen = []
-        for level in QuestionDifficulty:
-            pool = random.sample(pools[level], len(pools[level]))
+        for source, count in [*((pools[level], take[level]) for level in QuestionDifficulty), (essays, essay_count)]:
+            pool = random.sample(source, len(source))
             pool.sort(key=lambda q: used[q.id])  # sort giữ thứ tự ngẫu nhiên giữa các câu dùng bằng nhau
-            picked = pool[: take[level]]
+            picked = pool[:count]
             random.shuffle(picked)
             chosen += picked
         used.update(q.id for q in chosen)
@@ -101,6 +156,7 @@ def snapshot(question: Question, position: int) -> ExamQuestion:
         type=question.type,
         difficulty=question.difficulty,
         options=[{"content": o.content, "is_correct": o.is_correct} for o in question.options],
+        sample_answer=question.sample_answer,
     )
 
 
@@ -152,7 +208,9 @@ def attempted_user_ids(db: Session, exam_id: int) -> set[int]:
 
 
 def fill_questions(db: Session, exam: Exam) -> int:
-    """Thêm ngẫu nhiên câu cùng danh mục chưa có trong đề cho tới đủ số câu yêu cầu; trả số câu đã thêm."""
+    """Thêm ngẫu nhiên câu cùng danh mục chưa có trong đề cho tới đủ số câu yêu cầu; trả số câu đã thêm.
+    Giữ tỉ lệ tự luận của đề: thiếu câu tự luận thì bù bằng trắc nghiệm, không bù ngược lại (đề người quản lý chọn toàn
+    trắc nghiệm không được tự dưng phải chấm tay)."""
     missing = exam.target_question_count - len(exam.questions)
     if missing <= 0:
         return 0
@@ -163,7 +221,12 @@ def fill_questions(db: Session, exam: Exam) -> int:
         for q in db.query(Question).filter(Question.category_id == exam.category_id)
         if q.id not in used and q.content_hash not in used_content
     ]
-    picked = random.sample(pool, min(missing, len(pool)))
+    essays = [q for q in pool if q.type is QuestionType.ESSAY]
+    choices = [q for q in pool if q.type is not QuestionType.ESSAY]
+    have_essays = sum(q.type is QuestionType.ESSAY for q in exam.questions)
+    need_essays = max(0, essay_target(exam.target_question_count, exam.essay_percent) - have_essays)
+    picked_essays = random.sample(essays, min(missing, need_essays, len(essays)))
+    picked = random.sample(choices, min(missing - len(picked_essays), len(choices))) + picked_essays
     start = max((q.position for q in exam.questions), default=0) + 1
     exam.questions.extend(snapshot(q, position) for position, q in enumerate(picked, start=start))
     return len(picked)
@@ -207,21 +270,37 @@ def generate(
     survey: ExamSurvey,
     category_id: int,
     wanted: dict[QuestionDifficulty, int],
+    essay_percent: int,
     exam_count: int,
     user_id: int,
 ) -> tuple[list[Exam], list[str]]:
     """Sinh thêm đề vào kỳ (chưa commit). Tên đề = tên kỳ + " - Đề NN", đánh số tiếp theo số đề đã có trong kỳ.
-    Danh mục không có câu nào -> ([], [])."""
+    Tổng số câu = tổng `wanted`; essay_percent % trong đó là tự luận (ngẫu nhiên, không xét độ khó), phần trắc nghiệm
+    còn lại chia theo tỉ lệ độ khó của `wanted`. Thiếu tự luận thì bù bằng trắc nghiệm, không bù ngược lại.
+    Danh mục không có câu nào dùng được -> ([], [])."""
     pools: dict[QuestionDifficulty, list[Question]] = defaultdict(list)
+    essays: list[Question] = []
     for question in db.query(Question).filter(Question.category_id == category_id):
-        pools[question.difficulty].append(question)
+        (essays if question.type is QuestionType.ESSAY else pools[question.difficulty]).append(question)
     available = {level: len(pools[level]) for level in QuestionDifficulty}
-    if not sum(available.values()):
+    total = sum(wanted.values())
+    wanted_essays = essay_target(total, essay_percent)
+    essay_count = min(wanted_essays, len(essays))
+    if not sum(available.values()) and not essay_count:
         return [], []
-    take, notices = plan_counts(available, wanted)
-    if any(take[level] * exam_count > available[level] for level in QuestionDifficulty):
+    notices = []
+    if essay_count < wanted_essays:
         notices.append(
-            f"Danh mục có {sum(available.values())} câu, không đủ để {exam_count} đề khác nhau hoàn toàn "
+            f"Tự luận: cần {wanted_essays} câu, danh mục chỉ có {len(essays)}. "
+            f"{wanted_essays - essay_count} câu còn lại lấy bằng câu trắc nghiệm."
+        )
+    take, choice_notices = plan_counts(available, split_by_difficulty(wanted, total - essay_count))
+    notices += choice_notices
+    if essay_count * exam_count > len(essays) or any(
+        take[level] * exam_count > available[level] for level in QuestionDifficulty
+    ):
+        notices.append(
+            f"Danh mục có {sum(available.values())} câu trắc nghiệm, {len(essays)} câu tự luận, không đủ để {exam_count} đề khác nhau hoàn toàn "
             "nên một số câu xuất hiện ở nhiều đề."
         )
     start = (db.query(func.count(Exam.id)).filter(Exam.survey_id == survey.id).scalar() or 0) + 1
@@ -233,12 +312,15 @@ def generate(
             kind=ExamKind.THEORY,
             name=f"{survey.name[:MAX_BASE_NAME]} - Đề {number:02d}",
             category_id=category_id,
-            target_question_count=sum(wanted.values()),
+            target_question_count=total,
+            essay_percent=essay_percent,
             created_by_id=user_id,
             created_at=now,
             questions=[snapshot(q, position) for position, q in enumerate(questions, start=1)],
         )
-        for number, questions in enumerate(pick_questions(pools, take, exam_count), start=start)
+        for number, questions in enumerate(
+            pick_questions(pools, take, exam_count, essays, essay_count), start=start
+        )
     ]
     # Ghi lần lượt để id tăng đúng thứ tự đề
     for exam in exams:
@@ -256,6 +338,7 @@ def clone(db: Session, exam: Exam, user_id: int) -> Exam:
         name=exam.name[: 255 - len(COPY_SUFFIX)] + COPY_SUFFIX,
         category_id=exam.category_id,
         target_question_count=exam.target_question_count,
+        essay_percent=exam.essay_percent,
         created_by_id=user_id,
         questions=[
             ExamQuestion(
@@ -265,6 +348,7 @@ def clone(db: Session, exam: Exam, user_id: int) -> Exam:
                 type=q.type,
                 difficulty=q.difficulty,
                 options=q.options,
+                sample_answer=q.sample_answer,
                 points=q.points,
             )
             for q in exam.questions
@@ -288,6 +372,7 @@ def summaries(db: Session, exams: Iterable[Exam]) -> list[ExamSummaryOut]:
     counts: dict[int, dict[QuestionDifficulty, int]] = defaultdict(lambda: dict.fromkeys(QuestionDifficulty, 0))
     points: Counter[int] = Counter()
     unscored: Counter[int] = Counter()
+    essays: Counter[int] = Counter()
     rows = (
         db.query(
             ExamQuestion.exam_id,
@@ -295,14 +380,16 @@ def summaries(db: Session, exams: Iterable[Exam]) -> list[ExamSummaryOut]:
             func.count(ExamQuestion.id),
             func.coalesce(func.sum(ExamQuestion.points), 0),
             func.sum(case((ExamQuestion.points.is_(None), 1), else_=0)),
+            func.sum(case((ExamQuestion.type == QuestionType.ESSAY, 1), else_=0)),
         )
         .filter(ExamQuestion.exam_id.in_(ids))
         .group_by(ExamQuestion.exam_id, ExamQuestion.difficulty)
     )
-    for exam_id, difficulty, count, total, missing in rows:
+    for exam_id, difficulty, count, total, missing, essay in rows:
         counts[exam_id][difficulty] = count
         points[exam_id] += total
         unscored[exam_id] += int(missing)
+        essays[exam_id] += int(essay)
     attempted = {i for (i,) in db.query(ExamAttempt.exam_id).filter(ExamAttempt.exam_id.in_(ids)).distinct()}
     result = []
     for e in exams:
@@ -321,6 +408,7 @@ def summaries(db: Session, exams: Iterable[Exam]) -> list[ExamSummaryOut]:
                 created_at=e.created_at,
                 difficulty_counts=counts[e.id],
                 question_count=question_count,
+                essay_count=essays[e.id],
                 target_question_count=e.target_question_count,
                 total_points=float(points[e.id]),
                 unscored_count=unscored[e.id],
@@ -337,10 +425,12 @@ def survey_summaries(db: Session, surveys: Iterable[ExamSurvey]) -> list[SurveyS
     active = db.query(Exam).filter(Exam.survey_id.in_(ids), Exam.archived_at.is_(None)).all()
     ready: Counter[int] = Counter()
     total: Counter[int] = Counter()
+    essay_exams: Counter[int] = Counter()
     categories: dict[int, dict[int, CategoryBriefOut]] = defaultdict(dict)
     for exam in summaries(db, active):
         total[exam.survey.id] += 1
         ready[exam.survey.id] += exam.is_ready
+        essay_exams[exam.survey.id] += exam.essay_count > 0
         categories[exam.survey.id].setdefault(
             exam.category.id, CategoryBriefOut(id=exam.category.id, name=exam.category.name)
         )
@@ -382,10 +472,12 @@ def survey_summaries(db: Session, surveys: Iterable[ExamSurvey]) -> list[SurveyS
             # Thực hành: đã có lượt chấm thì khóa tiêu chí, % đạt
             is_locked=s.id in attempted or bool(evaluations.get(s.id)),
             created_at=s.created_at,
+            created_by_name=display_name(s.created_by),
             archived_at=s.archived_at,
             archived_by_name=display_name(s.archived_by) if s.archived_at else None,
             exam_count=total[s.id],
             ready_exam_count=ready[s.id],
+            essay_exam_count=essay_exams[s.id],
             candidate_count=people.get(s.id, 0),
             categories=sorted(categories[s.id].values(), key=lambda c: c.name.lower()),
             criteria_count=criteria.get(s.id, 0),
