@@ -3,6 +3,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from app.common import system_log
+from app.common.view_as import VIEW_AS_HEADER, resolve_view_as
 from app.core.config import settings
 from app.core.security import decode_access_token, is_dev_switch
 from app.db.session import get_db
@@ -45,7 +46,9 @@ def get_current_user(
     ):
         # Chặn ở backend, không chỉ ẩn giao diện: chưa đổi mật khẩu mặc định thì chưa dùng được gì
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=PASSWORD_CHANGE_REQUIRED)
-    return user
+    # Admin đang View By: từ đây mọi kiểm tra quyền tính theo người được xem (nhật ký lỗi vẫn ghi tên admin)
+    request.state.view_as = bool(request.headers.get(VIEW_AS_HEADER))
+    return resolve_view_as(request, db, user) if request.state.view_as else user
 
 
 def require_roles(*allowed_roles: Role):

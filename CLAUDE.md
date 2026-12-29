@@ -151,6 +151,13 @@ User chốt: **mọi file đính kèm lưu trên Google Drive**, không ghi file
 - `admin` (`PRIMARY_ADMIN_USERNAME`, `app/models/user.py`) do user giữ: **không tài khoản nào khóa / xóa / đổi tên / đổi vai trò được**, chặn cả lúc ghi DB (event trên model `User`). Đừng gỡ chốt này.
 - Admin khác (vd `AdminZei`) có đủ quyền System Admin, trừ quản lý admin. Mục **Quản lý admin** ở Trang cá nhân + API `/users/admins` chỉ admin chính dùng được (`require_primary_admin`). Không thêm API nào khác tạo hay đổi được vai trò `system_admin`.
 
+## View By: admin xem thử với tư cách người khác (user chốt)
+
+- Nút hình mắt cạnh Đăng xuất, **mọi admin đều có**. Chọn 1 tài khoản (thấy đúng như người đó), hoặc 1 phòng ban và/hoặc 1 chức danh / Zei Level (nhân viên giả định, id = 0, phần cá nhân trống). Không xem được với tư cách admin khác.
+- **Chỉ để kiểm tra người đó thấy / dùng được chức năng gì, không phải để dùng app thay họ** (user chốt). Không cấp token của họ, không mở trang cá nhân / đổi mật khẩu (`_PERSONAL_PATHS`), không thao tác ghi nào. Đừng nới các chốt này; phần riêng tư mới của người dùng thì thêm vào `_PERSONAL_PATHS`.
+- Cách chạy: frontend gửi header `X-View-As` kèm token của admin, `get_current_user` trả về người được xem (`app/common/view_as.py`) nên mọi quy tắc quyền tự đúng, **chức năng mới không phải làm gì thêm** miễn là API lấy người dùng qua `get_current_user`. Request ghi bị chặn 403 (giao diện chặn trước ở `api/client.ts`, kèm toast); GET có `db.commit()` thì không ghi thật. GET nào tạo thứ bên ngoài DB (file trên Drive) và phải lưu lại id thì dùng `commit_system(db)`; ghi dữ liệu theo người xem (vd lượt xem tài liệu) thì bỏ qua khi `is_view_as(db)`.
+- Frontend: `lib/viewAs.ts` (sessionStorage, riêng từng tab; vào / thoát đều tải lại trang), `components/layout/ViewAs.tsx`. `authStore` trong tab đó trả `user` của người được xem, bản lưu của admin giữ nguyên.
+
 ## Nhật ký lỗi (`/admin/logs`, chỉ System Admin, thẻ "Quản trị" ở trang chủ)
 
 User chốt: **mọi lỗi phải được ghi lại và nói rõ lỗi gì, ở đâu** - không được nuốt lỗi im lặng, không báo "có lỗi" chung chung. Bảng `system_logs`, ghi qua `app/common/system_log.py`.

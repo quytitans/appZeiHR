@@ -1,4 +1,4 @@
-import { apiClient } from "@/api/client";
+import { apiClient, VIEW_AS_HEADER } from "@/api/client";
 import type { PositionLevel } from "@/types/personnel";
 
 /**
@@ -48,6 +48,12 @@ export const ACCESS_ADMIN_ROLES = ["system_admin"];
 
 export async function getAccessOptions(): Promise<AccessOptions> {
   const { data } = await apiClient.get<AccessOptions>("/access/options");
+  return data;
+}
+
+/** Danh sách cho popup View By: luôn hỏi bằng quyền thật của admin, kể cả khi đang xem với tư cách người khác */
+export async function getViewAsOptions(): Promise<AccessOptions> {
+  const { data } = await apiClient.get<AccessOptions>("/access/options", { headers: { [VIEW_AS_HEADER]: "" } });
   return data;
 }
 

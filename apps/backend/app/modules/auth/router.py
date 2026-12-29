@@ -39,8 +39,9 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 @router.get("/me", response_model=UserOut)
 def read_me(request: Request, current_user: User = Depends(get_current_user)):
     me = UserOut.model_validate(current_user)
-    # Vào thử bằng ô "Dev · đổi tài khoản" (chỉ local): không hiện màn bắt đổi mật khẩu
-    return me.model_copy(update={"must_change_password": False}) if request.state.dev_switch else me
+    # View By, hoặc vào thử bằng ô "Dev · đổi tài khoản" (chỉ local): không hiện màn bắt đổi mật khẩu
+    trying = request.state.view_as or request.state.dev_switch
+    return me.model_copy(update={"must_change_password": False}) if trying else me
 
 
 @router.get("/me/profile", response_model=MyProfileOut)

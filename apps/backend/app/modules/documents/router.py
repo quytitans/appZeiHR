@@ -25,6 +25,7 @@ from app.common.access import (
     user_can_view,
 )
 from app.common.deps import get_current_user, require_roles
+from app.common.view_as import is_view_as
 from app.core.config import settings
 from app.db.session import get_db
 from app.models.document import (
@@ -1125,8 +1126,8 @@ def _get_visible_active_document(db: Session, document_id: int, user: User) -> I
 
 
 def _record_view(db: Session, document: IssuedDocument, user: User) -> None:
-    """Ghi lần xem gần nhất (cho mục Xem gần đây) rồi commit. Bỏ qua tài liệu trong Lưu trữ."""
-    if _is_visible_active(document, user):
+    """Ghi lần xem gần nhất (cho mục Xem gần đây) rồi commit. Bỏ qua tài liệu trong Lưu trữ và khi admin đang View By."""
+    if not is_view_as(db) and _is_visible_active(document, user):
         stmt = mysql_insert(document_views).values(user_id=user.id, document_id=document.id, viewed_at=func.now())
         db.execute(stmt.on_duplicate_key_update(viewed_at=func.now()))
     db.commit()

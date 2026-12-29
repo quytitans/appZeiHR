@@ -1,4 +1,4 @@
-import { apiClient } from "@/api/client";
+import { apiClient, VIEW_AS_HEADER } from "@/api/client";
 import type { ApprovalLevel, AuthUser, Role } from "@/types/auth";
 import type { Employee } from "@/types/personnel";
 
@@ -40,6 +40,12 @@ export async function changePassword(currentPassword: string, newPassword: strin
     new_password: newPassword,
     confirm_password: confirmPassword,
   });
+}
+
+/** Tài khoản mà admin sắp xem với tư cách (target: xem lib/viewAs.ts) */
+export async function getViewAsUser(target: string): Promise<AuthUser> {
+  const { data } = await apiClient.get<AuthUser>("/auth/me", { headers: { [VIEW_AS_HEADER]: target } });
+  return data;
 }
 
 export async function getMe(): Promise<AuthUser> {

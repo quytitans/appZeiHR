@@ -48,7 +48,7 @@ export const useToastStore = create<ToastState>((set) => ({
     const item: ToastItem = { id, text, tone, duration: options?.duration ?? DEFAULT_DURATION[tone] };
     // Cùng nội dung bấm liên tiếp (vd copy 2 lần) -> thay cái cũ để không chồng trùng
     set((state) => ({
-      items: [...state.items.filter((t) => !(t.text === text && t.tone === tone)), item].slice(-MAX_VISIBLE),
+      items: [...state.items.filter((t) => t.text !== text), item].slice(-MAX_VISIBLE),
     }));
     return id;
   },

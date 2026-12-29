@@ -30,6 +30,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import JSONResponse
 
 from app.common.dates import VN_TIMEZONE
+from app.common.view_as import VIEW_AS_INVALID, VIEW_AS_NO_PERSONAL, VIEW_AS_READ_ONLY
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.models.system_log import LogLevel, LogSource, SystemLog
@@ -345,7 +346,7 @@ def _should_skip(request: Request, exc: StarletteHTTPException) -> bool:
     # Hết phiên đăng nhập là bình thường; chỉ giữ lần đăng nhập sai
     if exc.status_code == 401:
         return not request.url.path.endswith("/auth/login")
-    if exc.status_code == 403 and exc.detail == "PASSWORD_CHANGE_REQUIRED":
+    if exc.status_code == 403 and exc.detail in ("PASSWORD_CHANGE_REQUIRED", VIEW_AS_INVALID, VIEW_AS_READ_ONLY, VIEW_AS_NO_PERSONAL):
         return True
     # Người chưa có ảnh đại diện
     return exc.status_code == 404 and request.url.path.endswith("/avatar")

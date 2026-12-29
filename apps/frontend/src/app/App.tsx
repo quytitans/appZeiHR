@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
+import { ViewAsNoPersonal } from "@/components/layout/ViewAsNoPersonal";
+import { getViewAs } from "@/lib/viewAs";
 import { ModuleGuard } from "@/components/layout/ModuleGuard";
 import { DevRequestsPage } from "@/features/dev-requests/DevRequestsPage";
 import { AccessOverviewPage } from "@/features/access-overview/AccessOverviewPage";
@@ -43,7 +45,7 @@ export default function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
         {/* Trang cá nhân - ai đăng nhập cũng xem được hồ sơ của mình, không phụ thuộc phân quyền chức năng */}
-        <Route path="/me" element={<ProfilePage />} />
+        <Route path="/me" element={getViewAs() ? <ViewAsNoPersonal /> : <ProfilePage />} />
         <Route path="/personnel" element={guarded("personnel", <PersonnelPage />)} />
         <Route path="/personnel/:id" element={guarded("personnel", <EmployeeDetailPage />)} />
         <Route path="/contracts" element={<ContractsPage />} />

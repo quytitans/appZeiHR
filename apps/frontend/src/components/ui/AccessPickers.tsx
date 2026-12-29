@@ -48,11 +48,17 @@ export function AccessPickers({
   selection,
   onChange,
   disabled = false,
+  single = false,
 }: {
   options: AccessOptions | undefined;
   selection: AccessSelection;
   onChange: (next: AccessSelection) => void;
   disabled?: boolean;
+  /**
+   * Chọn 1 góc nhìn (popup View By) thay vì chọn nhiều đối tượng được quyền: mỗi danh sách tối đa 1 mục, chức danh và
+   * Zei Level loại trừ nhau, cột tài khoản chỉ còn người khớp phòng ban + chức danh / level đang chọn.
+   */
+  single?: boolean;
 }) {
   const [column, setColumn] = useState<Column>("departments");
   // Mở sẵn tab đang có lựa chọn
@@ -62,9 +68,15 @@ export function AccessPickers({
 
   // Quan hệ HOẶC: thuộc phòng ban / chức danh / Zei Level đang chọn là đã có quyền -> tick sẵn ở cột tài khoản.
   // Chỉ để hiển thị, KHÔNG lưu vào danh sách tài khoản: người đổi phòng / vào mới thì quyền tự theo.
-  const accounts = options?.accounts ?? [];
+  const accounts = (options?.accounts ?? []).filter(
+    (a) =>
+      !single ||
+      ((!selection.departments.size || (a.department_id !== null && selection.departments.has(a.department_id))) &&
+        (!selection.positions.size || (a.position_id !== null && selection.positions.has(a.position_id))) &&
+        (!selection.levels.size || (a.position_level !== null && selection.levels.has(a.position_level)))),
+  );
   const reasons = new Map<number, string>();
-  for (const a of accounts) {
+  for (const a of single ? [] : accounts) {
     const via = [
       a.department_id !== null && selection.departments.has(a.department_id) && "phòng ban",
       a.position_id !== null && selection.positions.has(a.position_id) && "chức danh",
@@ -76,7 +88,8 @@ export function AccessPickers({
   // Chọn Zei Level thì các chức danh thuộc level đó tick sẵn ở tab Chức danh (cũng chỉ hiển thị). Một chiều: chọn
   // chức danh KHÔNG tick ngược sang Zei Level (user chốt).
   const positions = options?.positions ?? [];
-  const positionsByLevel = positions.filter((p) => selection.levels.has(p.level));
+  const byLevel = (p: { level: PositionLevel }) => !single && selection.levels.has(p.level);
+  const positionsByLevel = positions.filter(byLevel);
   const tabCounts = {
     positions: new Set([...positionsByLevel.map((p) => p.id), ...selection.positions]).size,
     levels: selection.levels.size,
@@ -89,11 +102,15 @@ export function AccessPickers({
     titles: selection.positions.size + selection.levels.size,
     users: userCount,
   };
+  /** single: mục vừa tick thay cho mục cũ; đổi nhóm thì bỏ người đang chọn (có thể không còn thuộc nhóm) */
+  const pick = <T,>(before: Set<T>, next: Set<T>) => (single ? new Set([...next].filter((v) => !before.has(v))) : next);
+  const change = (part: Partial<AccessSelection>) => onChange({ ...selection, ...(single && !part.users && { users: new Set<number>() }), ...part });
+
   const hiddenOnPhone = (key: Column) => (column === key ? "" : "max-md:hidden");
 
   return (
     <div className={disabled ? "pointer-events-none opacity-40" : ""}>
-      <div className="mb-3 flex rounded-lg border border-slate-300 bg-white p-0.5 md:hidden" role="group" aria-label="Phân quyền theo">
+      <div className="mb-3 flex rounded-lg border border-slate-300 bg-white p-0.5 md:hidden" role="group" aria-label={single ? "Chọn theo" : "Phân quyền theo"}>
         {COLUMNS.map(({ key, label }) => (
           <button
             key={key}
@@ -118,7 +135,7 @@ export function AccessPickers({
           title="Phòng ban"
           options={(options?.departments ?? []).map((d) => ({ id: d.id, label: d.name }))}
           selected={selection.departments}
-          onChange={(departments) => onChange({ ...selection, departments })}
+          onChange={(next) => change({ departments: pick(selection.departments, next) })}
           placeholder="Lọc phòng ban..."
           className={hiddenOnPhone("departments")}
         />
@@ -155,10 +172,10 @@ export function AccessPickers({
               options={positions.map((p) => ({
                 id: p.id,
                 label: p.title,
-                lockedReason: selection.levels.has(p.level) ? `Theo Zei Level ${POSITION_LEVEL_LABELS[p.level]}` : undefined,
+                lockedReason: byLevel(p) ? `Theo Zei Level ${POSITION_LEVEL_LABELS[p.level]}` : undefined,
               }))}
               selected={selection.positions}
-              onChange={(positions) => onChange({ ...selection, positions })}
+              onChange={(next) => change({ positions: pick(selection.positions, next), ...(single && { levels: new Set<PositionLevel>() }) })}
               placeholder="Lọc chức danh..."
             />
           ) : (
@@ -168,7 +185,7 @@ export function AccessPickers({
               title="Zei Level"
               options={LEVEL_OPTIONS}
               selected={selection.levels}
-              onChange={(levels) => onChange({ ...selection, levels })}
+              onChange={(next) => change({ levels: pick(selection.levels, next), ...(single && { positions: new Set<number>() }) })}
               placeholder="Lọc Zei Level..."
             />
           )}
@@ -183,10 +200,10 @@ export function AccessPickers({
             lockedReason: reasons.get(a.id),
           }))}
           selected={selection.users}
-          onChange={(users) => onChange({ ...selection, users })}
+          onChange={(next) => change({ users: pick(selection.users, next) })}
           placeholder="Lọc tên, tài khoản..."
           className={hiddenOnPhone("users")}
-          countText={`${userCount} người`}
+          countText={single ? `${accounts.length} người` : `${userCount} người`}
         />
       </div>
     </div>

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { listDevAccounts, switchDevAccount, type DevAccount } from "@/api/devTools";
 import { Icon } from "@/components/ui/Icon";
 import { getErrorDetail } from "@/lib/errors";
+import { getViewAs } from "@/lib/viewAs";
 import { matchesAllWords } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import { useAuthStore } from "@/store/authStore";
@@ -62,7 +63,7 @@ export function DevRoleSwitcher() {
     };
   }, [open]);
 
-  if (!import.meta.env.DEV) return null;
+  if (!import.meta.env.DEV || getViewAs()) return null;
 
   async function switchTo(account: DevAccount) {
     if (pendingId !== null) return;

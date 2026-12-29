@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from fastapi.responses import StreamingResponse
 
 from app.common import google_drive, system_log
+from app.common.view_as import commit_system
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -244,7 +245,7 @@ def serve_preview(db: Session, model, row_id: int):
                     .where(model.id == row_id, model.preview_drive_file_id == preview_id)
                     .values(preview_drive_file_id=None, **_keep_updated_at(model))
                 )
-                db.commit()
+                commit_system(db)
         preview_id = _ensure_preview_pdf(db, model, row_id, drive_file_id, file_name)
     return preview_response(drive_file_id, file_name, preview_id)
 
@@ -274,5 +275,5 @@ def _ensure_preview_pdf(db: Session, model, row_id: int, drive_file_id: str, fil
         db.execute(
             update(model).where(model.id == row_id).values(preview_drive_file_id=preview_id, **_keep_updated_at(model))
         )
-        db.commit()
+        commit_system(db)  # file đã tạo trên Drive nên phải lưu lại id, kể cả khi admin đang View By
         return preview_id
