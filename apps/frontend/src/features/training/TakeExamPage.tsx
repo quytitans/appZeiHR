@@ -116,10 +116,14 @@ function ExamIntro({ exam }: { exam: MyExamDetail }) {
           <li>Câu có nhiều đáp án phải chọn đủ và đúng hết mới tính điểm.</li>
           <li>Số lần rời màn hình làm bài được ghi lại để người quản lý tham khảo.</li>
         </ul>
-        {exam.is_overdue ? (
-          <p className="mt-5 flex min-h-[3rem] items-center justify-center gap-2 rounded-lg bg-red-100 text-base font-medium text-red-700">
+        {exam.is_overdue || exam.is_closed ? (
+          <p
+            className={`mt-5 flex min-h-[3rem] items-center justify-center gap-2 rounded-lg text-base font-medium ${
+              exam.is_overdue ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"
+            }`}
+          >
             <Icon name="lock" className="h-5 w-5" />
-            Kỳ thi đã quá hạn
+            {exam.is_overdue ? "Kỳ thi đã quá hạn" : "Kỳ thi đang khóa, chưa làm bài được"}
           </p>
         ) : (
           <Button onClick={() => start.mutate()} disabled={start.isPending} className="mt-5 min-h-[3rem] w-full !text-base">

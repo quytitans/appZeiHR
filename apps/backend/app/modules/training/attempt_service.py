@@ -277,7 +277,13 @@ def is_reviewed(attempts: list[ExamAttempt]) -> bool:
 
 
 def can_retake(survey: ExamSurvey, attempts: list[ExamAttempt], assigned: bool) -> bool:
-    """assigned = kỳ đang công khai, không lưu trữ và người này còn trong danh sách thi."""
+    """Thi lại được ngay bây giờ."""
+    return not survey.is_closed and has_retake_right(survey, attempts, assigned)
+
+
+def has_retake_right(survey: ExamSurvey, attempts: list[ExamAttempt], assigned: bool) -> bool:
+    """Còn quyền thi lại, chưa xét kỳ có đang bị khóa hay không (khóa chỉ là tạm dừng).
+    assigned = kỳ đang công khai, không lưu trữ và người này còn trong danh sách thi."""
     return (
         assigned
         and survey.allow_retake

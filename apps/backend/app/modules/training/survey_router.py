@@ -3,6 +3,7 @@
 from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
 from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -275,6 +276,20 @@ def update_candidates(survey_id: int, payload: ExamCandidatesIn, db: Session = D
             detail="Kỳ đang công khai phải có người thi. Chuyển về Bản nháp trước nếu muốn bỏ hết.",
         )
     survey.candidates = kept + users
+    _commit(db)
+    return service.survey_summaries(db, [survey])[0]
+
+
+class SurveyLockIn(BaseModel):
+    closed: bool
+
+
+@router.put("/{survey_id}/lock", response_model=SurveySummaryOut)
+def set_survey_lock(survey_id: int, payload: SurveyLockIn, db: Session = Depends(get_db)):
+    """Khóa / mở khóa kỳ (người tạo, System Admin, CEO). Khóa: không ai bắt đầu thi, thi lại hay (kỳ thực hành) chấm
+    thêm; đang làm dở thì làm nốt, kết quả đã có vẫn xem được."""
+    survey = _editable_survey(db, survey_id, theory_only=False)
+    survey.is_closed = payload.closed
     _commit(db)
     return service.survey_summaries(db, [survey])[0]
 

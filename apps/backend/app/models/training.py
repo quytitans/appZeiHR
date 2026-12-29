@@ -167,6 +167,9 @@ class ExamSurvey(TimestampMixin, Base):
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Được thi lại tới khi hết hạn (kết quả lấy lần cao nhất) hay chỉ thi 1 lần
     allow_retake: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
+    # Người quản lý bấm khóa: không ai bắt đầu thi / thi lại (kỳ thực hành: không chấm thêm) tới khi mở khóa. Người thi
+    # vẫn thấy kỳ và kết quả của mình; đang làm dở thì làm nốt. Độc lập với status
+    is_closed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     # Đã xóa = nằm trong Lưu trữ (UTC), kèm mọi đề của kỳ. Bài làm và kết quả vẫn còn
     archived_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

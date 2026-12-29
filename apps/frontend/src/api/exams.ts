@@ -175,6 +175,12 @@ export async function bulkSetSurveyStatus(ids: number[], status: SurveySummary["
   return data;
 }
 
+/** Khóa: không ai bắt đầu thi / thi lại được, kết quả đã có vẫn xem được */
+export async function setSurveyLock(id: number, closed: boolean): Promise<SurveySummary> {
+  const { data } = await apiClient.put<SurveySummary>(`${SURVEY_BASE}/${id}/lock`, { closed });
+  return data;
+}
+
 /** Chỉ System Admin */
 export async function restoreSurvey(id: number): Promise<SurveySummary> {
   const { data } = await apiClient.post<SurveySummary>(`${SURVEY_BASE}/${id}/restore`);

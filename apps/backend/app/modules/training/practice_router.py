@@ -281,6 +281,10 @@ def create_evaluation(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Kỳ chưa công khai hoặc đã xóa nên chưa đánh giá được"
         )
+    if survey.is_closed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Kỳ đang bị khóa, cần mở khóa trước khi đánh giá"
+        )
     criteria = {c.id: c for c in survey.criteria}
     if not criteria:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Kỳ chưa có tiêu chí nào")

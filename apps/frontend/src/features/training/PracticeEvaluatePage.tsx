@@ -50,11 +50,15 @@ export function PracticeEvaluatePage() {
           </p>
         )}
         {data &&
-          (data.status !== "published" || data.archived_at ? (
+          (data.status !== "published" || data.archived_at || data.is_closed ? (
             <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
               <Icon name="lock" className="mx-auto h-8 w-8 text-amber-600" />
               <p className="mt-3 text-sm text-slate-700">
-                {data.archived_at ? "Kỳ đã bị xóa nên không đánh giá được." : "Kỳ còn là Bản nháp. Công khai kỳ rồi mới đánh giá được."}
+                {data.archived_at
+                  ? "Kỳ đã bị xóa nên không đánh giá được."
+                  : data.is_closed
+                    ? "Kỳ đang bị khóa. Mở khóa rồi mới đánh giá được."
+                    : "Kỳ còn là Bản nháp. Công khai kỳ rồi mới đánh giá được."}
               </p>
               <Link
                 to={`/training/practice/${data.id}`}

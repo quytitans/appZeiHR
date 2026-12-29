@@ -14,6 +14,7 @@ import { ExamDueText } from "@/features/training/components/ExamDueText";
 import { ExamKindBadge } from "@/features/training/components/ExamKindBadge";
 import { ExamRetakeField } from "@/features/training/components/ExamRetakeField";
 import { ExamStatusBadge } from "@/features/training/components/ExamStatusBadge";
+import { SurveyClosedBadge, SurveyClosedNotice } from "@/features/training/components/SurveyLock";
 import { useCanManageTraining } from "@/features/training/useCanManageTraining";
 import { useSurveyActions } from "@/features/training/useSurveyActions";
 import { getErrorDetail } from "@/lib/errors";
@@ -236,6 +237,7 @@ function SurveyContent({ survey }: { survey: SurveyDetail }) {
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-slate-500">
             <span className="font-medium tabular-nums text-slate-600">{survey.code}</span>
             <ExamStatusBadge status={survey.status} />
+            {survey.is_closed && <SurveyClosedBadge />}
             {/* Dấu chấm ngăn các mục chữ để không dính vào nhau khi nằm cùng hàng */}
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <span className="flex items-center gap-1.5">
@@ -268,6 +270,11 @@ function SurveyContent({ survey }: { survey: SurveyDetail }) {
               items={[
                 { icon: "personnel", label: "Chọn người thi", onClick: () => actions.editCandidates(survey) },
                 { icon: "plus", label: "Thêm đề", onClick: () => actions.addExams(survey) },
+                {
+                  icon: survey.is_closed ? "unlock" : "lock",
+                  label: survey.is_closed ? "Mở khóa kỳ" : "Khóa kỳ",
+                  onClick: () => actions.toggleLock(survey),
+                },
                 { icon: "trash", label: "Xóa", danger: true, onClick: () => actions.remove(survey) },
               ]}
             />
@@ -275,6 +282,9 @@ function SurveyContent({ survey }: { survey: SurveyDetail }) {
         )}
       </div>
 
+      {survey.is_closed && !archived && (
+        <SurveyClosedNotice survey={survey} onUnlock={() => actions.toggleLock(survey)} />
+      )}
       {(archived || survey.is_locked) && (
         <div className="mb-4 flex items-start gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
           <Icon name="lock" className="mt-0.5 h-4 w-4 shrink-0" />

@@ -471,6 +471,7 @@ def survey_summaries(db: Session, surveys: Iterable[ExamSurvey]) -> list[SurveyS
             allow_retake=s.allow_retake,
             # Thực hành: đã có lượt chấm thì khóa tiêu chí, % đạt
             is_locked=s.id in attempted or bool(evaluations.get(s.id)),
+            is_closed=s.is_closed,
             created_at=s.created_at,
             created_by_name=display_name(s.created_by),
             archived_at=s.archived_at,

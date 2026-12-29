@@ -37,6 +37,7 @@ import {
   rangeText,
   readDateParam,
 } from "@/features/training/monthRange";
+import { SurveyClosedBadge, SurveyLockButton } from "@/features/training/components/SurveyLock";
 import { SurveyExamsModal } from "@/features/training/components/SurveyExamsModal";
 import { useSurveyActions } from "@/features/training/useSurveyActions";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -66,7 +67,7 @@ const isPractice = (survey: SurveySummary) => survey.kind === "practice";
 /** Kỳ thực hành có trang cấu hình riêng */
 export const surveyPath = (survey: Pick<SurveySummary, "id" | "kind">) =>
   survey.kind === "practice" ? `/training/practice/${survey.id}` : `/training/surveys/${survey.id}`;
-const canEvaluate = (survey: SurveySummary) => isPractice(survey) && survey.status === "published";
+const canEvaluate = (survey: SurveySummary) => isPractice(survey) && survey.status === "published" && !survey.is_closed;
 
 /** "2/3 đề sẵn sàng": đề đủ câu và đủ điểm mới được giao cho người thi. Kỳ thực hành: số tiêu chí */
 function ExamsText({ survey }: { survey: SurveySummary }) {
@@ -391,7 +392,7 @@ export function SurveyTable() {
                 <th className="w-24 px-3 py-3">Người thi</th>
                 <th className="w-32 px-3 py-3">Trạng thái</th>
                 <th className="w-28 px-3 py-3">Ngày tạo</th>
-                <th className="w-32 px-4 py-3 text-right">Thao tác</th>
+                <th className="w-44 px-4 py-3 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -439,7 +440,10 @@ export function SurveyTable() {
                     <PeopleText survey={survey} />
                   </td>
                   <td className="px-3 py-3">
-                    <ExamStatusBadge status={survey.status} />
+                    <span className="flex flex-wrap gap-1">
+                      <ExamStatusBadge status={survey.status} />
+                      {survey.is_closed && <SurveyClosedBadge />}
+                    </span>
                     {!isPractice(survey) && (
                       <span className="mt-1 block text-xs text-slate-500">
                         <ExamDueText exam={survey} />
@@ -459,6 +463,7 @@ export function SurveyTable() {
                         Đánh giá
                       </Button>
                     )}
+                    <SurveyLockButton survey={survey} onClick={() => actions.toggleLock(survey)} />
                     {rowActions(survey)
                       .filter((action) => action.label !== "Đánh giá")
                       .map((action) => (
@@ -515,6 +520,7 @@ export function SurveyTable() {
                       <span className="tabular-nums">{survey.code}</span>
                       {isPractice(survey) && <ExamKindBadge kind="practice" />}
                       <ExamStatusBadge status={survey.status} />
+                      {survey.is_closed && <SurveyClosedBadge />}
                       {!isPractice(survey) && <ExamDueText exam={survey} />}
                     </span>
                     {survey.categories.length > 0 && (
@@ -533,7 +539,12 @@ export function SurveyTable() {
                     </Button>
                   )}
                 </div>
-                <span className="shrink-0 pt-1">
+                <span className="flex shrink-0 items-center pt-1">
+                  <SurveyLockButton
+                    survey={survey}
+                    onClick={() => actions.toggleLock(survey)}
+                    className="flex h-10 w-10 items-center justify-center"
+                  />
                   <ActionMenu title={survey.name} items={rowActions(survey)} />
                 </span>
               </li>

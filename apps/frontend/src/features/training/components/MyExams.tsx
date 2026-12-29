@@ -7,9 +7,9 @@ import type { MyExam } from "@/types/exam";
 
 /** Bài còn phải làm: chưa thi lần nào hoặc đang làm dở. Đã có kết quả thì nằm ở MyHistory */
 export const isTodo = (exam: MyExam) => exam.in_progress || !exam.result;
-const isClosed = (exam: MyExam) => exam.is_overdue && !exam.in_progress;
+const isClosed = (exam: MyExam) => (exam.is_overdue || exam.is_closed) && !exam.in_progress;
 
-/** Làm dở trước, rồi hạn gần nhất, không hạn, cuối cùng là quá hạn */
+/** Làm dở trước, rồi hạn gần nhất, không hạn, cuối cùng là quá hạn / đang khóa */
 const order = (exam: MyExam) => `${exam.in_progress ? 0 : isClosed(exam) ? 2 : 1}${exam.due_date ?? "9999"}`;
 
 /** Các bài cần làm của tài khoản hiện tại, bấm cả thẻ để làm bài / làm tiếp */
@@ -42,9 +42,13 @@ export function MyExams({ exams }: { exams: MyExam[] }) {
             </span>
             <span className="mt-auto block pt-3">
               {closed ? (
-                <span className="flex min-h-[2.75rem] items-center justify-center gap-2 rounded-lg bg-red-100 text-sm font-medium text-red-700">
+                <span
+                  className={`flex min-h-[2.75rem] items-center justify-center gap-2 rounded-lg text-sm font-medium ${
+                    exam.is_overdue ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"
+                  }`}
+                >
                   <Icon name="lock" className="h-4 w-4" />
-                  Kỳ thi đã quá hạn
+                  {exam.is_overdue ? "Kỳ thi đã quá hạn" : "Kỳ thi đang khóa"}
                 </span>
               ) : (
                 <span

@@ -127,11 +127,13 @@ def _my_exam(
         "duration_minutes": survey.duration_minutes,
         "due_date": survey.due_date,
         "is_overdue": survey.is_overdue,
+        "is_closed": survey.is_closed,
         "allow_retake": survey.allow_retake,
         "in_progress": any(a.submitted_at is None for a in attempts),
         "result": service.result_out(best) if best else None,
         "attempt_count": len(attempts),
         "can_retake": service.can_retake(survey, attempts, assigned) and bool(ready),
+        "review_ends_retake": service.has_retake_right(survey, attempts, assigned) and bool(ready),
         "reviewed": service.is_reviewed(attempts),
     }
 
@@ -246,6 +248,8 @@ def start_exam(survey_id: int, db: Session = Depends(get_db), current_user: User
     attempts = service.attempts_of(db, survey_id, user_id)
     if not attempts and survey.is_overdue:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Kỳ khảo sát đã quá hạn")
+    if not attempts and survey.is_closed:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Kỳ khảo sát đang bị khóa, chưa thi được")
     assigned = _is_assigned(db, survey_id, current_user)
     if not attempts or service.can_retake(survey, attempts, assigned):
         if not assigned:
@@ -331,7 +335,7 @@ def review_exam(
         )
     assigned = _is_assigned(db, survey_id, current_user)
     ready = _ready_exams(db, [survey_id])[survey_id]
-    if not payload.confirm and service.can_retake(survey, attempts, assigned) and ready:
+    if not payload.confirm and service.has_retake_right(survey, attempts, assigned) and ready:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Kỳ này còn thi lại được. Xem lại bài thì sẽ không được thi lại nữa, cần xác nhận trước khi xem.",

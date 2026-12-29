@@ -33,7 +33,7 @@ const UPLOADER: Guide = {
 const ADMIN: Guide = {
   tab: "Quản trị",
   steps: [
-    { icon: "plus", title: "Tạo nhóm", text: "Bấm Thêm nhóm. Vào trong nhóm, bấm Danh mục để chia loại tài liệu." },
+    { icon: "plus", title: "Tạo nhóm", text: "Bấm Thêm nhóm. Vào trong nhóm, mở ô lọc danh mục để thêm, sửa, xóa danh mục." },
     { icon: "shield", title: "Phân quyền nhóm", text: "Chọn phòng ban, chức danh, Zei Level hoặc tài khoản được xem." },
     { icon: "personnel", title: "Giao người upload", text: "Bấm Phân quyền upload để chọn người được đưa tài liệu lên." },
     { icon: "history", title: "Cập nhật, lưu trữ", text: "Sửa, thay file, tạm khóa hoặc xóa tài liệu. Đã xóa thì nằm ở Lưu trữ, khôi phục được." },

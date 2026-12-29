@@ -41,7 +41,7 @@ export function ExamReviewPage() {
     enabled: !!token && Number.isInteger(examId),
     gcTime: 0,
   });
-  const mustConfirm = !!exam.data?.can_retake && !confirmed;
+  const mustConfirm = !!exam.data?.review_ends_retake && !confirmed;
   const canReview = !!exam.data?.result && !exam.data.in_progress && !mustConfirm;
   const review = useQuery({
     queryKey: ["my-exam-review", examId, attemptNo],

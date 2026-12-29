@@ -23,6 +23,7 @@ import { ManagedCategorySelect } from "@/components/ui/ManagedCategorySelect";
 import { formatDateTime } from "@/features/documents/format";
 import { ExamKindBadge } from "@/features/training/components/ExamKindBadge";
 import { ExamStatusBadge } from "@/features/training/components/ExamStatusBadge";
+import { SurveyClosedBadge, SurveyClosedNotice } from "@/features/training/components/SurveyLock";
 import { useCanManageTraining } from "@/features/training/useCanManageTraining";
 import { useSurveyActions } from "@/features/training/useSurveyActions";
 import { getErrorDetail } from "@/lib/errors";
@@ -245,7 +246,7 @@ function PracticeForm({ practice }: { practice?: PracticeDetail }) {
   }
 
   const passPoints = errors.pass ? null : (total * Number(pass)) / 100;
-  const canEvaluate = !!practice && practice.status === "published" && !archived;
+  const canEvaluate = !!practice && practice.status === "published" && !archived && !practice.is_closed;
   const criteriaLocked = locked || readOnly;
 
   return (
@@ -260,6 +261,7 @@ function PracticeForm({ practice }: { practice?: PracticeDetail }) {
               <span className="font-medium tabular-nums text-slate-600">{practice.code}</span>
               <ExamKindBadge kind="practice" />
               <ExamStatusBadge status={practice.status} />
+              {practice.is_closed && <SurveyClosedBadge />}
               <span>{practice.evaluation_count} lượt đánh giá</span>
               {practice.published_at && (
                 <>
@@ -302,6 +304,11 @@ function PracticeForm({ practice }: { practice?: PracticeDetail }) {
                     onClick: () => navigate(`/training/practice/${practice.id}/evaluate`),
                   },
                   { icon: "chart", label: "Xem kết quả", onClick: () => navigate("/training/results") },
+                  {
+                    icon: practice.is_closed ? "unlock" : "lock",
+                    label: practice.is_closed ? "Mở khóa kỳ" : "Khóa kỳ",
+                    onClick: () => actions.toggleLock(practice),
+                  },
                   { icon: "trash", label: "Xóa", danger: true, onClick: () => actions.remove(practice) },
                 ]}
               />
@@ -309,6 +316,9 @@ function PracticeForm({ practice }: { practice?: PracticeDetail }) {
           ))}
       </div>
 
+      {practice?.is_closed && !archived && (
+        <SurveyClosedNotice survey={practice} onUnlock={() => actions.toggleLock(practice)} />
+      )}
       {(archived || locked) && (
         <div className="mb-4 flex items-start gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
           <Icon name="lock" className="mt-0.5 h-4 w-4 shrink-0" />
@@ -349,7 +359,9 @@ function PracticeForm({ practice }: { practice?: PracticeDetail }) {
         </div>
         {practice && (
           <p className="mt-1 text-sm text-slate-500">
-            {practice.status === "published"
+            {practice.is_closed && practice.status === "published"
+              ? "Đang công khai nhưng đã khóa: mở khóa rồi mới đánh giá tiếp được."
+              : practice.status === "published"
               ? "Đang công khai: bấm Đánh giá để chấm từng người."
               : "Bản nháp: công khai rồi mới đánh giá được. Ngày công khai đầu tiên là ngày thực hiện ở Kết quả đánh giá."}
           </p>

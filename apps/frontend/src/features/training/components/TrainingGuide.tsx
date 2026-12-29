@@ -20,7 +20,7 @@ const MANAGER: Guide = {
   steps: [
     { icon: "question", title: "Soạn câu hỏi", text: "Thêm từng câu hoặc nhập từ Excel vào Ngân hàng câu hỏi." },
     { icon: "exam", title: "Tạo kỳ khảo sát", text: "Chọn số câu, tỉ lệ tự luận, người thi và hạn làm bài." },
-    { icon: "users", title: "Đặt điểm, công khai", text: "Đặt điểm cho mọi câu rồi chuyển kỳ sang Công khai để giao bài." },
+    { icon: "users", title: "Đặt điểm, công khai", text: "Đặt điểm cho mọi câu rồi chuyển kỳ sang Công khai để giao bài. Cần dừng thi thì bấm ổ khóa trên dòng của kỳ." },
     { icon: "chart", title: "Chấm, xem kết quả", text: "Chấm câu tự luận Đạt / Không đạt, lọc và xuất Excel." },
   ],
   notes: [

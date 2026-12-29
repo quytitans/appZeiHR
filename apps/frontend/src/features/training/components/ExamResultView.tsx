@@ -209,12 +209,15 @@ export function ExamResultView({ exam, result }: { exam: MyExamDetail; result: A
             {canReview && (
             <button
               type="button"
-              onClick={() => (exam.can_retake ? setDialog("review") : review(false))}
+              onClick={() => (exam.review_ends_retake ? setDialog("review") : review(false))}
               className={`${mainButton} ${exam.can_retake ? outline : solid}`}
             >
               <Icon name="eye" className="h-5 w-5" />
               Xem lại bài
             </button>
+            )}
+            {exam.is_closed && exam.review_ends_retake && (
+              <p className="mt-2 text-center text-xs text-slate-500">Kỳ thi đang khóa nên chưa thi lại được.</p>
             )}
             {exam.allow_retake && exam.reviewed && !exam.is_overdue && (
               <p className="mt-2 text-center text-xs text-slate-500">Bạn đã xem lại bài nên không thi lại được nữa.</p>

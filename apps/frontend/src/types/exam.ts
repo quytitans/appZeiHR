@@ -59,6 +59,8 @@ export interface SurveySummary {
   allow_retake: boolean;
   /** Đã có người làm bài: khóa số phút, % đạt, thi lại */
   is_locked: boolean;
+  /** Người quản lý đã khóa kỳ: không ai thi / thi lại được tới khi mở khóa, kết quả vẫn xem được */
+  is_closed: boolean;
   created_at: string;
   /** Ngoài System Admin và CEO, chỉ người tạo thấy kỳ. null = tài khoản đã xóa */
   created_by_name: string | null;
@@ -136,7 +138,7 @@ export interface AttemptResult {
 export interface MyExam
   extends Pick<
     SurveySummary,
-    "id" | "code" | "name" | "pass_percent" | "duration_minutes" | "due_date" | "is_overdue" | "allow_retake"
+    "id" | "code" | "name" | "pass_percent" | "duration_minutes" | "due_date" | "is_overdue" | "is_closed" | "allow_retake"
   > {
   kind: ExamKind;
   category: QuestionCategory | null;
@@ -153,6 +155,8 @@ export interface MyExam
   attempt_count: number;
   /** Bấm thi lại được ngay bây giờ */
   can_retake: boolean;
+  /** Xem lại bài là mất quyền thi lại: phải cảnh báo trước (kể cả khi kỳ đang tạm khóa) */
+  review_ends_retake: boolean;
   /** Đã xem lại bài kèm đáp án nên không thi lại được nữa */
   reviewed: boolean;
 }

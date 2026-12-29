@@ -141,6 +141,8 @@ class SurveySummaryOut(BaseModel):
     allow_retake: bool
     # Đã có người làm bài: không đổi số phút, % đạt, hạn, thi lại, trạng thái được nữa (vẫn thêm / bỏ người thi được)
     is_locked: bool
+    # Người quản lý đã khóa kỳ: không ai thi được tới khi mở khóa (khác is_locked = khóa cấu hình)
+    is_closed: bool = False
     created_at: datetime
     # Người tạo: ngoài System Admin và CEO, chỉ người này thấy kỳ. NULL = tài khoản đã xóa
     created_by_name: str | None = None

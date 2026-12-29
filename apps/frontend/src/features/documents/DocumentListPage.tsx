@@ -4,13 +4,16 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from "reac
 
 import { ACCESS_ADMIN_ROLES } from "@/api/access";
 import {
+  createGroupCategory,
   deleteDocument,
   deleteDocuments,
+  deleteGroupCategory,
   downloadDocument,
   getDocumentGroup,
   getUploadConfig,
   listDocuments,
   listGroupCategories,
+  renameGroupCategory,
   updateDocument,
 } from "@/api/documents";
 import { PageShell } from "@/components/layout/PageShell";
@@ -21,9 +24,9 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { FilterButton, filterPanelClass } from "@/components/ui/FilterButton";
 import { HighlightText } from "@/components/ui/HighlightText";
 import { Icon } from "@/components/ui/Icon";
+import { ManagedCategorySelect } from "@/components/ui/ManagedCategorySelect";
 import { Pagination } from "@/components/ui/Pagination";
 import { checkboxClass, SelectAllCheckbox } from "@/components/ui/SelectAllCheckbox";
-import { DocumentCategoryManagerModal } from "@/features/documents/components/DocumentCategoryManagerModal";
 import {
   BulkDocumentAccessModal,
   DocumentAccessModal,
@@ -213,7 +216,6 @@ export function DocumentListPage() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState<IssuedDocument[] | null>(null);
   const [previewing, setPreviewing] = useState<PreviewTarget | null>(null);
-  const [showCategories, setShowCategories] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [draft, setDraft] = useState<DocumentDraft | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
@@ -615,24 +617,12 @@ export function DocumentListPage() {
             </p>
           </div>
           <div className="flex shrink-0 gap-2">
-            {isAdmin && (
-              <Button type="button" variant="secondary" className="hidden sm:inline-flex" onClick={() => setShowCategories(true)}>
-                <Icon name="folder" className="h-4 w-4" />
-                Danh mục
-              </Button>
-            )}
             {uploadConfig?.can_upload && (
               <Button type="button" onClick={() => navigate(`/documents/${groupId}/upload`)}>
                 <Icon name="upload" className="h-4 w-4" />
                 Upload<span className="-ml-1 hidden sm:inline">tài liệu</span>
               </Button>
             )}
-            <ActionMenu
-              variant="outline"
-              className="sm:hidden"
-              title={groupName}
-              items={[isAdmin && { icon: "folder", label: "Quản lý danh mục", onClick: () => setShowCategories(true) }]}
-            />
           </div>
         </div>
 
@@ -674,19 +664,25 @@ export function DocumentListPage() {
             />
             </div>
             <div className={filterPanelClass(showFilters)}>
-            <select
-              value={categoryId ?? ""}
-              aria-label="Lọc theo danh mục"
-              onChange={(e) => updateParams({ category_id: e.target.value || undefined, page: undefined })}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 sm:w-56"
-            >
-              <option value="">Tất cả danh mục</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.document_count})
-                </option>
-              ))}
-            </select>
+            {/* Danh mục: lọc, và admin thêm / đổi tên / xóa ngay trong danh sách này (user chốt) */}
+            <ManagedCategorySelect
+              allLabel="Tất cả danh mục"
+              ariaLabel="Lọc theo danh mục"
+              value={categoryId ? String(categoryId) : ""}
+              onChange={(id) => updateParams({ category_id: id || undefined, page: undefined })}
+              canManage={isAdmin}
+              queryKey={["document-categories", groupId]}
+              invalidateKeys={[["documents"]]}
+              load={() => listGroupCategories(groupId)}
+              getCount={(category) => category.document_count}
+              create={(name) => createGroupCategory(groupId, name)}
+              rename={(id, name) => renameGroupCategory(groupId, id, name)}
+              remove={(id) => deleteGroupCategory(groupId, id)}
+              itemLabel="tài liệu"
+              emptyDeleteNote="Tài liệu trong Lưu trữ thuộc danh mục này (nếu có) cũng chuyển sang “Khác”."
+              className="max-sm:col-span-2 sm:w-56"
+              buttonClassName="py-1.5 max-sm:h-10"
+            />
             {/* Mobile không có header bảng để bấm -> chọn sắp xếp qua dropdown */}
             <select
               value={`${sortBy}:${sortDir}`}
@@ -1079,9 +1075,6 @@ export function DocumentListPage() {
         />
       )}
 
-      {showCategories && (
-        <DocumentCategoryManagerModal groupId={groupId} groupName={groupName} onClose={() => setShowCategories(false)} />
-      )}
 
       {/* Đang gửi file thay thế lên Google Drive: phủ màn hình như lúc upload, không cho rời trang */}
       {saveMutation.isPending && saveMutation.variables?.newFile && (

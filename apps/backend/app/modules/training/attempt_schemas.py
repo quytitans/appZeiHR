@@ -61,6 +61,8 @@ class MyExamOut(BaseModel):
     due_date: date | None
     # Đã qua hạn, không bắt đầu được nữa (đang làm dở thì vẫn làm nốt)
     is_overdue: bool
+    # Người quản lý đang khóa kỳ: không bắt đầu / thi lại được, đang làm dở thì vẫn làm nốt
+    is_closed: bool = False
     allow_retake: bool
     # Đã bấm bắt đầu, chưa nộp
     in_progress: bool = False
@@ -69,6 +71,8 @@ class MyExamOut(BaseModel):
     attempt_count: int = 0
     # Bấm thi lại được ngay bây giờ (đề cho thi lại, còn hạn, chưa xem lại bài...)
     can_retake: bool = False
+    # Xem lại bài là mất quyền thi lại nên phải cảnh báo trước (kể cả khi kỳ đang tạm khóa, vì có thể được mở lại)
+    review_ends_retake: bool = False
     # Đã xem lại bài kèm đáp án đúng nên không thi lại được nữa
     reviewed: bool = False
 

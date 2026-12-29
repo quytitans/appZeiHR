@@ -23,6 +23,8 @@ const smallInput =
  * Ô chọn danh mục có thêm / đổi tên / xóa NGAY TRONG danh sách xổ xuống (không cần popup quản lý riêng).
  * Dữ liệu tự tải qua `load`, mọi thay đổi làm mới `queryKey` + `invalidateKeys`. Xóa danh mục -> mục bên trong chuyển
  * về "Khác"; đang chọn đúng danh mục bị xóa thì tự chọn "Khác".
+ * Dùng làm BỘ LỌC: truyền `allLabel` (mục đầu "Tất cả danh mục", value ""). Khi đó thêm danh mục không tự chọn, xóa danh
+ * mục đang lọc thì về "Tất cả". Người không có quyền sửa: `canManage={false}`, chỉ còn danh sách để chọn.
  */
 export function ManagedCategorySelect<T extends SelectableCategory>({
   id,
@@ -38,6 +40,12 @@ export function ManagedCategorySelect<T extends SelectableCategory>({
   itemLabel,
   placeholder = "Chọn danh mục",
   invalid,
+  allLabel,
+  canManage = true,
+  emptyDeleteNote,
+  ariaLabel,
+  className = "",
+  buttonClassName = "py-2.5",
 }: {
   id?: string;
   /** id danh mục đang chọn, "" = chưa chọn */
@@ -54,6 +62,13 @@ export function ManagedCategorySelect<T extends SelectableCategory>({
   itemLabel: string;
   placeholder?: string;
   invalid?: boolean;
+  allLabel?: string;
+  canManage?: boolean;
+  /** Câu thêm vào hộp xác nhận xóa, vd nói về mục đang nằm trong Lưu trữ */
+  emptyDeleteNote?: string;
+  ariaLabel?: string;
+  className?: string;
+  buttonClassName?: string;
 }) {
   const queryClient = useQueryClient();
   const { data: categories = [], isLoading, isError } = useQuery({ queryKey, queryFn: load });
@@ -91,8 +106,12 @@ export function ManagedCategorySelect<T extends SelectableCategory>({
     mutationFn: (name: string) => create(name),
     onSuccess: async (category) => {
       await refresh();
-      onChange(String(category.id));
       toast.success(`Đã thêm danh mục “${category.name}”`);
+      if (allLabel) {
+        setNewName(""); // đang là bộ lọc: để mở cho thêm tiếp, không lọc theo danh mục còn trống
+        return;
+      }
+      onChange(String(category.id));
       close();
       buttonRef.current?.focus();
     },
@@ -112,7 +131,7 @@ export function ManagedCategorySelect<T extends SelectableCategory>({
     onSuccess: async (result, category) => {
       await refresh();
       if (String(category.id) === value) {
-        const fallback = queryClient.getQueryData<T[]>(queryKey)?.find((c) => c.is_default);
+        const fallback = allLabel ? undefined : queryClient.getQueryData<T[]>(queryKey)?.find((c) => c.is_default);
         onChange(fallback ? String(fallback.id) : "");
       }
       toast.success(
@@ -151,7 +170,7 @@ export function ManagedCategorySelect<T extends SelectableCategory>({
   }
 
   return (
-    <div ref={rootRef} className="relative" onKeyDown={onKeyDown}>
+    <div ref={rootRef} className={`relative ${className}`} onKeyDown={onKeyDown}>
       <button
         ref={buttonRef}
         id={id}
@@ -159,15 +178,16 @@ export function ManagedCategorySelect<T extends SelectableCategory>({
         onClick={() => (open ? close() : setOpen(true))}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-label={ariaLabel && `${ariaLabel}: ${selected?.name ?? allLabel ?? placeholder}`}
         aria-invalid={invalid}
-        className={`flex w-full items-center justify-between gap-2 rounded-lg border bg-white px-3 py-2.5 text-left text-sm focus:outline-none focus:ring-2 ${
+        className={`flex w-full items-center justify-between gap-2 rounded-lg border bg-white px-3 text-left text-sm focus:outline-none focus:ring-2 ${buttonClassName} ${
           invalid
             ? "border-red-400 focus:border-red-500 focus:ring-red-500/30"
             : "border-slate-300 focus:border-brand-500 focus:ring-brand-500/30"
         }`}
       >
-        <span className={`truncate ${selected ? "text-slate-900" : "text-slate-400"}`}>
-          {selected?.name ?? (isLoading ? "Đang tải..." : placeholder)}
+        <span className={`truncate ${selected || allLabel ? "text-slate-900" : "text-slate-400"}`}>
+          {selected?.name ?? allLabel ?? (isLoading ? "Đang tải..." : placeholder)}
         </span>
         <Icon
           name="chevron-right"
@@ -177,8 +197,26 @@ export function ManagedCategorySelect<T extends SelectableCategory>({
       {isError && <p className="mt-1 text-xs text-red-600">Không tải được danh mục. Vui lòng tải lại trang.</p>}
 
       {open && (
-        <div className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+        <div className="absolute left-0 right-0 top-full z-20 mt-1 sm:right-auto sm:w-max sm:min-w-full sm:max-w-sm overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
           <ul role="listbox" aria-label="Danh mục" className="max-h-72 overflow-y-auto py-1">
+            {allLabel && (
+              <li className={value ? "hover:bg-slate-50" : "bg-brand-50"}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={!value}
+                  onClick={() => {
+                    onChange("");
+                    close();
+                    buttonRef.current?.focus();
+                  }}
+                  className="flex min-h-[2.5rem] w-full items-center gap-2 px-3 text-left text-sm focus:outline-none focus-visible:bg-brand-50"
+                >
+                  <Icon name="check" className={`h-4 w-4 shrink-0 text-brand-700 ${value ? "invisible" : ""}`} />
+                  <span className={value ? "text-slate-800" : "font-medium text-brand-800"}>{allLabel}</span>
+                </button>
+              </li>
+            )}
             {categories.map((category) => {
               const isSelected = String(category.id) === value;
               const count = getCount?.(category);
@@ -234,13 +272,13 @@ export function ManagedCategorySelect<T extends SelectableCategory>({
                     className="flex min-h-[2.5rem] min-w-0 flex-1 items-center gap-2 px-3 text-left text-sm focus:outline-none focus-visible:bg-brand-50"
                   >
                     <Icon name="check" className={`h-4 w-4 shrink-0 text-brand-700 ${isSelected ? "" : "invisible"}`} />
-                    <span className={`truncate ${isSelected ? "font-medium text-brand-800" : "text-slate-800"}`}>
+                    <span title={category.name} className={`truncate ${isSelected ? "font-medium text-brand-800" : "text-slate-800"}`}>
                       {category.name}
                     </span>
                     {count !== undefined && <span className="shrink-0 text-xs text-slate-400">{count}</span>}
-                    {category.is_default && <span className="shrink-0 text-xs text-slate-400">· mặc định</span>}
+                    {category.is_default && canManage && <span className="shrink-0 text-xs text-slate-400">· mặc định</span>}
                   </button>
-                  {!category.is_default && (
+                  {!category.is_default && canManage && (
                     <>
                       <button
                         type="button"
@@ -268,6 +306,7 @@ export function ManagedCategorySelect<T extends SelectableCategory>({
               );
             })}
           </ul>
+          {canManage && (
           <form onSubmit={submitNew} className="flex items-center gap-1 border-t border-slate-100 bg-slate-50/60 p-2">
             <input
               value={newName}
@@ -286,6 +325,7 @@ export function ManagedCategorySelect<T extends SelectableCategory>({
               {createMutation.isPending ? "Đang thêm..." : "Thêm"}
             </button>
           </form>
+          )}
         </div>
       )}
 
@@ -294,9 +334,9 @@ export function ManagedCategorySelect<T extends SelectableCategory>({
           tone="danger"
           title={`Xóa danh mục “${deleting.name}”?`}
           message={
-            getCount && getCount(deleting) > 0
+            (getCount && getCount(deleting) > 0
               ? `${getCount(deleting)} ${itemLabel} trong danh mục này sẽ chuyển sang “Khác”.`
-              : `Danh mục chưa có ${itemLabel} nào.`
+              : `Danh mục chưa có ${itemLabel} nào.`) + (emptyDeleteNote ? ` ${emptyDeleteNote}` : "")
           }
           confirmLabel="Xóa"
           loading={removeMutation.isPending}
