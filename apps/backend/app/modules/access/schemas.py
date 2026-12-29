@@ -1,20 +1,24 @@
 from pydantic import BaseModel
 
+from app.models.personnel import PositionLevel
+
 
 class AccessRule(BaseModel):
-    """Phân quyền xem 1 đối tượng. Cả 3 danh sách rỗng = tất cả được xem.
+    """Phân quyền xem 1 đối tượng. Cả 4 danh sách rỗng = tất cả được xem.
 
     is_blocked=True ghi đè các danh sách trên: không ai xem được trừ ACCESS_ADMIN_ROLES."""
 
     position_ids: list[int] = []
     user_ids: list[int] = []
     department_ids: list[int] = []
+    levels: list[PositionLevel] = []  # Zei Level của chức danh đang giữ
     is_blocked: bool = False
 
 
 class AccessPositionOption(BaseModel):
     id: int
     title: str
+    level: PositionLevel  # để popup tick sẵn chức danh thuộc Zei Level đang chọn
 
 
 class AccessDepartmentOption(BaseModel):
@@ -27,8 +31,9 @@ class AccessAccountOption(BaseModel):
     username: str
     full_name: str | None
     position_title: str | None
-    # Để popup tick sẵn người được quyền nhờ phòng ban / chức danh đang chọn
+    # Để popup tick sẵn người được quyền nhờ phòng ban / chức danh / Zei Level đang chọn
     position_id: int | None
+    position_level: PositionLevel | None
     department_id: int | None
 
 
@@ -69,6 +74,7 @@ class OverviewDocumentItem(BaseModel):
     position_ids: list[int]
     user_ids: list[int]
     department_ids: list[int]
+    levels: list[PositionLevel]
     is_locked: bool
     lock_reason: str | None
     locked_by_name: str | None

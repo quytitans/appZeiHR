@@ -1,13 +1,14 @@
-"""Phân quyền xem các chức năng chính ở trang chủ (theo phòng ban / chức danh / tài khoản).
+"""Phân quyền xem các chức năng chính ở trang chủ (theo phòng ban / chức danh / Zei Level / tài khoản).
 
 Chức năng chính là cấu hình tĩnh (mã trong MODULE_KEYS, khớp apps/frontend/src/config/modules.ts)
 nên không có bảng riêng - các bảng nối dùng thẳng mã chức năng. Không có dòng nào cho 1 mã =
 mặc định, tất cả được xem. Quy tắc chung: xem app/common/access.py.
 """
 
-from sqlalchemy import Column, ForeignKey, String, Table
+from sqlalchemy import Column, Enum, ForeignKey, String, Table
 
 from app.db.base_class import Base
+from app.models.personnel import PositionLevel
 
 module_access_positions = Table(
     "module_access_positions",
@@ -28,6 +29,14 @@ module_access_departments = Table(
     Base.metadata,
     Column("module_key", String(50), primary_key=True),
     Column("department_id", ForeignKey("departments.id", ondelete="CASCADE"), primary_key=True),
+)
+
+# Zei Level của chức danh đang giữ (danh sách cố định nên lưu thẳng giá trị)
+module_access_levels = Table(
+    "module_access_levels",
+    Base.metadata,
+    Column("module_key", String(50), primary_key=True),
+    Column("level", Enum(PositionLevel), primary_key=True),
 )
 
 # Chặn hoàn toàn 1 chức năng với mọi vai trò trừ ACCESS_ADMIN_ROLES, bất kể phòng ban/chức danh/tài khoản

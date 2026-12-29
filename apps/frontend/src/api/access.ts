@@ -1,25 +1,36 @@
 import { apiClient } from "@/api/client";
+import type { PositionLevel } from "@/types/personnel";
 
 /**
- * Phân quyền xem 1 đối tượng. Cả 3 danh sách rỗng = tất cả được xem (xem CLAUDE.md).
+ * Phân quyền xem 1 đối tượng. Cả 4 danh sách rỗng = tất cả được xem (xem CLAUDE.md).
  * is_blocked=true ghi đè các danh sách: không ai xem được trừ ACCESS_ADMIN_ROLES.
  */
 export interface AccessRule {
   position_ids: number[];
   user_ids: number[];
   department_ids: number[];
+  /** Zei Level của chức danh đang giữ */
+  levels: PositionLevel[];
   is_blocked: boolean;
 }
 
+/** Phần "chọn ai" của 1 quy tắc, không gồm Chặn tất cả */
+export type AccessTargets = Omit<AccessRule, "is_blocked">;
+
+/** Có chọn ai không (rỗng = mặc định của danh sách trống) */
+export const hasTargets = (rule: AccessTargets) =>
+  rule.position_ids.length + rule.user_ids.length + rule.department_ids.length + rule.levels.length > 0;
+
 export interface AccessOptions {
   departments: { id: number; name: string }[];
-  positions: { id: number; title: string }[];
+  positions: { id: number; title: string; level: PositionLevel }[];
   accounts: {
     id: number;
     username: string;
     full_name: string | null;
     position_title: string | null;
     position_id: number | null;
+    position_level: PositionLevel | null;
     department_id: number | null;
   }[];
 }
@@ -72,6 +83,7 @@ export interface AccessOverview {
     position_ids: number[];
     user_ids: number[];
     department_ids: number[];
+    levels: PositionLevel[];
     is_locked: boolean;
     lock_reason: string | null;
     locked_by_name: string | null;

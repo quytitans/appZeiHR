@@ -1,5 +1,6 @@
 import axios from "axios";
 
+import type { PositionLevel } from "@/types/personnel";
 import type { AccessOptions, AccessRule } from "@/api/access";
 import { apiClient } from "@/api/client";
 import type {
@@ -313,6 +314,7 @@ export async function bulkUpdateDocumentAccess(payload: {
   position_ids: number[];
   user_ids: number[];
   department_ids: number[];
+  levels: PositionLevel[];
   mode: "replace" | "add";
 }): Promise<BulkResult> {
   const { data } = await apiClient.post<BulkResult>("/documents/bulk-access", payload);

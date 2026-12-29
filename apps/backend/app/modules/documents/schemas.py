@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.document import DocumentStatus
+from app.models.personnel import PositionLevel
 
 
 class DocumentCategoryOut(BaseModel):
@@ -214,6 +215,7 @@ class DocumentBulkAccessIn(BaseModel):
     position_ids: list[int] = Field(default_factory=list)
     user_ids: list[int] = Field(default_factory=list)
     department_ids: list[int] = Field(default_factory=list)
+    levels: list[PositionLevel] = Field(default_factory=list)
     mode: Literal["replace", "add"] = "replace"
 
 

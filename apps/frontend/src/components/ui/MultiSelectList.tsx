@@ -3,8 +3,8 @@ import { useMemo, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { normalizeText as normalize } from "@/lib/text";
 
-export interface MultiSelectOption {
-  id: number;
+export interface MultiSelectOption<T extends number | string = number> {
+  id: T;
   label: string;
   hint?: string;
   /** Luôn hiện tick và không bỏ được ở đây (vd đã được quyền theo phòng ban) - ghi lý do */
@@ -12,8 +12,9 @@ export interface MultiSelectOption {
 }
 
 /** Danh sách checkbox chọn nhiều, có ô lọc không dấu. */
-export function MultiSelectList({
+export function MultiSelectList<T extends number | string>({
   title,
+  bare = false,
   options,
   selected,
   onChange,
@@ -22,9 +23,11 @@ export function MultiSelectList({
   countText = `Đã chọn ${selected.size}`,
 }: {
   title: string;
-  options: MultiSelectOption[];
-  selected: Set<number>;
-  onChange: (next: Set<number>) => void;
+  /** Không vẽ khung và tiêu đề - nơi gọi tự có khung riêng (vd cột có tab) */
+  bare?: boolean;
+  options: MultiSelectOption<T>[];
+  selected: Set<T>;
+  onChange: (next: Set<T>) => void;
   placeholder: string;
   className?: string;
   countText?: string;
@@ -37,7 +40,7 @@ export function MultiSelectList({
     return options.filter((o) => normalize(`${o.label} ${o.hint ?? ""}`).includes(q));
   }, [options, filter]);
 
-  function toggle(id: number) {
+  function toggle(id: T) {
     const next = new Set(selected);
     if (next.has(id)) next.delete(id);
     else next.add(id);
@@ -45,11 +48,13 @@ export function MultiSelectList({
   }
 
   return (
-    <div className={`flex min-h-0 min-w-0 flex-col rounded-xl border border-slate-200 ${className}`}>
-      <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2">
-        <p className="text-sm font-semibold text-slate-900">{title}</p>
-        <span className="text-xs text-slate-400">{countText}</span>
-      </div>
+    <div className={`flex min-h-0 min-w-0 flex-col ${bare ? "" : "rounded-xl border border-slate-200"} ${className}`}>
+      {!bare && (
+        <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2">
+          <p className="text-sm font-semibold text-slate-900">{title}</p>
+          <span className="text-xs text-slate-400">{countText}</span>
+        </div>
+      )}
       <div className="border-b border-slate-100 p-2">
         <div className="relative">
           <Icon
@@ -60,6 +65,7 @@ export function MultiSelectList({
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder={placeholder}
+            aria-label={`Lọc ${title}`}
             className="w-full rounded-lg border border-slate-300 py-1.5 pl-8 pr-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
           />
         </div>

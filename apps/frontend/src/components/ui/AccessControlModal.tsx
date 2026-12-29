@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import { ACCESS_OVERVIEW_KEY, getAccessOptions, type AccessOptions, type AccessRule } from "@/api/access";
+import { ACCESS_OVERVIEW_KEY, getAccessOptions, hasTargets, type AccessOptions, type AccessRule, type AccessTargets } from "@/api/access";
 import { AccessPickers, NO_SELECTION, isEmptySelection, selectionIds, selectionOf, type AccessSelection } from "@/components/ui/AccessPickers";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { getErrorDetail } from "@/lib/errors";
+import { POSITION_LEVEL_LABELS } from "@/types/personnel";
 
 interface AccessControlModalProps {
   /** Tên đối tượng hiển thị trên tiêu đề, vd "Kế toán", "Hồ sơ nhân sự" */
@@ -41,20 +42,16 @@ interface AccessControlModalProps {
 
 const EMPTY_RULE: AccessRule = { ...selectionIds(NO_SELECTION), is_blocked: false };
 
-const sameIds = (a: Iterable<number>, b: Iterable<number>) => {
-  const x = [...a].sort((m, n) => m - n);
-  const y = [...b].sort((m, n) => m - n);
-  return x.length === y.length && x.every((v, i) => v === y[i]);
-};
-
-type RuleIds = Omit<AccessRule, "is_blocked">;
-const sameRule = (a: RuleIds, b: RuleIds) =>
-  sameIds(a.position_ids, b.position_ids) && sameIds(a.user_ids, b.user_ids) && sameIds(a.department_ids, b.department_ids);
-const hasItems = (rule: RuleIds) => rule.position_ids.length + rule.user_ids.length + rule.department_ids.length > 0;
+const sameItems = <T,>(a: T[], b: T[]) => a.length === b.length && a.every((v) => b.includes(v));
+const sameRule = (a: AccessTargets, b: AccessTargets) =>
+  sameItems(a.position_ids, b.position_ids) &&
+  sameItems(a.user_ids, b.user_ids) &&
+  sameItems(a.department_ids, b.department_ids) &&
+  sameItems(a.levels, b.levels);
 
 /**
  * Popup "Phân quyền" dùng chung - mẫu ở CLAUDE.md mục "Phân quyền xem theo phòng ban / chức danh /
- * tài khoản". Người dùng xem được khi phòng ban HOẶC chức danh HOẶC tài khoản của họ được chọn; không chọn gì =
+ * Zei Level / tài khoản". Người dùng xem được khi phòng ban HOẶC chức danh HOẶC Zei Level HOẶC tài khoản của họ được chọn; không chọn gì =
  * tất cả được xem; Reset đưa về trạng thái đó (lưu ngay sau khi xác nhận).
  */
 export function AccessControlModal({
@@ -87,7 +84,7 @@ export function AccessControlModal({
     queryFn: loadDefault ?? (async () => EMPTY_RULE),
   });
   const defaultRule = defaultQuery.data ?? EMPTY_RULE;
-  const defaultHasItems = hasItems(defaultRule);
+  const defaultHasItems = hasTargets(defaultRule);
   const isBlocked = !!accessQuery.data?.is_blocked;
 
   useEffect(() => {
@@ -114,6 +111,7 @@ export function AccessControlModal({
   const defaultNames = [
     ...defaultRule.department_ids.map((id) => optionsQuery.data?.departments.find((d) => d.id === id)?.name ?? `phòng ban #${id}`),
     ...defaultRule.position_ids.map((id) => optionsQuery.data?.positions.find((p) => p.id === id)?.title ?? `chức danh #${id}`),
+    ...defaultRule.levels.map((level) => `Zei Level ${POSITION_LEVEL_LABELS[level]}`),
     ...defaultRule.user_ids.map((id) => {
       const a = optionsQuery.data?.accounts.find((acc) => acc.id === id);
       return a ? (a.full_name || a.username) : `tài khoản #${id}`;
@@ -128,7 +126,7 @@ export function AccessControlModal({
     sameRule(accessQuery.data, defaultRule);
   const selectionIsDefault = sameRule(selectionIds(selection), defaultRule);
   const nothingSelected = isEmptySelection(selection);
-  const savedRestricted = !!accessQuery.data && hasItems(accessQuery.data);
+  const savedRestricted = !!accessQuery.data && hasTargets(accessQuery.data);
 
   return (
     <>
@@ -182,7 +180,7 @@ export function AccessControlModal({
             <Icon name="lock" className="mt-0.5 h-4 w-4 shrink-0" />
             <p>
               Đang <strong>chặn hoàn toàn</strong> - không ai {action} được trừ Quản trị hệ thống, bất kể phòng ban/chức
-              danh/tài khoản chọn bên dưới. Bấm "Đang chặn tất cả" ở góc dưới để bỏ chặn.
+              danh/Zei Level/tài khoản chọn bên dưới. Bấm "Đang chặn tất cả" ở góc dưới để bỏ chặn.
             </p>
           </div>
         ) : (
@@ -195,7 +193,7 @@ export function AccessControlModal({
                   : `Chưa giới hạn: tất cả mọi người đều ${action} được.`)
                 : selectionIsDefault && defaultHasItems
                   ? `Mặc định: ${defaultSummary}.`
-                  : restrictedText ?? `Ai thuộc phòng ban, HOẶC có chức danh, HOẶC là tài khoản được chọn dưới đây thì ${action} được - chọn càng nhiều càng nhiều người ${action} được. Quản trị hệ thống luôn ${action} được.`}
+                  : restrictedText ?? `Ai thuộc phòng ban, HOẶC có chức danh / Zei Level, HOẶC là tài khoản được chọn dưới đây thì ${action} được - chọn càng nhiều càng nhiều người ${action} được. Quản trị hệ thống luôn ${action} được.`}
               {note && <p className="mt-1">{note}</p>}
             </div>
           </div>
@@ -219,7 +217,7 @@ export function AccessControlModal({
           message={
             <>
               Phân quyền của <strong className="text-slate-700">{subjectName}</strong> sẽ trở về mặc định
-              {savedRestricted && !defaultHasItems ? " (bỏ hết phòng ban, chức danh và tài khoản đã chọn)" : ""}:{" "}
+              {savedRestricted && !defaultHasItems ? " (bỏ hết phòng ban, chức danh, Zei Level và tài khoản đã chọn)" : ""}:{" "}
               <span className="font-medium text-brand-700">{defaultSummary}</span>.
             </>
           }
@@ -242,13 +240,13 @@ export function AccessControlModal({
             isBlocked ? (
               <>
                 <strong className="text-slate-700">{subjectName}</strong> sẽ áp dụng lại theo phân quyền phòng ban/chức
-                danh/tài khoản bên dưới (hoặc {adminOnlyByDefault ? `chỉ Quản trị hệ thống ${action} được` : `tất cả được ${action}`} nếu chưa chọn gì).
+                danh/Zei Level/tài khoản bên dưới (hoặc {adminOnlyByDefault ? `chỉ Quản trị hệ thống ${action} được` : `tất cả được ${action}`} nếu chưa chọn gì).
               </>
             ) : (
               <>
                 <strong className="text-slate-700">{subjectName}</strong> sẽ bị chặn với{" "}
                 <span className="font-medium text-red-700">tất cả mọi người trừ Quản trị hệ thống</span>, bất kể
-                phòng ban/chức danh/tài khoản đã chọn.
+                phòng ban/chức danh/Zei Level/tài khoản đã chọn.
               </>
             )
           }

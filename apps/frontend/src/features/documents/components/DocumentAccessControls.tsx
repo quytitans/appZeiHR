@@ -29,14 +29,14 @@ export type DocumentRef = Pick<IssuedDocument, "id" | "title">;
 /*
  * Phân quyền xem & khóa từng tài liệu bên trong 1 nhóm nghiệp vụ. Chỉ System Admin và người upload tài
  * liệu đó thấy các nút này (doc.can_manage). Quy tắc nằm ở backend (documents/router.py):
- * - Danh sách trống = theo nhóm; có chọn = phải xem được nhóm VÀ thuộc phòng ban HOẶC có chức danh HOẶC tài khoản được chọn.
+ * - Danh sách trống = theo nhóm; có chọn = phải xem được nhóm VÀ thuộc phòng ban HOẶC có chức danh / Zei Level HOẶC tài khoản được chọn.
  * - Khóa: vẫn hiện tên trong danh sách nhưng không xem trước / tải / chia sẻ được.
  */
 
 const OPTIONS_KEY = ["document-access-options"];
 const DEFAULT_TEXT = "ai xem được nhóm thì xem được tài liệu này";
 const RESTRICTED_TEXT =
-  "Chỉ người xem được nhóm và thuộc phòng ban, HOẶC có chức danh, HOẶC là tài khoản được chọn dưới đây mới xem được tài liệu này. Quản trị hệ thống và người upload luôn xem được.";
+  "Chỉ người xem được nhóm và thuộc phòng ban, HOẶC có chức danh / Zei Level, HOẶC là tài khoản được chọn dưới đây mới xem được tài liệu này. Quản trị hệ thống và người upload luôn xem được.";
 
 /** Làm mới mọi nơi có hiển thị tài liệu (danh sách, số lượng, ghim / xem gần đây, link chia sẻ) */
 function useRefreshDocuments() {
@@ -140,8 +140,8 @@ export function BulkDocumentAccessModal({
   const summary =
     mode === "add"
       ? nothingSelected
-        ? "Chọn phòng ban / chức danh / tài khoản để thêm vào danh sách xem của từng tài liệu."
-        : "Các phòng ban / chức danh / tài khoản được chọn sẽ được THÊM vào danh sách xem hiện có của từng tài liệu."
+        ? "Chọn phòng ban / chức danh / Zei Level / tài khoản để thêm vào danh sách xem của từng tài liệu."
+        : "Các phòng ban / chức danh / Zei Level / tài khoản được chọn sẽ được THÊM vào danh sách xem hiện có của từng tài liệu."
       : nothingSelected
         ? `Không chọn ai: ${docs.length} tài liệu sẽ về mặc định - ${DEFAULT_TEXT}.`
         : `Danh sách xem của ${docs.length} tài liệu sẽ bị GHI ĐÈ bằng lựa chọn dưới đây (vẫn phải xem được nhóm).`;

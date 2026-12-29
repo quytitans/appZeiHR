@@ -32,6 +32,7 @@ from app.models.document import (
     DocumentCategory,
     DocumentGroup,
     IssuedDocument,
+    IssuedDocumentLevel,
     document_favorites,
     document_restricted_clause,
     document_views,
@@ -91,7 +92,7 @@ SORTABLE_FIELDS = {
 
 
 def can_view_group(group: DocumentGroup, user: User) -> bool:
-    """Quy tắc chung ở app/common/access.py (phòng ban HOẶC chức danh HOẶC tài khoản; trống = tất cả)."""
+    """Quy tắc chung ở app/common/access.py (phòng ban HOẶC chức danh HOẶC Zei Level HOẶC tài khoản; trống = tất cả)."""
     return user_can_view(user, AccessLists.of(group), group.is_blocked)
 
 
@@ -104,7 +105,7 @@ def _can_view_origin(group: DocumentGroup | None, user: User) -> bool:
 
 # ---------- Phân quyền từng tài liệu (bên trong nhóm) ----------
 # Thứ tự: admin -> quyền nhóm -> danh sách riêng của tài liệu (trống = theo nhóm; có chọn = thu hẹp, quy
-# tắc phòng ban HOẶC chức danh HOẶC tài khoản như mọi chỗ khác). Người upload luôn xem được tài liệu của mình (nếu còn
+# tắc phòng ban HOẶC chức danh HOẶC Zei Level HOẶC tài khoản như mọi chỗ khác). Người upload luôn xem được tài liệu của mình (nếu còn
 # xem được nhóm). Khóa tạm thời không ẩn tài liệu, chỉ chặn mở (can_open_document).
 
 
@@ -136,6 +137,7 @@ def document_visible_clause(user: User):
         for column, value in (
             (issued_document_positions.c.position_id, employee.position_id),
             (issued_document_departments.c.department_id, employee.department_id),
+            (IssuedDocumentLevel.__table__.c.level, employee.position.level if employee.position else None),
         ):
             if value is not None:
                 conditions.append(
@@ -1003,6 +1005,7 @@ def restore_document(document_id: int, payload: RestoreIn, db: Session = Depends
                 allowed_positions=list(old_group.allowed_positions),
                 allowed_users=list(old_group.allowed_users),
                 allowed_departments=list(old_group.allowed_departments),
+                allowed_levels=list(old_group.allowed_levels),
                 categories=[DocumentCategory(name=DEFAULT_CATEGORY_NAME, is_default=True)],
             )
             document.group = new_group
@@ -1251,7 +1254,10 @@ def bulk_update_document_access(
     targets = validate_access_rule(
         db,
         AccessRule(
-            position_ids=payload.position_ids, user_ids=payload.user_ids, department_ids=payload.department_ids
+            position_ids=payload.position_ids,
+            user_ids=payload.user_ids,
+            department_ids=payload.department_ids,
+            levels=payload.levels,
         ),
     )
     documents, skipped = _manageable_documents(db, payload.document_ids, current_user)

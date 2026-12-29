@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
-import { ACCESS_ADMIN_ROLES, ACCESS_OVERVIEW_KEY, getAccessOverview, type AccessOverview, type OverviewRule } from "@/api/access";
+import { ACCESS_ADMIN_ROLES, ACCESS_OVERVIEW_KEY, getAccessOverview, hasTargets, type AccessOverview, type AccessTargets, type OverviewRule } from "@/api/access";
 import { PageShell } from "@/components/layout/PageShell";
 import { Button } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -24,6 +24,7 @@ import { GroupAccessModal } from "@/features/documents/components/GroupAccessMod
 import { normalizeText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import { useAuthStore } from "@/store/authStore";
+import { POSITION_LEVEL_LABELS } from "@/types/personnel";
 
 /*
  * Trang "Quản lý phân quyền" (chỉ System Admin): tổng hợp hiện trạng MỌI chỗ có nút Phân quyền và sửa ngay
@@ -44,23 +45,21 @@ function namesOf(data: AccessOverview): Names {
   };
 }
 
-const hasList = (rule: Pick<OverviewRule, "position_ids" | "user_ids" | "department_ids">) =>
-  rule.position_ids.length + rule.user_ids.length + rule.department_ids.length > 0;
-
 const CHIP_STYLE = {
   department: { title: "Phòng ban", icon: "home", className: "bg-brand-100 text-brand-800" },
   position: { title: "Chức danh", icon: "personnel", className: "bg-brand-50 text-brand-700" },
+  level: { title: "Zei Level", icon: "star", className: "bg-brand-50 text-brand-700" },
   user: { title: "Tài khoản", icon: "users", className: "bg-slate-100 text-slate-700" },
 } as const;
 
-/** Ô "Ai được truy cập": phòng ban + chức danh + tài khoản dạng chip, hoặc câu mô tả mặc định / chặn */
+/** Ô "Ai được truy cập": phòng ban + chức danh + Zei Level + tài khoản dạng chip, hoặc câu mô tả mặc định / chặn */
 function WhoCell({
   rule,
   blocked,
   emptyText,
   names,
 }: {
-  rule: Pick<OverviewRule, "position_ids" | "user_ids" | "department_ids">;
+  rule: AccessTargets;
   blocked?: boolean;
   emptyText: string;
   names: Names;
@@ -73,12 +72,13 @@ function WhoCell({
       </span>
     );
   }
-  if (!hasList(rule)) {
+  if (!hasTargets(rule)) {
     return <span className="text-xs text-slate-500">{emptyText}</span>;
   }
   const chips = [
     ...rule.department_ids.map((id) => ({ key: `d${id}`, kind: "department" as const, label: names.departments.get(id) ?? `Phòng ban #${id}`, inactive: false })),
     ...rule.position_ids.map((id) => ({ key: `p${id}`, kind: "position" as const, label: names.positions.get(id) ?? `Chức danh #${id}`, inactive: false })),
+    ...rule.levels.map((level) => ({ key: `l${level}`, kind: "level" as const, label: `Level ${POSITION_LEVEL_LABELS[level]}`, inactive: false })),
     ...rule.user_ids.map((id) => {
       const account = names.accounts.get(id);
       return { key: `u${id}`, kind: "user" as const, label: account?.label ?? `Tài khoản #${id}`, inactive: account ? !account.isActive : false };
@@ -278,7 +278,7 @@ export function AccessOverviewPage() {
     total: allRules.length + (data?.documents.length ?? 0),
     custom: allRules.filter((r) => !r.is_blocked && !r.is_default).length,
     blocked: allRules.filter((r) => r.is_blocked).length,
-    restrictedDocs: data?.documents.filter((d) => hasList(d)).length ?? 0,
+    restrictedDocs: data?.documents.filter((d) => hasTargets(d)).length ?? 0,
     lockedDocs: data?.documents.filter((d) => d.is_locked).length ?? 0,
   };
 
@@ -503,7 +503,7 @@ export function AccessOverviewPage() {
                           }
                           status={
                             <div className="flex flex-wrap gap-1">
-                              {hasList(d) && <Badge tone="brand">Giới hạn</Badge>}
+                              {hasTargets(d) && <Badge tone="brand">Giới hạn</Badge>}
                               {d.is_locked && <Badge tone="amber">Tạm khóa</Badge>}
                             </div>
                           }

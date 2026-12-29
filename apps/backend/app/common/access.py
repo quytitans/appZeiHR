@@ -1,10 +1,10 @@
-"""Mẫu "Phân quyền xem theo phòng ban / chức danh / tài khoản" dùng chung (xem CLAUDE.md mục cùng tên).
+"""Mẫu "Phân quyền xem theo phòng ban / chức danh / Zei Level / tài khoản" dùng chung (xem CLAUDE.md mục cùng tên).
 
 Quy tắc DUY NHẤT, mọi nơi đều gọi `user_can_view`:
 - is_blocked=True -> không ai xem được, kể cả có tên trong phòng ban/chức danh/tài khoản bên dưới
   (nút "Chặn tất cả" riêng trong popup Phân quyền - ưu tiên cao hơn danh sách allow-list).
-- Cả 3 danh sách (phòng ban, chức danh, tài khoản) trống -> tất cả được xem (mặc định).
-- Có chọn -> xem được khi phòng ban HOẶC chức danh của hồ sơ nhân viên gắn với tài khoản nằm trong danh sách
+- Cả 4 danh sách (phòng ban, chức danh, Zei Level, tài khoản) trống -> tất cả được xem (mặc định).
+- Có chọn -> xem được khi phòng ban HOẶC chức danh HOẶC Zei Level (theo chức danh) của hồ sơ nhân viên gắn với tài khoản nằm trong danh sách
   tương ứng, HOẶC tài khoản nằm trong danh sách tài khoản.
 - Vai trò trong ACCESS_ADMIN_ROLES luôn xem được (kể cả khi is_blocked=True) và là vai trò duy
   nhất được cấu hình.
@@ -19,8 +19,14 @@ from sqlalchemy.orm import Session
 
 from app.common.deps import get_current_user
 from app.db.session import get_db
-from app.models.access import module_access_departments, module_access_positions, module_access_users, module_blocks
-from app.models.personnel import Position
+from app.models.access import (
+    module_access_departments,
+    module_access_levels,
+    module_access_positions,
+    module_access_users,
+    module_blocks,
+)
+from app.models.personnel import Position, PositionLevel
 from app.models.user import Role, User
 
 ACCESS_ADMIN_ROLES = (Role.SYSTEM_ADMIN,)
@@ -32,14 +38,20 @@ class AccessLists(NamedTuple):
     position_ids: set[int]
     user_ids: set[int]
     department_ids: set[int]
+    levels: set[PositionLevel]
+
+    @classmethod
+    def empty(cls) -> "AccessLists":
+        return cls(set(), set(), set(), set())
 
     @classmethod
     def of(cls, target) -> "AccessLists":
-        """Từ đối tượng có allowed_positions / allowed_users / allowed_departments (nhóm, tài liệu)."""
+        """Từ đối tượng có allowed_positions / allowed_users / allowed_departments / allowed_levels (nhóm, tài liệu)."""
         return cls(
             {p.id for p in target.allowed_positions},
             {u.id for u in target.allowed_users},
             {d.id for d in target.allowed_departments},
+            set(target.allowed_levels),
         )
 
     @property
@@ -151,18 +163,21 @@ def user_can_view(user: User, lists: AccessLists, is_blocked: bool = False) -> b
     employee = user.employee
     # Hồ sơ chưa có phòng ban / chức danh: id là None, không bao giờ nằm trong danh sách
     return employee is not None and (
-        employee.position_id in lists.position_ids or employee.department_id in lists.department_ids
+        employee.position_id in lists.position_ids
+        or employee.department_id in lists.department_ids
+        or (employee.position is not None and employee.position.level in lists.levels)
     )
 
 
 # ---------- Chức năng chính (module) ----------
 
 
-# Cột id của từng bảng nối, đúng thứ tự trường của AccessLists
+# Cột giá trị của từng bảng nối, đúng thứ tự trường của AccessLists
 _MODULE_ACCESS_COLUMNS = (
     module_access_positions.c.position_id,
     module_access_users.c.user_id,
     module_access_departments.c.department_id,
+    module_access_levels.c.level,
 )
 
 
@@ -176,10 +191,10 @@ def get_module_access(db: Session, module_key: str) -> AccessLists:
 
 
 def get_all_module_access(db: Session) -> dict[str, AccessLists]:
-    result = {key: AccessLists(set(), set(), set()) for key in MODULE_KEYS}
+    result = {key: AccessLists.empty() for key in MODULE_KEYS}
     for index, column in enumerate(_MODULE_ACCESS_COLUMNS):
-        for key, item_id in db.execute(select(column.table.c.module_key, column)):
-            result.setdefault(key, AccessLists(set(), set(), set()))[index].add(item_id)
+        for key, value in db.execute(select(column.table.c.module_key, column)):
+            result.setdefault(key, AccessLists.empty())[index].add(value)
     return result
 
 

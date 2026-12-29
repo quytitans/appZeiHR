@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { getModuleAccess } from "@/api/access";
+import { getModuleAccess, hasTargets } from "@/api/access";
 import { AccessButton } from "@/components/ui/AccessButton";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -44,13 +44,13 @@ export function PersonnelAccessModal({ onClose }: { onClose: () => void }) {
 
 function PermissionRow({ item, onEdit }: { item: AccessKeyItem; onEdit: () => void }) {
   const { data: rule } = useQuery({ queryKey: ["module-access", item.key], queryFn: () => getModuleAccess(item.key) });
-  const restricted = !!rule && rule.position_ids.length + rule.user_ids.length + rule.department_ids.length > 0;
+  const restricted = !!rule && hasTargets(rule);
   const summary = !rule
     ? "Đang tải..."
     : rule.is_blocked
       ? "Đã chặn - chỉ Quản trị hệ thống"
       : restricted
-        ? `Giới hạn: ${rule.department_ids.length} phòng ban, ${rule.position_ids.length} chức danh, ${rule.user_ids.length} tài khoản`
+        ? `Giới hạn: ${rule.department_ids.length} phòng ban, ${rule.position_ids.length} chức danh, ${rule.levels.length} Zei Level, ${rule.user_ids.length} tài khoản`
         : item.adminOnlyByDefault
           ? "Mặc định - chỉ Quản trị hệ thống"
           : "Mặc định - tất cả mọi người";

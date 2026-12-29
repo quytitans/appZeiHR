@@ -22,9 +22,15 @@ from app.common.access import (
 )
 from app.common.deps import get_current_user, require_roles
 from app.db.session import get_db
-from app.models.access import module_access_departments, module_access_positions, module_access_users, module_blocks
+from app.models.access import (
+    module_access_departments,
+    module_access_levels,
+    module_access_positions,
+    module_access_users,
+    module_blocks,
+)
 from app.models.document import DocumentGroup, IssuedDocument, document_restricted_clause
-from app.models.personnel import Department, Employee, Position
+from app.models.personnel import Department, Employee, Position, PositionLevel
 from app.models.user import User
 from app.modules.access.schemas import (
     AccessAccountOption,
@@ -52,12 +58,18 @@ class AccessTargets(NamedTuple):
     positions: list[Position]
     users: list[User]
     departments: list[Department]
+    levels: list[PositionLevel]
 
     def assign_to(self, target, add: bool = False) -> None:
         """Ghi vào nhóm / tài liệu. add=True: thêm vào danh sách cũ thay vì ghi đè."""
-        for field, items in zip(("allowed_positions", "allowed_users", "allowed_departments"), self):
+        for field, items in zip(("allowed_positions", "allowed_users", "allowed_departments", "allowed_levels"), self):
             old = getattr(target, field) if add else []
-            setattr(target, field, list({item.id: item for item in [*old, *items]}.values()))
+            setattr(target, field, list({getattr(item, "id", item): item for item in [*old, *items]}.values()))
+
+
+def _sorted_levels(levels) -> list[PositionLevel]:
+    """Bỏ trùng, xếp từ thấp đến cao."""
+    return [level for level in PositionLevel if level in levels]
 
 
 def validate_access_rule(db: Session, payload: AccessRule) -> AccessTargets:
@@ -75,6 +87,7 @@ def validate_access_rule(db: Session, payload: AccessRule) -> AccessTargets:
         load(Position, payload.position_ids, "Chức danh"),
         load(User, payload.user_ids, "Tài khoản"),
         load(Department, payload.department_ids, "Phòng ban"),
+        _sorted_levels(payload.levels),
     )
 
 
@@ -83,6 +96,7 @@ def rule_out(lists: AccessLists, is_blocked: bool = False) -> AccessRule:
         position_ids=sorted(lists.position_ids),
         user_ids=sorted(lists.user_ids),
         department_ids=sorted(lists.department_ids),
+        levels=_sorted_levels(lists.levels),
         is_blocked=is_blocked,
     )
 
@@ -101,7 +115,7 @@ def build_access_options(db: Session) -> AccessOptions:
     """Dùng lại ở chỗ khác cho phép người không phải admin phân quyền (vd người upload tài liệu)."""
     positions = db.query(Position).order_by(Position.title).all()
     rows = (
-        db.query(User, Employee.full_name, Position.title, Employee.position_id, Employee.department_id)
+        db.query(User, Employee.full_name, Position.title, Position.level, Employee.position_id, Employee.department_id)
         .outerjoin(Employee, Employee.user_id == User.id)
         .outerjoin(Position, Position.id == Employee.position_id)
         # Admin luôn có mọi quyền nên không hiện trong danh sách để chọn (user chốt)
@@ -111,7 +125,7 @@ def build_access_options(db: Session) -> AccessOptions:
     )
     return AccessOptions(
         departments=_department_options(db),
-        positions=[AccessPositionOption(id=p.id, title=p.title) for p in positions],
+        positions=[AccessPositionOption(id=p.id, title=p.title, level=p.level) for p in positions],
         accounts=[
             AccessAccountOption(
                 id=u.id,
@@ -119,9 +133,10 @@ def build_access_options(db: Session) -> AccessOptions:
                 full_name=name,
                 position_title=title,
                 position_id=position_id,
+                position_level=level,
                 department_id=department_id,
             )
-            for u, name, title, position_id, department_id in rows
+            for u, name, title, level, position_id, department_id in rows
         ],
     )
 
@@ -135,7 +150,7 @@ def build_access_options(db: Session) -> AccessOptions:
 def _overview_rule(lists: AccessLists, is_blocked: bool, default_ids: list[int]) -> OverviewRule:
     return OverviewRule(
         **rule_out(lists, is_blocked).model_dump(),
-        is_default=not is_blocked and lists == AccessLists(set(default_ids), set(), set()),
+        is_default=not is_blocked and lists == AccessLists.empty()._replace(position_ids=set(default_ids)),
     )
 
 
@@ -153,7 +168,7 @@ def get_access_overview(db: Session = Depends(get_db)):
         OverviewKeyItem(
             key=key,
             rule=_overview_rule(
-                access.get(key, AccessLists(set(), set(), set())),
+                access.get(key, AccessLists.empty()),
                 key in blocked,
                 [p.id for p in default_positions(db, key)],
             ),
@@ -189,6 +204,7 @@ def get_access_overview(db: Session = Depends(get_db)):
             position_ids=sorted(p.id for p in d.allowed_positions),
             user_ids=sorted(u.id for u in d.allowed_users),
             department_ids=sorted(x.id for x in d.allowed_departments),
+            levels=_sorted_levels(d.allowed_levels),
             is_locked=d.locked_at is not None,
             lock_reason=d.lock_reason,
             locked_by_name=_user_label(d.locked_by),
@@ -215,7 +231,7 @@ def get_access_overview(db: Session = Depends(get_db)):
         groups=groups,
         documents=documents,
         departments=_department_options(db),
-        positions=[AccessPositionOption(id=p.id, title=p.title) for p in db.query(Position).order_by(Position.title)],
+        positions=[AccessPositionOption(id=p.id, title=p.title, level=p.level) for p in db.query(Position).order_by(Position.title)],
         accounts=[
             OverviewAccount(id=u.id, label=name or u.username, username=u.username, is_active=u.is_active)
             for u, name in accounts
@@ -271,10 +287,11 @@ def update_module_access_rule(module_key: str, payload: AccessRule, db: Session 
         (module_access_positions, "position_id", targets.positions),
         (module_access_users, "user_id", targets.users),
         (module_access_departments, "department_id", targets.departments),
+        (module_access_levels, "level", targets.levels),
     ):
         db.execute(delete(table).where(table.c.module_key == module_key))
         if items:
-            db.execute(insert(table), [{"module_key": module_key, column: item.id} for item in items])
+            db.execute(insert(table), [{"module_key": module_key, column: getattr(item, "id", item)} for item in items])
 
     db.execute(delete(module_blocks).where(module_blocks.c.module_key == module_key))
     if payload.is_blocked:

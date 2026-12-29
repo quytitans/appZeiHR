@@ -4,12 +4,14 @@ import enum
 from datetime import datetime
 
 from sqlalchemy import BigInteger, Boolean, Column, DateTime, Enum, ForeignKey, Integer, String, Table, Text, exists, func, or_
+from sqlalchemy.ext.associationproxy import AssociationProxy, association_proxy
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
 from app.db.base_class import Base, TimestampMixin
+from app.models.personnel import PositionLevel
 
-# Phân quyền xem nhóm nghiệp vụ: phòng ban / chức danh / tài khoản được phép xem.
-# Cả 3 bảng đều trống cho 1 nhóm = mặc định, ai cũng xem được.
+# Phân quyền xem nhóm nghiệp vụ: phòng ban / chức danh / Zei Level / tài khoản được phép xem.
+# Cả 4 bảng đều trống cho 1 nhóm = mặc định, ai cũng xem được.
 document_group_positions = Table(
     "document_group_positions",
     Base.metadata,
@@ -32,7 +34,16 @@ document_group_departments = Table(
 )
 
 
-# Phân quyền xem TỪNG tài liệu bên trong nhóm. Cả 3 bảng trống = theo nhóm (ai xem được nhóm thì xem
+class DocumentGroupLevel(Base):
+    """Zei Level được xem nhóm - đọc/ghi qua DocumentGroup.allowed_levels."""
+
+    __tablename__ = "document_group_levels"
+
+    group_id: Mapped[int] = mapped_column(ForeignKey("document_groups.id", ondelete="CASCADE"), primary_key=True)
+    level: Mapped[PositionLevel] = mapped_column(Enum(PositionLevel), primary_key=True)
+
+
+# Phân quyền xem TỪNG tài liệu bên trong nhóm. Cả 4 bảng trống = theo nhóm (ai xem được nhóm thì xem
 # được tài liệu). Có chọn = phải xem được nhóm VÀ thuộc danh sách này - chỉ thu hẹp, không mở rộng ra
 # ngoài nhóm (xem can_view_document_rule ở app/modules/documents/router.py).
 issued_document_positions = Table(
@@ -55,6 +66,15 @@ issued_document_departments = Table(
     Column("document_id", ForeignKey("issued_documents.id", ondelete="CASCADE"), primary_key=True),
     Column("department_id", ForeignKey("departments.id", ondelete="CASCADE"), primary_key=True),
 )
+
+
+class IssuedDocumentLevel(Base):
+    """Zei Level được xem tài liệu - đọc/ghi qua IssuedDocument.allowed_levels."""
+
+    __tablename__ = "issued_document_levels"
+
+    document_id: Mapped[int] = mapped_column(ForeignKey("issued_documents.id", ondelete="CASCADE"), primary_key=True)
+    level: Mapped[PositionLevel] = mapped_column(Enum(PositionLevel), primary_key=True)
 
 
 class DocumentStatus(str, enum.Enum):
@@ -93,7 +113,7 @@ class DocumentGroup(ArchivableMixin, TimestampMixin, Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Thứ tự hiển thị trên màn chọn nhóm (nhỏ đứng trước)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
-    # Chặn hoàn toàn với mọi vai trò trừ ACCESS_ADMIN_ROLES, bất kể allowed_positions/users/departments
+    # Chặn hoàn toàn với mọi vai trò trừ ACCESS_ADMIN_ROLES, bất kể allowed_positions/users/departments/levels
     # (xem user_can_view ở app/common/access.py) - nút "Chặn tất cả" riêng trong popup Phân quyền.
     is_blocked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
 
@@ -115,10 +135,16 @@ class DocumentGroup(ArchivableMixin, TimestampMixin, Base):
     allowed_departments: Mapped[list["Department"]] = relationship(  # noqa: F821
         "Department", secondary=document_group_departments, lazy="selectin"
     )
+    level_links: Mapped[list["DocumentGroupLevel"]] = relationship(
+        "DocumentGroupLevel", cascade="all, delete-orphan", passive_deletes=True, lazy="selectin"
+    )
+    allowed_levels: AssociationProxy[list[PositionLevel]] = association_proxy(
+        "level_links", "level", creator=lambda level: DocumentGroupLevel(level=level)
+    )
 
     @property
     def is_restricted(self) -> bool:
-        return bool(self.allowed_positions or self.allowed_users or self.allowed_departments)
+        return bool(self.allowed_positions or self.allowed_users or self.allowed_departments or self.level_links)
 
 
 DEFAULT_CATEGORY_NAME = "Khác"
@@ -191,10 +217,16 @@ class IssuedDocument(ArchivableMixin, TimestampMixin, Base):
     allowed_departments: Mapped[list["Department"]] = relationship(  # noqa: F821
         "Department", secondary=issued_document_departments, lazy="selectin"
     )
+    level_links: Mapped[list["IssuedDocumentLevel"]] = relationship(
+        "IssuedDocumentLevel", cascade="all, delete-orphan", passive_deletes=True, lazy="selectin"
+    )
+    allowed_levels: AssociationProxy[list[PositionLevel]] = association_proxy(
+        "level_links", "level", creator=lambda level: IssuedDocumentLevel(level=level)
+    )
 
     @property
     def is_restricted(self) -> bool:
-        return bool(self.allowed_positions or self.allowed_users or self.allowed_departments)
+        return bool(self.allowed_positions or self.allowed_users or self.allowed_departments or self.level_links)
 
     @property
     def is_locked(self) -> bool:
@@ -206,7 +238,12 @@ def document_restricted_clause():
     return or_(
         *(
             exists().where(table.c.document_id == IssuedDocument.id)
-            for table in (issued_document_positions, issued_document_users, issued_document_departments)
+            for table in (
+                issued_document_positions,
+                issued_document_users,
+                issued_document_departments,
+                IssuedDocumentLevel.__table__,
+            )
         )
     )
 
