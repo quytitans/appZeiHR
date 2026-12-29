@@ -41,8 +41,8 @@ class CategoryDeleteOut(BaseModel):
     default_category_name: str
 
 
-# Khớp GROUP_COLORS ở frontend (features/documents/groupColors.ts)
-GroupColor = Literal["brand", "sky", "teal", "emerald", "yellow", "orange", "red", "pink", "violet", "slate"]
+# Chỉ màu lạnh (user chốt). Khớp GROUP_COLORS ở frontend (features/documents/groupColors.ts)
+GroupColor = Literal["brand", "blue", "sky", "cyan", "teal", "emerald", "green", "indigo", "violet", "slate"]
 
 
 class DocumentGroupOut(BaseModel):

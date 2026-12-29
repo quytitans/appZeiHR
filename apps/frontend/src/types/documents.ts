@@ -21,13 +21,13 @@ export interface DocumentCategoryWithCount extends DocumentCategory {
 /** Nhóm nghiệp vụ (Chung, Đào tạo, Kế toán...) - màn đầu tiên khi vào Tài liệu văn bản ban hành */
 export type DocumentGroupColor =
   | "brand"
+  | "blue"
   | "sky"
+  | "cyan"
   | "teal"
   | "emerald"
-  | "yellow"
-  | "orange"
-  | "red"
-  | "pink"
+  | "green"
+  | "indigo"
   | "violet"
   | "slate";
 
