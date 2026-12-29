@@ -433,6 +433,7 @@ def create_group(payload: DocumentGroupIn, db: Session = Depends(get_db)):
     group = DocumentGroup(
         name=payload.name,
         description=payload.description,
+        color=payload.color,
         code=_new_group_code(),
         sort_order=last_order + 1,
         categories=[DocumentCategory(name=DEFAULT_CATEGORY_NAME, is_default=True)],
@@ -459,6 +460,7 @@ def update_group(
     _ensure_unique_name(db, payload.name, exclude_id=group_id)
     group.name = payload.name
     group.description = payload.description
+    group.color = payload.color
     db.commit()
     return _group_out(group, _count_documents(db, group_id, current_user))
 

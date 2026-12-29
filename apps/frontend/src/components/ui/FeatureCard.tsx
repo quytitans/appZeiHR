@@ -27,6 +27,8 @@ interface FeatureCardProps {
   step?: number;
   /** Thẻ thấp bằng nửa thẻ thường, cho trang có nhiều thẻ: icon cạnh tên, mô tả 1 dòng (rê chuột thấy đủ) */
   compact?: boolean;
+  /** Màu riêng của thẻ, thay cho `tone` (vd màu nhóm tài liệu) */
+  colors?: { card: string; solid: string; action: string };
 }
 
 const TONE = {
@@ -64,8 +66,9 @@ export function FeatureCard({
   tone = "brand",
   step,
   compact = false,
+  colors,
 }: FeatureCardProps) {
-  const styles = TONE[tone];
+  const styles = colors ? { ...colors, icon: colors.solid } : TONE[tone];
   const action = (
     <span className={`mt-auto inline-flex items-center gap-1.5 text-sm font-medium ${styles.action}`}>
       {actionLabel}

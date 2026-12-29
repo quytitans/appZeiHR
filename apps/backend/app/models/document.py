@@ -111,6 +111,8 @@ class DocumentGroup(ArchivableMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Màu thẻ, chọn trong 10 màu có sẵn (GroupColor ở documents/schemas.py)
+    color: Mapped[str] = mapped_column(String(20), default="brand", server_default="brand", nullable=False)
     # Thứ tự hiển thị trên màn chọn nhóm (nhỏ đứng trước)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     # Chặn hoàn toàn với mọi vai trò trừ ACCESS_ADMIN_ROLES, bất kể allowed_positions/users/departments/levels

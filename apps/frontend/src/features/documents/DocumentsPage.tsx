@@ -26,6 +26,7 @@ import { DocumentsLoginRequired } from "@/features/documents/components/Document
 import { GroupAccessModal } from "@/features/documents/components/GroupAccessModal";
 import { GroupFormModal } from "@/features/documents/components/GroupFormModal";
 import { MoveToArchiveDialog } from "@/features/documents/components/MoveToArchiveDialog";
+import { groupColor } from "@/features/documents/groupColors";
 import { useAuthStore } from "@/store/authStore";
 import type { DocumentGroup } from "@/types/documents";
 
@@ -159,6 +160,7 @@ export function DocumentsPage() {
               <AppTile
                 key={group.id}
                 icon="folder"
+                iconClassName={groupColor(group.color).solid}
                 label={group.name}
                 to={`/documents/${group.id}`}
                 badge={group.document_count}
@@ -175,6 +177,7 @@ export function DocumentsPage() {
               key={group.id}
               compact
               icon="folder"
+              colors={groupColor(group.color)}
               title={group.name}
               description={group.description ?? ""}
               to={`/documents/${group.id}`}
@@ -222,6 +225,7 @@ export function DocumentsPage() {
             ...groups.map((group) => ({
               key: group.id,
               icon: "folder" as const,
+              iconClassName: groupColor(group.color).solid,
               title: group.name,
               description: group.description,
               actions: (

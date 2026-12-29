@@ -6,6 +6,8 @@ import { Modal } from "@/components/ui/Modal";
 export interface ManageRow {
   key: string | number;
   icon: IconName;
+  /** Màu ô icon, mặc định nền nhạt chữ navy */
+  iconClassName?: string;
   title: string;
   description?: string | null;
   actions: ReactNode;
@@ -19,7 +21,7 @@ export function ManageSheet({ title, rows, onClose }: { title: string; rows: Man
         {rows.map((row) => (
           <li key={row.key} className="py-3">
             <div className="flex items-start gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${row.iconClassName ?? "bg-brand-50 text-brand-700"}`}>
                 <Icon name={row.icon} className="h-5 w-5" />
               </span>
               <div className="min-w-0 flex-1">

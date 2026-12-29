@@ -41,6 +41,10 @@ class CategoryDeleteOut(BaseModel):
     default_category_name: str
 
 
+# Khớp GROUP_COLORS ở frontend (features/documents/groupColors.ts)
+GroupColor = Literal["brand", "sky", "teal", "emerald", "yellow", "orange", "red", "pink", "violet", "slate"]
+
+
 class DocumentGroupOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -48,6 +52,7 @@ class DocumentGroupOut(BaseModel):
     name: str
     code: str
     description: str | None
+    color: str = "brand"
     document_count: int = 0
     # True khi nhóm đang giới hạn người xem (có ít nhất 1 chức danh/tài khoản được chọn)
     is_restricted: bool = False
@@ -60,6 +65,7 @@ class DocumentGroupIn(BaseModel):
 
     name: str = Field(max_length=255)
     description: str | None = Field(None, max_length=1000)
+    color: GroupColor = "brand"
 
     @field_validator("name")
     @classmethod

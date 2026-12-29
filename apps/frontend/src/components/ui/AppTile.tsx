@@ -18,6 +18,7 @@ export function AppTile({
   label,
   to,
   tone = "brand",
+  iconClassName,
   badge,
   starred = false,
   step,
@@ -26,6 +27,8 @@ export function AppTile({
   label: string;
   to: string;
   tone?: keyof typeof TONE;
+  /** Màu riêng của ô icon, thay cho `tone` */
+  iconClassName?: string;
   /** Số nhỏ ở góc icon (vd số tài liệu); bỏ trống hoặc 0 = không hiện */
   badge?: number;
   starred?: boolean;
@@ -37,7 +40,7 @@ export function AppTile({
       to={to}
       className="flex flex-col items-center gap-1.5 rounded-2xl px-0.5 py-1 text-center transition-transform active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
     >
-      <span className={`relative flex h-14 w-14 items-center justify-center rounded-2xl ${TONE[tone]}`}>
+      <span className={`relative flex h-14 w-14 items-center justify-center rounded-2xl ${iconClassName ?? TONE[tone]}`}>
         <Icon name={icon} className="h-7 w-7" />
         {step !== undefined && (
           <span className="absolute -left-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-brand-700 text-2xs font-bold text-white shadow ring-2 ring-white">

@@ -19,11 +19,24 @@ export interface DocumentCategoryWithCount extends DocumentCategory {
 }
 
 /** Nhóm nghiệp vụ (Chung, Đào tạo, Kế toán...) - màn đầu tiên khi vào Tài liệu văn bản ban hành */
+export type DocumentGroupColor =
+  | "brand"
+  | "sky"
+  | "teal"
+  | "emerald"
+  | "yellow"
+  | "orange"
+  | "red"
+  | "pink"
+  | "violet"
+  | "slate";
+
 export interface DocumentGroup {
   id: number;
   name: string;
   code: string;
   description: string | null;
+  color: DocumentGroupColor;
   document_count: number;
   /** Đang giới hạn người xem (có chọn chức danh/tài khoản) */
   is_restricted: boolean;
@@ -52,6 +65,7 @@ export interface ArchiveItem {
 export interface DocumentGroupInput {
   name: string;
   description: string | null;
+  color: DocumentGroupColor;
 }
 
 export interface IssuedDocument {

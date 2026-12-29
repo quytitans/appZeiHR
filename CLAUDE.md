@@ -220,7 +220,7 @@ User chốt: **luôn phải tính tới người dùng trên điện thoại có
 
 - 2 mốc `brand-50 = #F3F7FF` và `brand-700 = #21408F` là **cố định**; các sắc 100–600, 800–950 chỉ nội suy từ đó cho hover (`brand-800`), viền, focus ring (`brand-500`). Không đổi 2 mốc này.
 - Tô nền đặc màu thương hiệu dùng `bg-brand-700` (không dùng `bg-brand-600`); hover → `brand-800`.
-- Ngoài thang brand chỉ được dùng: `red-*` cho lỗi/xóa, `amber-*` cho cảnh báo/đang chờ/đang phát triển. Không thêm xanh lá, tím, cam... Ngoại lệ user chốt: **kết quả thi** (màn kết quả, trang Kết quả đánh giá) dùng `emerald-*` cho Đạt, `red-*` cho Không đạt.
+- Ngoài thang brand chỉ được dùng: `red-*` cho lỗi/xóa, `amber-*` cho cảnh báo/đang chờ/đang phát triển. Không thêm xanh lá, tím, cam... Ngoại lệ user chốt: **màu nhóm tài liệu** do admin chọn trong 10 màu (`features/documents/groupColors.ts`, khóa khớp `GroupColor` ở backend); **kết quả thi** (màn kết quả, trang Kết quả đánh giá) dùng `emerald-*` cho Đạt, `red-*` cho Không đạt.
 - Đổi `tailwind.config.js` xong phải `docker compose restart frontend` — Vite không tự nạp lại config Tailwind.
 - Logo công ty: file gốc `apps/frontend/public/brand/logo-hkmedi.png` (chữ navy, nền trong suốt) — hiển thị qua component `BrandLogo` (Header, Đăng nhập), chỉ đặt trên nền sáng. Favicon/app icon (`public/brand/favicon-32.png`, `favicon.ico`, `apple-touch-icon.png`, `icon-512.png`) = phần chữ "HK" cắt từ logo, chữ trắng trên ô vuông bo góc nền `#21408F`. Đổi logo thì sinh lại các icon này từ file mới, không vẽ tay logo bằng SVG/Icon.
 - Khi đổi model backend (`app/models/`), luôn sinh migration mới: `alembic revision --autogenerate -m "..."`, review file sinh ra trước khi commit. Không dùng `Base.metadata.create_all()`.
