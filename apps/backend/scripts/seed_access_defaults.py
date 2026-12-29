@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 from app.common.access import CONFIGURABLE_KEYS, DEFAULT_POSITION_TITLES, DOCUMENT_GROUP_DEFAULT_KEY
 from app.db.base import Base  # noqa: F401 - nạp toàn bộ model registry trước khi query
 from app.db.session import SessionLocal
-from app.models.access import module_access_positions, module_access_users, module_blocks
+from app.models.access import module_access_departments, module_access_positions, module_access_users, module_blocks
 from app.models.document import DocumentGroup
 from app.models.personnel import ApprovalLevel, Position, PositionLevel
 
@@ -53,7 +53,7 @@ def _default_positions(db: Session, key: str) -> list[Position]:
 def _key_is_configured(db: Session, key: str) -> bool:
     return any(
         db.execute(select(table.c.module_key).where(table.c.module_key == key).limit(1)).first()
-        for table in (module_access_positions, module_access_users, module_blocks)
+        for table in (module_access_positions, module_access_users, module_access_departments, module_blocks)
     )
 
 
@@ -64,7 +64,7 @@ def apply_access_defaults(db: Session, reset_all: bool = False) -> tuple[int, in
         if not reset_all and _key_is_configured(db, key):
             continue
         positions = _default_positions(db, key)
-        for table in (module_access_positions, module_access_users, module_blocks):
+        for table in (module_access_positions, module_access_users, module_access_departments, module_blocks):
             db.execute(delete(table).where(table.c.module_key == key))
         if positions:
             db.execute(insert(module_access_positions), [{"module_key": key, "position_id": p.id} for p in positions])
@@ -73,11 +73,12 @@ def apply_access_defaults(db: Session, reset_all: bool = False) -> tuple[int, in
     groups_done = 0
     group_positions = _default_positions(db, DOCUMENT_GROUP_DEFAULT_KEY)
     for group in db.query(DocumentGroup).filter(DocumentGroup.purged_at.is_(None)):
-        configured = group.is_blocked or group.allowed_positions or group.allowed_users
+        configured = group.is_blocked or group.is_restricted
         if not reset_all and configured:
             continue
         group.allowed_positions = list(group_positions)
         group.allowed_users = []
+        group.allowed_departments = []
         group.is_blocked = False
         groups_done += 1
     return keys_done, groups_done

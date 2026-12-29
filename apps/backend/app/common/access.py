@@ -1,17 +1,17 @@
-"""Mẫu "Phân quyền xem theo chức danh / tài khoản" dùng chung (xem CLAUDE.md mục cùng tên).
+"""Mẫu "Phân quyền xem theo phòng ban / chức danh / tài khoản" dùng chung (xem CLAUDE.md mục cùng tên).
 
 Quy tắc DUY NHẤT, mọi nơi đều gọi `user_can_view`:
-- is_blocked=True -> không ai xem được, kể cả có tên trong chức danh/tài khoản bên dưới
+- is_blocked=True -> không ai xem được, kể cả có tên trong phòng ban/chức danh/tài khoản bên dưới
   (nút "Chặn tất cả" riêng trong popup Phân quyền - ưu tiên cao hơn danh sách allow-list).
-- Cả 2 danh sách (chức danh, tài khoản) trống -> tất cả được xem (mặc định).
-- Có chọn -> xem được khi chức danh của hồ sơ nhân viên gắn với tài khoản nằm trong danh sách
-  chức danh HOẶC tài khoản nằm trong danh sách tài khoản.
+- Cả 3 danh sách (phòng ban, chức danh, tài khoản) trống -> tất cả được xem (mặc định).
+- Có chọn -> xem được khi phòng ban HOẶC chức danh của hồ sơ nhân viên gắn với tài khoản nằm trong danh sách
+  tương ứng, HOẶC tài khoản nằm trong danh sách tài khoản.
 - Vai trò trong ACCESS_ADMIN_ROLES luôn xem được (kể cả khi is_blocked=True) và là vai trò duy
   nhất được cấu hình.
 """
 
 import re
-from collections.abc import Iterable
+from typing import NamedTuple
 
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
@@ -19,11 +19,32 @@ from sqlalchemy.orm import Session
 
 from app.common.deps import get_current_user
 from app.db.session import get_db
-from app.models.access import module_access_positions, module_access_users, module_blocks
+from app.models.access import module_access_departments, module_access_positions, module_access_users, module_blocks
 from app.models.personnel import Position
 from app.models.user import Role, User
 
 ACCESS_ADMIN_ROLES = (Role.SYSTEM_ADMIN,)
+
+
+class AccessLists(NamedTuple):
+    """Id được chọn trong popup Phân quyền của 1 đối tượng."""
+
+    position_ids: set[int]
+    user_ids: set[int]
+    department_ids: set[int]
+
+    @classmethod
+    def of(cls, target) -> "AccessLists":
+        """Từ đối tượng có allowed_positions / allowed_users / allowed_departments (nhóm, tài liệu)."""
+        return cls(
+            {p.id for p in target.allowed_positions},
+            {u.id for u in target.allowed_users},
+            {d.id for d in target.allowed_departments},
+        )
+
+    @property
+    def nobody_selected(self) -> bool:
+        return not any(self)
 
 # Cấu hình phân quyền ban đầu của Tài liệu văn bản ban hành: nhóm nghiệp vụ mới tạo và quyền upload chỉ
 # dành cho System Admin + chức danh này. Seed vào DB có sẵn bằng migration 3bf8d380c260 (xem DEPLOYMENT.md
@@ -100,63 +121,65 @@ ADMIN_DEFAULT_MODULE_KEYS = ("personnel", "training")
 MANAGED_MODULE_KEYS = ("training",)
 
 
-def module_visible(user: User, module_key: str, position_ids: Iterable[int], user_ids: Iterable[int], is_blocked: bool) -> bool:
+def module_visible(user: User, module_key: str, lists: AccessLists, is_blocked: bool) -> bool:
     """Có thấy và vào được chức năng chính không."""
     if module_key in OPEN_MODULE_KEYS:
         return True
     if module_key in MANAGED_MODULE_KEYS:
         return is_access_admin(user) or not is_blocked
-    return module_granted(user, module_key, position_ids, user_ids, is_blocked)
+    return module_granted(user, module_key, lists, is_blocked)
 
 
-def module_granted(user: User, module_key: str, position_ids: Iterable[int], user_ids: Iterable[int], is_blocked: bool) -> bool:
+def module_granted(user: User, module_key: str, lists: AccessLists, is_blocked: bool) -> bool:
     """Có thuộc danh sách phân quyền không, gồm cả mặc định "chỉ admin" của ADMIN_DEFAULT_MODULE_KEYS."""
-    position_ids, user_ids = set(position_ids), set(user_ids)
-    if module_key in ADMIN_DEFAULT_MODULE_KEYS and not position_ids and not user_ids:
+    if module_key in ADMIN_DEFAULT_MODULE_KEYS and lists.nobody_selected:
         is_blocked = True
-    return user_can_view(user, position_ids, user_ids, is_blocked)
+    return user_can_view(user, lists, is_blocked)
 
 
 def is_access_admin(user: User) -> bool:
     return user.role in ACCESS_ADMIN_ROLES
 
 
-def user_can_view(
-    user: User, position_ids: Iterable[int], user_ids: Iterable[int], is_blocked: bool = False
-) -> bool:
+def user_can_view(user: User, lists: AccessLists, is_blocked: bool = False) -> bool:
     if is_access_admin(user):
         return True
     if is_blocked:
         return False
-    position_ids = set(position_ids)
-    user_ids = set(user_ids)
-    if not position_ids and not user_ids:
+    if lists.nobody_selected or user.id in lists.user_ids:
         return True
-    if user.id in user_ids:
-        return True
-    position_id = user.employee.position_id if user.employee else None
-    return position_id is not None and position_id in position_ids
+    employee = user.employee
+    # Hồ sơ chưa có phòng ban / chức danh: id là None, không bao giờ nằm trong danh sách
+    return employee is not None and (
+        employee.position_id in lists.position_ids or employee.department_id in lists.department_ids
+    )
 
 
 # ---------- Chức năng chính (module) ----------
 
 
-def get_module_access(db: Session, module_key: str) -> tuple[list[int], list[int]]:
-    position_ids = db.scalars(
-        select(module_access_positions.c.position_id).where(module_access_positions.c.module_key == module_key)
-    ).all()
-    user_ids = db.scalars(
-        select(module_access_users.c.user_id).where(module_access_users.c.module_key == module_key)
-    ).all()
-    return list(position_ids), list(user_ids)
+# Cột id của từng bảng nối, đúng thứ tự trường của AccessLists
+_MODULE_ACCESS_COLUMNS = (
+    module_access_positions.c.position_id,
+    module_access_users.c.user_id,
+    module_access_departments.c.department_id,
+)
 
 
-def get_all_module_access(db: Session) -> dict[str, tuple[set[int], set[int]]]:
-    result: dict[str, tuple[set[int], set[int]]] = {key: (set(), set()) for key in MODULE_KEYS}
-    for key, pid in db.execute(select(module_access_positions.c.module_key, module_access_positions.c.position_id)):
-        result.setdefault(key, (set(), set()))[0].add(pid)
-    for key, uid in db.execute(select(module_access_users.c.module_key, module_access_users.c.user_id)):
-        result.setdefault(key, (set(), set()))[1].add(uid)
+def get_module_access(db: Session, module_key: str) -> AccessLists:
+    return AccessLists(
+        *(
+            set(db.scalars(select(column).where(column.table.c.module_key == module_key)))
+            for column in _MODULE_ACCESS_COLUMNS
+        )
+    )
+
+
+def get_all_module_access(db: Session) -> dict[str, AccessLists]:
+    result = {key: AccessLists(set(), set(), set()) for key in MODULE_KEYS}
+    for index, column in enumerate(_MODULE_ACCESS_COLUMNS):
+        for key, item_id in db.execute(select(column.table.c.module_key, column)):
+            result.setdefault(key, AccessLists(set(), set(), set()))[index].add(item_id)
     return result
 
 
@@ -174,23 +197,20 @@ def is_module_blocked(db: Session, module_key: str) -> bool:
 def can_view_module(db: Session, user: User, module_key: str) -> bool:
     if is_access_admin(user):
         return True
-    position_ids, user_ids = get_module_access(db, module_key)
-    return module_visible(user, module_key, position_ids, user_ids, is_module_blocked(db, module_key))
+    return module_visible(user, module_key, get_module_access(db, module_key), is_module_blocked(db, module_key))
 
 
 def can_manage_module(db: Session, user: User, module_key: str) -> bool:
     """Chỉ dùng cho MANAGED_MODULE_KEYS."""
     if is_access_admin(user):
         return True
-    position_ids, user_ids = get_module_access(db, module_key)
-    return module_granted(user, module_key, position_ids, user_ids, is_module_blocked(db, module_key))
+    return module_granted(user, module_key, get_module_access(db, module_key), is_module_blocked(db, module_key))
 
 
 def has_admin_default_access(db: Session, user: User, key: str) -> bool:
     """Dùng cho ADMIN_DEFAULT_KEYS: chưa chọn ai = CHỈ admin có quyền (không phải tất cả)."""
-    position_ids, user_ids = get_module_access(db, key)
-    nobody_selected = not position_ids and not user_ids
-    return user_can_view(user, position_ids, user_ids, nobody_selected or is_module_blocked(db, key))
+    lists = get_module_access(db, key)
+    return user_can_view(user, lists, lists.nobody_selected or is_module_blocked(db, key))
 
 
 def can_view_document_archive(db: Session, user: User) -> bool:

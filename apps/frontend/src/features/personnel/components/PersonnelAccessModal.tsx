@@ -11,7 +11,7 @@ import { PERSONNEL_ACCESS_ITEMS, type AccessKeyItem } from "@/config/accessRegis
 
 /**
  * Nút "Phân quyền" của trang Hồ sơ nhân sự (chỉ System Admin): cấu hình riêng từng chức năng theo mẫu
- * "Phân quyền xem theo chức danh / tài khoản". Mỗi người luôn xem được hồ sơ và file của chính mình.
+ * "Phân quyền xem theo phòng ban / chức danh / tài khoản". Mỗi người luôn xem được hồ sơ và file của chính mình.
  */
 export function PersonnelAccessModal({ onClose }: { onClose: () => void }) {
   const [editing, setEditing] = useState<AccessKeyItem | null>(null);
@@ -44,13 +44,13 @@ export function PersonnelAccessModal({ onClose }: { onClose: () => void }) {
 
 function PermissionRow({ item, onEdit }: { item: AccessKeyItem; onEdit: () => void }) {
   const { data: rule } = useQuery({ queryKey: ["module-access", item.key], queryFn: () => getModuleAccess(item.key) });
-  const restricted = !!rule && (rule.position_ids.length > 0 || rule.user_ids.length > 0);
+  const restricted = !!rule && rule.position_ids.length + rule.user_ids.length + rule.department_ids.length > 0;
   const summary = !rule
     ? "Đang tải..."
     : rule.is_blocked
       ? "Đã chặn - chỉ Quản trị hệ thống"
       : restricted
-        ? `Giới hạn: ${rule.position_ids.length} chức danh, ${rule.user_ids.length} tài khoản`
+        ? `Giới hạn: ${rule.department_ids.length} phòng ban, ${rule.position_ids.length} chức danh, ${rule.user_ids.length} tài khoản`
         : item.adminOnlyByDefault
           ? "Mặc định - chỉ Quản trị hệ thống"
           : "Mặc định - tất cả mọi người";

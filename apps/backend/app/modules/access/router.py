@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import delete, exists, func, insert, or_
+from typing import NamedTuple
+
+from sqlalchemy import delete, func, insert, or_
 from sqlalchemy.orm import Session
 
 from app.common.access import (
@@ -9,6 +11,7 @@ from app.common.access import (
     MANAGED_MODULE_KEYS,
     MODULE_KEYS,
     OPEN_MODULE_KEYS,
+    AccessLists,
     default_positions,
     get_all_module_access,
     get_blocked_modules,
@@ -19,12 +22,13 @@ from app.common.access import (
 )
 from app.common.deps import get_current_user, require_roles
 from app.db.session import get_db
-from app.models.access import module_access_positions, module_access_users, module_blocks
-from app.models.document import DocumentGroup, IssuedDocument, issued_document_positions, issued_document_users
-from app.models.personnel import Employee, Position
+from app.models.access import module_access_departments, module_access_positions, module_access_users, module_blocks
+from app.models.document import DocumentGroup, IssuedDocument, document_restricted_clause
+from app.models.personnel import Department, Employee, Position
 from app.models.user import User
 from app.modules.access.schemas import (
     AccessAccountOption,
+    AccessDepartmentOption,
     AccessOptions,
     AccessOverviewOut,
     AccessPositionOption,
@@ -42,39 +46,82 @@ router = APIRouter(prefix="/access", tags=["access"], dependencies=[Depends(get_
 admin_only = [Depends(require_roles(*ACCESS_ADMIN_ROLES))]
 
 
-def validate_access_rule(db: Session, payload: AccessRule) -> tuple[list[Position], list[User]]:
-    """Kiểm tra id chức danh/tài khoản tồn tại; trả về object để gán vào relationship."""
-    position_ids = set(payload.position_ids)
-    user_ids = set(payload.user_ids)
-    positions = db.query(Position).filter(Position.id.in_(position_ids)).all() if position_ids else []
-    users = db.query(User).filter(User.id.in_(user_ids)).all() if user_ids else []
-    if len(positions) != len(position_ids) or len(users) != len(user_ids):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Chức danh hoặc tài khoản không tồn tại")
-    return positions, users
+class AccessTargets(NamedTuple):
+    """Kết quả validate_access_rule: object thật để gán vào relationship."""
+
+    positions: list[Position]
+    users: list[User]
+    departments: list[Department]
+
+    def assign_to(self, target, add: bool = False) -> None:
+        """Ghi vào nhóm / tài liệu. add=True: thêm vào danh sách cũ thay vì ghi đè."""
+        for field, items in zip(("allowed_positions", "allowed_users", "allowed_departments"), self):
+            old = getattr(target, field) if add else []
+            setattr(target, field, list({item.id: item for item in [*old, *items]}.values()))
+
+
+def validate_access_rule(db: Session, payload: AccessRule) -> AccessTargets:
+    """Kiểm tra id phòng ban/chức danh/tài khoản tồn tại; trả về object để gán vào relationship."""
+
+    def load(model, ids: list[int], label: str) -> list:
+        found = db.query(model).filter(model.id.in_(set(ids))).all() if ids else []
+        if len(found) != len(set(ids)):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail=f"{label} không còn tồn tại, hãy tải lại trang"
+            )
+        return found
+
+    return AccessTargets(
+        load(Position, payload.position_ids, "Chức danh"),
+        load(User, payload.user_ids, "Tài khoản"),
+        load(Department, payload.department_ids, "Phòng ban"),
+    )
+
+
+def rule_out(lists: AccessLists, is_blocked: bool = False) -> AccessRule:
+    return AccessRule(
+        position_ids=sorted(lists.position_ids),
+        user_ids=sorted(lists.user_ids),
+        department_ids=sorted(lists.department_ids),
+        is_blocked=is_blocked,
+    )
 
 
 @router.get("/options", response_model=AccessOptions, dependencies=admin_only)
 def get_access_options(db: Session = Depends(get_db)):
-    """Danh sách chức danh và tài khoản đang hoạt động để chọn trong popup phân quyền."""
+    """Danh sách phòng ban, chức danh và tài khoản đang hoạt động để chọn trong popup phân quyền."""
     return build_access_options(db)
+
+
+def _department_options(db: Session) -> list[AccessDepartmentOption]:
+    return [AccessDepartmentOption(id=d.id, name=d.name) for d in db.query(Department).order_by(Department.name)]
 
 
 def build_access_options(db: Session) -> AccessOptions:
     """Dùng lại ở chỗ khác cho phép người không phải admin phân quyền (vd người upload tài liệu)."""
     positions = db.query(Position).order_by(Position.title).all()
     rows = (
-        db.query(User, Employee.full_name, Position.title)
+        db.query(User, Employee.full_name, Position.title, Employee.position_id, Employee.department_id)
         .outerjoin(Employee, Employee.user_id == User.id)
         .outerjoin(Position, Position.id == Employee.position_id)
-        .filter(User.is_active.is_(True))
+        # Admin luôn có mọi quyền nên không hiện trong danh sách để chọn (user chốt)
+        .filter(User.is_active.is_(True), User.role.not_in(ACCESS_ADMIN_ROLES))
         .order_by(func.coalesce(Employee.full_name, User.username))
         .all()
     )
     return AccessOptions(
+        departments=_department_options(db),
         positions=[AccessPositionOption(id=p.id, title=p.title) for p in positions],
         accounts=[
-            AccessAccountOption(id=u.id, username=u.username, full_name=name, position_title=title)
-            for u, name, title in rows
+            AccessAccountOption(
+                id=u.id,
+                username=u.username,
+                full_name=name,
+                position_title=title,
+                position_id=position_id,
+                department_id=department_id,
+            )
+            for u, name, title, position_id, department_id in rows
         ],
     )
 
@@ -85,13 +132,10 @@ def build_access_options(db: Session) -> AccessOptions:
 # trang tổng hợp và từng trang lẻ không thể lệch nhau.
 
 
-def _overview_rule(position_ids, user_ids, is_blocked: bool, default_ids: list[int]) -> OverviewRule:
-    position_ids, user_ids = sorted(position_ids), sorted(user_ids)
+def _overview_rule(lists: AccessLists, is_blocked: bool, default_ids: list[int]) -> OverviewRule:
     return OverviewRule(
-        position_ids=position_ids,
-        user_ids=user_ids,
-        is_blocked=is_blocked,
-        is_default=not is_blocked and not user_ids and position_ids == sorted(default_ids),
+        **rule_out(lists, is_blocked).model_dump(),
+        is_default=not is_blocked and lists == AccessLists(set(default_ids), set(), set()),
     )
 
 
@@ -109,7 +153,9 @@ def get_access_overview(db: Session = Depends(get_db)):
         OverviewKeyItem(
             key=key,
             rule=_overview_rule(
-                *access.get(key, (set(), set())), key in blocked, [p.id for p in default_positions(db, key)]
+                access.get(key, AccessLists(set(), set(), set())),
+                key in blocked,
+                [p.id for p in default_positions(db, key)],
             ),
         )
         for key in CONFIGURABLE_KEYS
@@ -127,19 +173,13 @@ def get_access_overview(db: Session = Depends(get_db)):
             id=g.id,
             name=g.name,
             document_count=counts.get(g.id, 0),
-            rule=_overview_rule(
-                (p.id for p in g.allowed_positions), (u.id for u in g.allowed_users), g.is_blocked, group_default
-            ),
+            rule=_overview_rule(AccessLists.of(g), g.is_blocked, group_default),
         )
         for g in db.query(DocumentGroup)
         .filter(DocumentGroup.deleted_at.is_(None))
         .order_by(DocumentGroup.sort_order, DocumentGroup.id)
     ]
 
-    has_rule = or_(
-        exists().where(issued_document_positions.c.document_id == IssuedDocument.id),
-        exists().where(issued_document_users.c.document_id == IssuedDocument.id),
-    )
     documents = [
         OverviewDocumentItem(
             id=d.id,
@@ -148,6 +188,7 @@ def get_access_overview(db: Session = Depends(get_db)):
             group_name=d.group.name if d.group else None,
             position_ids=sorted(p.id for p in d.allowed_positions),
             user_ids=sorted(u.id for u in d.allowed_users),
+            department_ids=sorted(x.id for x in d.allowed_departments),
             is_locked=d.locked_at is not None,
             lock_reason=d.lock_reason,
             locked_by_name=_user_label(d.locked_by),
@@ -158,7 +199,7 @@ def get_access_overview(db: Session = Depends(get_db)):
         .filter(
             IssuedDocument.deleted_at.is_(None),
             DocumentGroup.deleted_at.is_(None),
-            or_(IssuedDocument.locked_at.is_not(None), has_rule),
+            or_(IssuedDocument.locked_at.is_not(None), document_restricted_clause()),
         )
         .order_by(DocumentGroup.sort_order, IssuedDocument.title)
     ]
@@ -173,6 +214,7 @@ def get_access_overview(db: Session = Depends(get_db)):
         modules=modules,
         groups=groups,
         documents=documents,
+        departments=_department_options(db),
         positions=[AccessPositionOption(id=p.id, title=p.title) for p in db.query(Position).order_by(Position.title)],
         accounts=[
             OverviewAccount(id=u.id, label=name or u.username, username=u.username, is_active=u.is_active)
@@ -192,12 +234,12 @@ def list_visible_modules(db: Session = Depends(get_db), current_user: User = Dep
     return [
         VisibleModuleOut(
             key=key,
-            is_restricted=key not in OPEN_MODULE_KEYS and bool(pos or usr),
+            is_restricted=key not in OPEN_MODULE_KEYS and not lists.nobody_selected,
             is_blocked=key not in OPEN_MODULE_KEYS and key in blocked,
-            can_manage=key in MANAGED_MODULE_KEYS and module_granted(current_user, key, pos, usr, key in blocked),
+            can_manage=key in MANAGED_MODULE_KEYS and module_granted(current_user, key, lists, key in blocked),
         )
-        for key, (pos, usr) in access.items()
-        if key in MODULE_KEYS and module_visible(current_user, key, pos, usr, key in blocked)
+        for key, lists in access.items()
+        if key in MODULE_KEYS and module_visible(current_user, key, lists, key in blocked)
     ]
 
 
@@ -209,38 +251,34 @@ def _check_module_key(module_key: str) -> None:
 @router.get("/modules/{module_key}", response_model=AccessRule, dependencies=admin_only)
 def get_module_access_rule(module_key: str, db: Session = Depends(get_db)):
     _check_module_key(module_key)
-    position_ids, user_ids = get_module_access(db, module_key)
-    return AccessRule(position_ids=position_ids, user_ids=user_ids, is_blocked=is_module_blocked(db, module_key))
+    return rule_out(get_module_access(db, module_key), is_module_blocked(db, module_key))
 
 
 @router.get("/modules/{module_key}/default", response_model=AccessRule, dependencies=admin_only)
 def get_module_access_default(module_key: str, db: Session = Depends(get_db)):
     """Giá trị nút "Reset về mặc định" lưu vào (vd upload tài liệu: chức danh CEO)."""
     _check_module_key(module_key)
-    return AccessRule(position_ids=[p.id for p in default_positions(db, module_key)], user_ids=[])
+    return AccessRule(position_ids=[p.id for p in default_positions(db, module_key)])
 
 
 @router.put("/modules/{module_key}", response_model=AccessRule, dependencies=admin_only)
 def update_module_access_rule(module_key: str, payload: AccessRule, db: Session = Depends(get_db)):
     """Ghi đè phân quyền. Reset về mặc định = gửi đúng giá trị của GET /modules/{key}/default."""
     _check_module_key(module_key)
-    positions, users = validate_access_rule(db, payload)
+    targets = validate_access_rule(db, payload)
 
-    db.execute(delete(module_access_positions).where(module_access_positions.c.module_key == module_key))
-    db.execute(delete(module_access_users).where(module_access_users.c.module_key == module_key))
-    if positions:
-        db.execute(
-            insert(module_access_positions),
-            [{"module_key": module_key, "position_id": p.id} for p in positions],
-        )
-    if users:
-        db.execute(insert(module_access_users), [{"module_key": module_key, "user_id": u.id} for u in users])
+    for table, column, items in (
+        (module_access_positions, "position_id", targets.positions),
+        (module_access_users, "user_id", targets.users),
+        (module_access_departments, "department_id", targets.departments),
+    ):
+        db.execute(delete(table).where(table.c.module_key == module_key))
+        if items:
+            db.execute(insert(table), [{"module_key": module_key, column: item.id} for item in items])
 
     db.execute(delete(module_blocks).where(module_blocks.c.module_key == module_key))
     if payload.is_blocked:
         db.execute(insert(module_blocks).values(module_key=module_key))
 
     db.commit()
-    return AccessRule(
-        position_ids=[p.id for p in positions], user_ids=[u.id for u in users], is_blocked=payload.is_blocked
-    )
+    return rule_out(get_module_access(db, module_key), payload.is_blocked)

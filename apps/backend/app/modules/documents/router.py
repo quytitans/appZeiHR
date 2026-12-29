@@ -14,6 +14,7 @@ from app.common.access import (
     DOCUMENT_ARCHIVE_KEY,
     DOCUMENT_GROUP_DEFAULT_KEY,
     DOCUMENT_UPLOAD_KEY,
+    AccessLists,
     can_upload_document,
     default_positions,
     can_view_document_archive,
@@ -32,12 +33,14 @@ from app.models.document import (
     DocumentGroup,
     IssuedDocument,
     document_favorites,
+    document_restricted_clause,
     document_views,
+    issued_document_departments,
     issued_document_positions,
     issued_document_users,
 )
 from app.models.user import User
-from app.modules.access.router import build_access_options, validate_access_rule
+from app.modules.access.router import build_access_options, rule_out, validate_access_rule
 from app.modules.access.schemas import AccessOptions, AccessRule
 from app.modules.documents import files
 from app.modules.documents.schemas import (
@@ -88,10 +91,8 @@ SORTABLE_FIELDS = {
 
 
 def can_view_group(group: DocumentGroup, user: User) -> bool:
-    """Quy tắc chung ở app/common/access.py (chức danh HOẶC tài khoản; trống = tất cả)."""
-    return user_can_view(
-        user, (p.id for p in group.allowed_positions), (u.id for u in group.allowed_users), group.is_blocked
-    )
+    """Quy tắc chung ở app/common/access.py (phòng ban HOẶC chức danh HOẶC tài khoản; trống = tất cả)."""
+    return user_can_view(user, AccessLists.of(group), group.is_blocked)
 
 
 def _can_view_origin(group: DocumentGroup | None, user: User) -> bool:
@@ -103,7 +104,7 @@ def _can_view_origin(group: DocumentGroup | None, user: User) -> bool:
 
 # ---------- Phân quyền từng tài liệu (bên trong nhóm) ----------
 # Thứ tự: admin -> quyền nhóm -> danh sách riêng của tài liệu (trống = theo nhóm; có chọn = thu hẹp, quy
-# tắc chức danh HOẶC tài khoản như mọi chỗ khác). Người upload luôn xem được tài liệu của mình (nếu còn
+# tắc phòng ban HOẶC chức danh HOẶC tài khoản như mọi chỗ khác). Người upload luôn xem được tài liệu của mình (nếu còn
 # xem được nhóm). Khóa tạm thời không ẩn tài liệu, chỉ chặn mở (can_open_document).
 
 
@@ -115,7 +116,7 @@ def can_view_document_rule(document: IssuedDocument, user: User) -> bool:
     """Lớp quyền của riêng tài liệu - người gọi phải kiểm tra quyền nhóm trước."""
     if _is_uploader(document, user):
         return True
-    return user_can_view(user, (p.id for p in document.allowed_positions), (u.id for u in document.allowed_users))
+    return user_can_view(user, AccessLists.of(document))
 
 
 def document_visible_clause(user: User):
@@ -123,23 +124,23 @@ def document_visible_clause(user: User):
     với hàm trên."""
     if is_access_admin(user):
         return true()
-    has_positions = exists().where(issued_document_positions.c.document_id == IssuedDocument.id)
-    has_users = exists().where(issued_document_users.c.document_id == IssuedDocument.id)
     conditions = [
-        and_(~has_positions, ~has_users),
+        ~document_restricted_clause(),
         IssuedDocument.uploaded_by_id == user.id,
         exists().where(
             issued_document_users.c.document_id == IssuedDocument.id, issued_document_users.c.user_id == user.id
         ),
     ]
-    position_id = user.employee.position_id if user.employee else None
-    if position_id is not None:
-        conditions.append(
-            exists().where(
-                issued_document_positions.c.document_id == IssuedDocument.id,
-                issued_document_positions.c.position_id == position_id,
-            )
-        )
+    employee = user.employee
+    if employee is not None:
+        for column, value in (
+            (issued_document_positions.c.position_id, employee.position_id),
+            (issued_document_departments.c.department_id, employee.department_id),
+        ):
+            if value is not None:
+                conditions.append(
+                    exists().where(column.table.c.document_id == IssuedDocument.id, column == value)
+                )
     return or_(*conditions)
 
 
@@ -479,7 +480,7 @@ def delete_group(group_id: int, db: Session = Depends(get_db), current_user: Use
 )
 def get_group_access_default(db: Session = Depends(get_db)):
     """Phân quyền mặc định của nhóm nghiệp vụ: dùng khi tạo nhóm và khi bấm "Reset về mặc định"."""
-    return AccessRule(position_ids=[p.id for p in default_positions(db, DOCUMENT_GROUP_DEFAULT_KEY)], user_ids=[])
+    return AccessRule(position_ids=[p.id for p in default_positions(db, DOCUMENT_GROUP_DEFAULT_KEY)])
 
 
 @router.get(
@@ -489,11 +490,7 @@ def get_group_access_default(db: Session = Depends(get_db)):
 )
 def get_group_access(group_id: int, db: Session = Depends(get_db)):
     group = _get_editable_group(db, group_id)
-    return AccessRule(
-        position_ids=[p.id for p in group.allowed_positions],
-        user_ids=[u.id for u in group.allowed_users],
-        is_blocked=group.is_blocked,
-    )
+    return rule_out(AccessLists.of(group), group.is_blocked)
 
 
 @router.put(
@@ -502,17 +499,13 @@ def get_group_access(group_id: int, db: Session = Depends(get_db)):
     dependencies=[Depends(require_roles(*ACCESS_ADMIN_ROLES))],
 )
 def update_group_access(group_id: int, payload: AccessRule, db: Session = Depends(get_db)):
-    """Ghi đè phân quyền. Gửi 2 danh sách rỗng = reset về mặc định (tất cả được xem)."""
+    """Ghi đè phân quyền. Gửi các danh sách rỗng = reset về mặc định (tất cả được xem)."""
     group = _get_editable_group(db, group_id)
 
-    positions, users = validate_access_rule(db, payload)
-    group.allowed_positions = positions
-    group.allowed_users = users
+    validate_access_rule(db, payload).assign_to(group)
     group.is_blocked = payload.is_blocked
     db.commit()
-    return AccessRule(
-        position_ids=[p.id for p in positions], user_ids=[u.id for u in users], is_blocked=group.is_blocked
-    )
+    return rule_out(AccessLists.of(group), group.is_blocked)
 
 
 # ---------- Tài liệu ----------
@@ -545,12 +538,7 @@ def list_documents(
     if state == "locked":
         query = query.filter(IssuedDocument.locked_at.is_not(None))
     elif state == "restricted":
-        query = query.filter(
-            or_(
-                exists().where(issued_document_positions.c.document_id == IssuedDocument.id),
-                exists().where(issued_document_users.c.document_id == IssuedDocument.id),
-            )
-        )
+        query = query.filter(document_restricted_clause())
 
     if group_id is not None:
         _get_visible_group(db, group_id, current_user)
@@ -1014,6 +1002,7 @@ def restore_document(document_id: int, payload: RestoreIn, db: Session = Depends
                 is_blocked=old_group.is_blocked,
                 allowed_positions=list(old_group.allowed_positions),
                 allowed_users=list(old_group.allowed_users),
+                allowed_departments=list(old_group.allowed_departments),
                 categories=[DocumentCategory(name=DEFAULT_CATEGORY_NAME, is_default=True)],
             )
             document.group = new_group
@@ -1248,7 +1237,7 @@ def _unlock(document: IssuedDocument) -> None:
 
 @router.get("/access-options", response_model=AccessOptions)
 def get_document_access_options(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    """Chức danh + tài khoản cho popup phân quyền tài liệu: mở cho admin và người được upload (người upload
+    """Phòng ban + chức danh + tài khoản cho popup phân quyền tài liệu: mở cho admin và người được upload (người upload
     tự phân quyền tài liệu của mình)."""
     if not is_access_admin(current_user) and not can_upload_document(db, current_user):
         raise NOT_MANAGER
@@ -1259,17 +1248,15 @@ def get_document_access_options(db: Session = Depends(get_db), current_user: Use
 def bulk_update_document_access(
     payload: DocumentBulkAccessIn, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
-    positions, users = validate_access_rule(
-        db, AccessRule(position_ids=payload.position_ids, user_ids=payload.user_ids)
+    targets = validate_access_rule(
+        db,
+        AccessRule(
+            position_ids=payload.position_ids, user_ids=payload.user_ids, department_ids=payload.department_ids
+        ),
     )
     documents, skipped = _manageable_documents(db, payload.document_ids, current_user)
     for document in documents:
-        if payload.mode == "add":
-            document.allowed_positions = list({p.id: p for p in [*document.allowed_positions, *positions]}.values())
-            document.allowed_users = list({u.id: u for u in [*document.allowed_users, *users]}.values())
-        else:
-            document.allowed_positions = list(positions)
-            document.allowed_users = list(users)
+        targets.assign_to(document, add=payload.mode == "add")
     db.commit()
     return DocumentBulkResultOut(updated=len(documents), skipped=skipped)
 
@@ -1301,9 +1288,7 @@ def get_document_access(
     document_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
     document = _get_manageable_document(db, document_id, current_user)
-    return AccessRule(
-        position_ids=[p.id for p in document.allowed_positions], user_ids=[u.id for u in document.allowed_users]
-    )
+    return rule_out(AccessLists.of(document))
 
 
 @router.put("/{document_id}/access", response_model=AccessRule)
@@ -1313,16 +1298,14 @@ def update_document_access(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Ghi đè danh sách xem riêng của tài liệu. 2 danh sách rỗng = theo nhóm. Không có "Chặn tất cả" ở cấp
+    """Ghi đè danh sách xem riêng của tài liệu. Các danh sách rỗng = theo nhóm. Không có "Chặn tất cả" ở cấp
     tài liệu - muốn tạm ngưng thì dùng Khóa."""
     if payload.is_blocked:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tài liệu không hỗ trợ chặn tất cả, hãy dùng Khóa")
     document = _get_manageable_document(db, document_id, current_user)
-    positions, users = validate_access_rule(db, payload)
-    document.allowed_positions = positions
-    document.allowed_users = users
+    validate_access_rule(db, payload).assign_to(document)
     db.commit()
-    return AccessRule(position_ids=[p.id for p in positions], user_ids=[u.id for u in users])
+    return rule_out(AccessLists.of(document))
 
 
 @router.put("/{document_id}/lock", response_model=IssuedDocumentOut)

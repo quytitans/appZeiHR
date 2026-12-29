@@ -34,25 +34,33 @@ import { useAuthStore } from "@/store/authStore";
 
 type Filter = "all" | "custom" | "blocked";
 
-type Names = { positions: Map<number, string>; accounts: Map<number, { label: string; isActive: boolean }> };
+type Names = { departments: Map<number, string>; positions: Map<number, string>; accounts: Map<number, { label: string; isActive: boolean }> };
 
 function namesOf(data: AccessOverview): Names {
   return {
+    departments: new Map(data.departments.map((d) => [d.id, d.name])),
     positions: new Map(data.positions.map((p) => [p.id, p.title])),
     accounts: new Map(data.accounts.map((a) => [a.id, { label: a.label, isActive: a.is_active }])),
   };
 }
 
-/** Ô "Ai được truy cập": chức danh + tài khoản dạng chip, hoặc câu mô tả mặc định / chặn */
+const hasList = (rule: Pick<OverviewRule, "position_ids" | "user_ids" | "department_ids">) =>
+  rule.position_ids.length + rule.user_ids.length + rule.department_ids.length > 0;
+
+const CHIP_STYLE = {
+  department: { title: "Phòng ban", icon: "home", className: "bg-brand-100 text-brand-800" },
+  position: { title: "Chức danh", icon: "personnel", className: "bg-brand-50 text-brand-700" },
+  user: { title: "Tài khoản", icon: "users", className: "bg-slate-100 text-slate-700" },
+} as const;
+
+/** Ô "Ai được truy cập": phòng ban + chức danh + tài khoản dạng chip, hoặc câu mô tả mặc định / chặn */
 function WhoCell({
-  positionIds,
-  userIds,
+  rule,
   blocked,
   emptyText,
   names,
 }: {
-  positionIds: number[];
-  userIds: number[];
+  rule: Pick<OverviewRule, "position_ids" | "user_ids" | "department_ids">;
   blocked?: boolean;
   emptyText: string;
   names: Names;
@@ -65,12 +73,13 @@ function WhoCell({
       </span>
     );
   }
-  if (positionIds.length === 0 && userIds.length === 0) {
+  if (!hasList(rule)) {
     return <span className="text-xs text-slate-500">{emptyText}</span>;
   }
   const chips = [
-    ...positionIds.map((id) => ({ key: `p${id}`, kind: "position" as const, label: names.positions.get(id) ?? `Chức danh #${id}`, inactive: false })),
-    ...userIds.map((id) => {
+    ...rule.department_ids.map((id) => ({ key: `d${id}`, kind: "department" as const, label: names.departments.get(id) ?? `Phòng ban #${id}`, inactive: false })),
+    ...rule.position_ids.map((id) => ({ key: `p${id}`, kind: "position" as const, label: names.positions.get(id) ?? `Chức danh #${id}`, inactive: false })),
+    ...rule.user_ids.map((id) => {
       const account = names.accounts.get(id);
       return { key: `u${id}`, kind: "user" as const, label: account?.label ?? `Tài khoản #${id}`, inactive: account ? !account.isActive : false };
     }),
@@ -81,12 +90,12 @@ function WhoCell({
       {shown.map((c) => (
         <span
           key={c.key}
-          title={c.kind === "position" ? "Chức danh" : c.inactive ? "Tài khoản đã khóa" : "Tài khoản"}
+          title={c.inactive ? "Tài khoản đã khóa" : CHIP_STYLE[c.kind].title}
           className={`inline-flex max-w-[12rem] items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
-            c.kind === "position" ? "bg-brand-50 text-brand-700" : "bg-slate-100 text-slate-700"
+            CHIP_STYLE[c.kind].className
           } ${c.inactive ? "line-through opacity-60" : ""}`}
         >
-          <Icon name={c.kind === "position" ? "personnel" : "users"} className="h-3 w-3 shrink-0" />
+          <Icon name={CHIP_STYLE[c.kind].icon} className="h-3 w-3 shrink-0" />
           <span className="truncate">{c.label}</span>
         </span>
       ))}
@@ -269,7 +278,7 @@ export function AccessOverviewPage() {
     total: allRules.length + (data?.documents.length ?? 0),
     custom: allRules.filter((r) => !r.is_blocked && !r.is_default).length,
     blocked: allRules.filter((r) => r.is_blocked).length,
-    restrictedDocs: data?.documents.filter((d) => d.position_ids.length || d.user_ids.length).length ?? 0,
+    restrictedDocs: data?.documents.filter((d) => hasList(d)).length ?? 0,
     lockedDocs: data?.documents.filter((d) => d.is_locked).length ?? 0,
   };
 
@@ -282,8 +291,7 @@ export function AccessOverviewPage() {
           hint={item.description}
           who={
             <WhoCell
-              positionIds={rule.position_ids}
-              userIds={rule.user_ids}
+              rule={rule}
               blocked={rule.is_blocked}
               emptyText={item.adminOnlyByDefault ? "Chỉ Quản trị hệ thống" : "Tất cả mọi người"}
               names={names!}
@@ -442,8 +450,7 @@ export function AccessOverviewPage() {
                       hint={`${g.document_count} tài liệu`}
                       who={
                         <WhoCell
-                          positionIds={g.rule.position_ids}
-                          userIds={g.rule.user_ids}
+                          rule={g.rule}
                           blocked={g.rule.is_blocked}
                           emptyText="Tất cả mọi người"
                           names={names}
@@ -489,15 +496,14 @@ export function AccessOverviewPage() {
                           }
                           who={
                             <WhoCell
-                              positionIds={d.position_ids}
-                              userIds={d.user_ids}
+                              rule={d}
                               emptyText="Theo quyền của nhóm"
                               names={names}
                             />
                           }
                           status={
                             <div className="flex flex-wrap gap-1">
-                              {(d.position_ids.length > 0 || d.user_ids.length > 0) && <Badge tone="brand">Giới hạn</Badge>}
+                              {hasList(d) && <Badge tone="brand">Giới hạn</Badge>}
                               {d.is_locked && <Badge tone="amber">Tạm khóa</Badge>}
                             </div>
                           }

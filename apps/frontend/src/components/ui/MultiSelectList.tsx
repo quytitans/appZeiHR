@@ -7,6 +7,8 @@ export interface MultiSelectOption {
   id: number;
   label: string;
   hint?: string;
+  /** Luôn hiện tick và không bỏ được ở đây (vd đã được quyền theo phòng ban) - ghi lý do */
+  lockedReason?: string;
 }
 
 /** Danh sách checkbox chọn nhiều, có ô lọc không dấu. */
@@ -16,12 +18,16 @@ export function MultiSelectList({
   selected,
   onChange,
   placeholder,
+  className = "",
+  countText = `Đã chọn ${selected.size}`,
 }: {
   title: string;
   options: MultiSelectOption[];
   selected: Set<number>;
   onChange: (next: Set<number>) => void;
   placeholder: string;
+  className?: string;
+  countText?: string;
 }) {
   const [filter, setFilter] = useState("");
 
@@ -39,10 +45,10 @@ export function MultiSelectList({
   }
 
   return (
-    <div className="flex min-h-0 flex-col rounded-xl border border-slate-200">
+    <div className={`flex min-h-0 min-w-0 flex-col rounded-xl border border-slate-200 ${className}`}>
       <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2">
         <p className="text-sm font-semibold text-slate-900">{title}</p>
-        <span className="text-xs text-slate-400">Đã chọn {selected.size}</span>
+        <span className="text-xs text-slate-400">{countText}</span>
       </div>
       <div className="border-b border-slate-100 p-2">
         <div className="relative">
@@ -62,15 +68,17 @@ export function MultiSelectList({
         {visible.length === 0 && <li className="px-3 py-4 text-center text-sm text-slate-400">Không có kết quả</li>}
         {visible.map((o) => (
           <li key={o.id}>
-            <label className="flex cursor-pointer items-start gap-2.5 px-3 py-1.5 hover:bg-slate-50">
+            <label title={o.lockedReason} className={`${o.lockedReason ? "cursor-default" : "cursor-pointer"} flex items-start gap-2.5 px-3 py-1.5 hover:bg-slate-50 max-md:py-2.5`}>
               <input
                 type="checkbox"
-                checked={selected.has(o.id)}
-                onChange={() => toggle(o.id)}
+                checked={!!o.lockedReason || selected.has(o.id)}
+                aria-disabled={!!o.lockedReason}
+                onChange={() => !o.lockedReason && toggle(o.id)}
                 className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-700 focus:ring-brand-500"
               />
               <span className="min-w-0">
                 <span className="block text-sm text-slate-800">{o.label}</span>
+                {o.lockedReason && <span className="block text-xs font-medium text-brand-700">{o.lockedReason}</span>}
                 {o.hint && <span className="block truncate text-xs text-slate-400">{o.hint}</span>}
               </span>
             </label>

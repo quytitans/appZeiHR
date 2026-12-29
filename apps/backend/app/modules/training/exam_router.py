@@ -140,11 +140,10 @@ def get_archive_info(db: Session = Depends(get_db), current_user: User = Depends
     """Để hiện ô Lưu trữ. Không có quyền xem -> null, giao diện không hiện gì."""
     if not can_view_exam_archive(db, current_user):
         return None
-    position_ids, user_ids = get_module_access(db, TRAINING_ARCHIVE_KEY)
     return ExamArchiveInfoOut(
         item_count=db.query(Exam).filter(Exam.archived_at.is_not(None)).count()
         + db.query(ExamSurvey).filter(ExamSurvey.archived_at.is_not(None)).count(),
-        is_restricted=bool(position_ids or user_ids),
+        is_restricted=not get_module_access(db, TRAINING_ARCHIVE_KEY).nobody_selected,
         is_blocked=is_module_blocked(db, TRAINING_ARCHIVE_KEY),
     )
 

@@ -111,6 +111,12 @@ def delete_department(department_id: int, db: Session = Depends(get_db)):
             status_code=status.HTTP_409_CONFLICT,
             detail="Không thể xóa: đang có nhân viên thuộc phòng ban này",
         )
+    if usage := service.department_access_usage(db, department_id):
+        more = f" và {len(usage) - 3} nơi khác" if len(usage) > 3 else ""
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Không thể xóa: phòng ban đang được phân quyền ở {', '.join(usage[:3])}{more}. Bỏ chọn ở đó trước.",
+        )
     service.delete_department(db, department)
 
 

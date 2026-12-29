@@ -1,18 +1,27 @@
 import { apiClient } from "@/api/client";
 
 /**
- * Phân quyền xem 1 đối tượng. Cả 2 danh sách rỗng = tất cả được xem (xem CLAUDE.md).
- * is_blocked=true ghi đè 2 danh sách: không ai xem được trừ ACCESS_ADMIN_ROLES.
+ * Phân quyền xem 1 đối tượng. Cả 3 danh sách rỗng = tất cả được xem (xem CLAUDE.md).
+ * is_blocked=true ghi đè các danh sách: không ai xem được trừ ACCESS_ADMIN_ROLES.
  */
 export interface AccessRule {
   position_ids: number[];
   user_ids: number[];
+  department_ids: number[];
   is_blocked: boolean;
 }
 
 export interface AccessOptions {
+  departments: { id: number; name: string }[];
   positions: { id: number; title: string }[];
-  accounts: { id: number; username: string; full_name: string | null; position_title: string | null }[];
+  accounts: {
+    id: number;
+    username: string;
+    full_name: string | null;
+    position_title: string | null;
+    position_id: number | null;
+    department_id: number | null;
+  }[];
 }
 
 export interface VisibleModule {
@@ -62,11 +71,13 @@ export interface AccessOverview {
     group_name: string | null;
     position_ids: number[];
     user_ids: number[];
+    department_ids: number[];
     is_locked: boolean;
     lock_reason: string | null;
     locked_by_name: string | null;
     uploaded_by_name: string | null;
   }[];
+  departments: { id: number; name: string }[];
   positions: { id: number; title: string }[];
   accounts: { id: number; label: string; username: string; is_active: boolean }[];
 }

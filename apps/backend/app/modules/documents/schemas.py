@@ -208,11 +208,12 @@ class DocumentLockIn(BaseModel):
 
 class DocumentBulkAccessIn(BaseModel):
     """Đặt phân quyền xem cho nhiều tài liệu. replace: ghi đè danh sách cũ; add: thêm vào danh sách cũ.
-    replace với 2 danh sách rỗng = đưa về "theo nhóm"."""
+    replace với các danh sách rỗng = đưa về "theo nhóm"."""
 
     document_ids: list[int] = Field(..., min_length=1, max_length=500)
     position_ids: list[int] = Field(default_factory=list)
     user_ids: list[int] = Field(default_factory=list)
+    department_ids: list[int] = Field(default_factory=list)
     mode: Literal["replace", "add"] = "replace"
 
 

@@ -12,12 +12,12 @@ import {
   updateDocumentAccess,
   type BulkResult,
 } from "@/api/documents";
+import { AccessPickers, NO_SELECTION, isEmptySelection, selectionIds } from "@/components/ui/AccessPickers";
 import { AccessControlModal } from "@/components/ui/AccessControlModal";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
-import { MultiSelectList, type MultiSelectOption } from "@/components/ui/MultiSelectList";
 import { formatDateTime } from "@/features/documents/format";
 import { getErrorDetail } from "@/lib/errors";
 import type { IssuedDocument } from "@/types/documents";
@@ -29,14 +29,14 @@ export type DocumentRef = Pick<IssuedDocument, "id" | "title">;
 /*
  * Phân quyền xem & khóa từng tài liệu bên trong 1 nhóm nghiệp vụ. Chỉ System Admin và người upload tài
  * liệu đó thấy các nút này (doc.can_manage). Quy tắc nằm ở backend (documents/router.py):
- * - Danh sách trống = theo nhóm; có chọn = phải xem được nhóm VÀ có chức danh HOẶC tài khoản được chọn.
+ * - Danh sách trống = theo nhóm; có chọn = phải xem được nhóm VÀ thuộc phòng ban HOẶC có chức danh HOẶC tài khoản được chọn.
  * - Khóa: vẫn hiện tên trong danh sách nhưng không xem trước / tải / chia sẻ được.
  */
 
 const OPTIONS_KEY = ["document-access-options"];
 const DEFAULT_TEXT = "ai xem được nhóm thì xem được tài liệu này";
 const RESTRICTED_TEXT =
-  "Chỉ người xem được nhóm VÀ có chức danh HOẶC tài khoản được chọn dưới đây mới xem được tài liệu này. Quản trị hệ thống và người upload luôn xem được.";
+  "Chỉ người xem được nhóm và thuộc phòng ban, HOẶC có chức danh, HOẶC là tài khoản được chọn dưới đây mới xem được tài liệu này. Quản trị hệ thống và người upload luôn xem được.";
 
 /** Làm mới mọi nơi có hiển thị tài liệu (danh sách, số lượng, ghim / xem gần đây, link chia sẻ) */
 function useRefreshDocuments() {
@@ -116,19 +116,17 @@ export function BulkDocumentAccessModal({
   onClose: () => void;
 }) {
   const refresh = useRefreshDocuments();
-  const [positionIds, setPositionIds] = useState<Set<number>>(new Set());
-  const [userIds, setUserIds] = useState<Set<number>>(new Set());
+  const [selection, setSelection] = useState(NO_SELECTION);
   const [mode, setMode] = useState<"replace" | "add">("replace");
   const [error, setError] = useState<string | null>(null);
   const optionsQuery = useQuery({ queryKey: OPTIONS_KEY, queryFn: getDocumentAccessOptions });
 
-  const nothingSelected = positionIds.size === 0 && userIds.size === 0;
+  const nothingSelected = isEmptySelection(selection);
   const mutation = useMutation({
     mutationFn: () =>
       bulkUpdateDocumentAccess({
         document_ids: docs.map((d) => d.id),
-        position_ids: [...positionIds],
-        user_ids: [...userIds],
+        ...selectionIds(selection),
         mode,
       }),
     onSuccess: (result) => {
@@ -139,18 +137,11 @@ export function BulkDocumentAccessModal({
     onError: (err) => setError(getErrorDetail(err) ?? "Không lưu được phân quyền. Vui lòng thử lại."),
   });
 
-  const positionOptions: MultiSelectOption[] = (optionsQuery.data?.positions ?? []).map((p) => ({ id: p.id, label: p.title }));
-  const accountOptions: MultiSelectOption[] = (optionsQuery.data?.accounts ?? []).map((a) => ({
-    id: a.id,
-    label: a.full_name || a.username,
-    hint: [a.full_name ? a.username : null, a.position_title].filter(Boolean).join(" · ") || undefined,
-  }));
-
   const summary =
     mode === "add"
       ? nothingSelected
-        ? "Chọn chức danh / tài khoản để thêm vào danh sách xem của từng tài liệu."
-        : "Các chức danh / tài khoản được chọn sẽ được THÊM vào danh sách xem hiện có của từng tài liệu."
+        ? "Chọn phòng ban / chức danh / tài khoản để thêm vào danh sách xem của từng tài liệu."
+        : "Các phòng ban / chức danh / tài khoản được chọn sẽ được THÊM vào danh sách xem hiện có của từng tài liệu."
       : nothingSelected
         ? `Không chọn ai: ${docs.length} tài liệu sẽ về mặc định - ${DEFAULT_TEXT}.`
         : `Danh sách xem của ${docs.length} tài liệu sẽ bị GHI ĐÈ bằng lựa chọn dưới đây (vẫn phải xem được nhóm).`;
@@ -213,24 +204,9 @@ export function BulkDocumentAccessModal({
       {optionsQuery.isLoading ? (
         <p className="py-10 text-center text-sm text-slate-400">Đang tải...</p>
       ) : optionsQuery.isError ? (
-        <p className="py-10 text-center text-sm text-red-600">Không tải được danh sách chức danh / tài khoản.</p>
+        <p className="py-10 text-center text-sm text-red-600">Không tải được danh sách phòng ban / chức danh / tài khoản.</p>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          <MultiSelectList
-            title="Chức danh"
-            options={positionOptions}
-            selected={positionIds}
-            onChange={setPositionIds}
-            placeholder="Lọc chức danh..."
-          />
-          <MultiSelectList
-            title="Tài khoản nhân sự"
-            options={accountOptions}
-            selected={userIds}
-            onChange={setUserIds}
-            placeholder="Lọc theo tên, tài khoản, chức danh..."
-          />
-        </div>
+        <AccessPickers options={optionsQuery.data} selection={selection} onChange={setSelection} />
       )}
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
     </Modal>

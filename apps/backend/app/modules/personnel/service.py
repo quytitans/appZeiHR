@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session, selectinload
 from app.common.dates import today_vn
 from app.core.security import get_default_account_password, hash_password
 from app.db.session import engine
+from app.models.access import module_access_departments
+from app.models.document import DocumentGroup, IssuedDocument
 from app.models.personnel import (
     Department,
     Employee,
@@ -99,6 +101,22 @@ def update_department(db: Session, department: Department, payload: DepartmentUp
 def department_in_use(db: Session, department_id: int) -> bool:
     query = db.query(Employee).filter(Employee.department_id == department_id)
     return db.query(query.exists()).scalar()
+
+
+def department_access_usage(db: Session, department_id: int) -> list[str]:
+    """Nơi đang phân quyền theo phòng ban này. Xóa phòng ban khi còn dùng có thể làm danh sách quyền thành trống
+    (= tất cả mọi người xem được), nên phải bỏ chọn ở đó trước."""
+    usage = []
+    if db.scalar(
+        select(func.count())
+        .select_from(module_access_departments)
+        .where(module_access_departments.c.department_id == department_id)
+    ):
+        usage.append("chức năng ở trang Quản lý phân quyền")
+    for model, name, label in ((DocumentGroup, DocumentGroup.name, "nhóm"), (IssuedDocument, IssuedDocument.title, "tài liệu")):
+        rows = db.query(name, model.deleted_at).filter(model.allowed_departments.any(Department.id == department_id))
+        usage += [f'{label} "{title}"' + (" (trong Lưu trữ)" if deleted_at else "") for title, deleted_at in rows]
+    return usage
 
 
 def delete_department(db: Session, department: Department) -> None:

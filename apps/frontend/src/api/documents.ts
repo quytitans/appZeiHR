@@ -312,6 +312,7 @@ export async function bulkUpdateDocumentAccess(payload: {
   document_ids: number[];
   position_ids: number[];
   user_ids: number[];
+  department_ids: number[];
   mode: "replace" | "add";
 }): Promise<BulkResult> {
   const { data } = await apiClient.post<BulkResult>("/documents/bulk-access", payload);
