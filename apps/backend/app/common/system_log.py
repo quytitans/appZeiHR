@@ -98,7 +98,7 @@ FEATURES = (
     ("/benefits", "Phúc lợi"),
     ("/contracts", "Hợp đồng"),
     ("/access", "Phân quyền"),
-    ("/users", "Quản trị hệ thống"),
+    ("/users", "Quản lý admin"),
     ("/training", "Đào tạo nội bộ"),
     ("/dev-requests", "Gửi yêu cầu phát triển"),
     ("/auth", "Đăng nhập & tài khoản"),

@@ -17,10 +17,10 @@ from app.core.config import settings
 from app.core.security import hash_password
 from app.db.base import Base  # noqa: F401 - import chuẩn hóa toàn bộ model registry trước khi query
 from app.db.session import SessionLocal
-from app.models.user import Role, User
+from app.models.user import PRIMARY_ADMIN_USERNAME, Role, User
 from scripts.seed_access_defaults import apply_access_defaults
 
-DEFAULT_ADMIN_USERNAME = "admin"
+DEFAULT_ADMIN_USERNAME = PRIMARY_ADMIN_USERNAME
 
 
 def main() -> None:

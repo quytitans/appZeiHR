@@ -62,6 +62,15 @@ def require_roles(*allowed_roles: Role):
     return _checker
 
 
+def require_primary_admin(current_user: User = Depends(get_current_user)) -> User:
+    """Chỉ admin chính (PRIMARY_ADMIN_USERNAME) - dùng cho quản lý các admin khác."""
+    if not current_user.is_primary_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Chỉ admin chính được quản lý các tài khoản admin"
+        )
+    return current_user
+
+
 def get_current_employee(current_user: User = Depends(get_current_user)) -> Employee:
     """Hồ sơ nhân viên gắn với tài khoản đang đăng nhập - dùng cho thao tác "của tôi"
     (tạo đơn nghỉ, duyệt đơn...). Tài khoản hệ thống như admin không có hồ sơ."""

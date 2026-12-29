@@ -53,6 +53,7 @@ def read_my_profile(db: Session = Depends(get_db), current_user: User = Depends(
     return MyProfileOut(
         username=current_user.username,
         role=current_user.role,
+        is_primary_admin=current_user.is_primary_admin,
         employee=profile,
         manager=PersonBriefOut.model_validate(employee.manager) if employee and employee.manager else None,
         approval_level=approval_level_of(employee) if employee else None,

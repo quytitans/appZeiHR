@@ -14,7 +14,7 @@ from app.core.config import settings
 from app.core.security import DEV_SWITCH_CLAIM, create_access_token, verify_password
 from app.db.session import get_db
 from app.models.personnel import Department, Employee, Position
-from app.models.user import Role, User
+from app.models.user import PRIMARY_ADMIN_USERNAME, Role, User
 from app.modules.auth.schemas import Token
 
 router = APIRouter(prefix="/dev-tools", tags=["dev-tools"])
@@ -41,7 +41,7 @@ def _check(db: Session, admin_password: str) -> None:
     # Chốt thứ 2, phòng khi router bị gắn nhầm ở môi trường khác
     if not settings.is_local:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
-    admin = db.query(User).filter(User.username == "admin", User.role == Role.SYSTEM_ADMIN).first()
+    admin = db.query(User).filter(User.username == PRIMARY_ADMIN_USERNAME, User.role == Role.SYSTEM_ADMIN).first()
     if admin is None or not admin.is_active or not verify_password(admin_password, admin.hashed_password):
         # 403 chứ không 401: frontend gặp 401 là tự đăng xuất phiên đang dùng
         raise HTTPException(

@@ -19,6 +19,8 @@ export async function login(username: string, password: string): Promise<{ token
 export interface MyProfile {
   username: string;
   role: Role;
+  /** Admin chính: được quản lý các admin khác */
+  is_primary_admin: boolean;
   /** null với tài khoản hệ thống không gắn hồ sơ nhân viên */
   employee: Employee | null;
   manager: { id: number; employee_code: string; full_name: string } | null;

@@ -146,6 +146,11 @@ User chốt: **mọi file đính kèm lưu trên Google Drive**, không ghi file
 - Kỳ cho **thi 1 lần hoặc thi lại**; mỗi lần thi xáo cả câu hỏi lẫn phương án. **Đã xem lại bài thì không thi lại được**, phải cảnh báo trước khi cho xem.
 - Số lần rời màn hình chỉ để tham khảo, **không tự đánh trượt**.
 
+## Admin chính và các admin khác (user chốt)
+
+- `admin` (`PRIMARY_ADMIN_USERNAME`, `app/models/user.py`) do user giữ: **không tài khoản nào khóa / xóa / đổi tên / đổi vai trò được**, chặn cả lúc ghi DB (event trên model `User`). Đừng gỡ chốt này.
+- Admin khác (vd `AdminZei`) có đủ quyền System Admin, trừ quản lý admin. Mục **Quản lý admin** ở Trang cá nhân + API `/users/admins` chỉ admin chính dùng được (`require_primary_admin`). Không thêm API nào khác tạo hay đổi được vai trò `system_admin`.
+
 ## Nhật ký lỗi (`/admin/logs`, chỉ System Admin, thẻ "Quản trị" ở trang chủ)
 
 User chốt: **mọi lỗi phải được ghi lại và nói rõ lỗi gì, ở đâu** - không được nuốt lỗi im lặng, không báo "có lỗi" chung chung. Bảng `system_logs`, ghi qua `app/common/system_log.py`.

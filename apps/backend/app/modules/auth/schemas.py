@@ -69,6 +69,8 @@ class MyProfileOut(BaseModel):
 
     username: str
     role: Role
+    # Admin chính: trang cá nhân có thêm mục Quản lý admin
+    is_primary_admin: bool = False
     # None với tài khoản hệ thống không gắn hồ sơ nhân viên (vd admin seed)
     employee: EmployeeOut | None = None
     manager: PersonBriefOut | None = None

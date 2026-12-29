@@ -23,6 +23,7 @@ import {
   SOCIAL_INSURANCE_STATUS_LABELS,
   type EmployeeDocument,
 } from "@/types/personnel";
+import { AdminAccountsSection } from "@/features/profile/AdminAccountsSection";
 import { ChangePasswordForm } from "@/features/profile/ChangePasswordForm";
 
 /** "2 năm 3 tháng" tính từ ngày vào làm đến hôm nay */
@@ -310,6 +311,8 @@ export function ProfilePage() {
                 </p>
               </div>
             )}
+
+            {profile.is_primary_admin && <AdminAccountsSection />}
 
             <PasswordSection />
 
