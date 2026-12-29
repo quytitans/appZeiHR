@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { Icon } from "@/components/ui/Icon";
 import { normalizeText as normalize } from "@/lib/text";
@@ -11,7 +11,7 @@ export interface MultiSelectOption<T extends number | string = number> {
   lockedReason?: string;
 }
 
-/** Danh sách checkbox chọn nhiều, có ô lọc không dấu. */
+/** Danh sách checkbox chọn nhiều, có ô lọc không dấu. Mục đang tick luôn nằm trên cùng (user chốt). */
 export function MultiSelectList<T extends number | string>({
   title,
   bare = false,
@@ -36,11 +36,22 @@ export function MultiSelectList<T extends number | string>({
 
   const visible = useMemo(() => {
     const q = normalize(filter.trim());
-    if (!q) return options;
-    return options.filter((o) => normalize(`${o.label} ${o.hint ?? ""}`).includes(q));
-  }, [options, filter]);
+    const matched = q ? options.filter((o) => normalize(`${o.label} ${o.hint ?? ""}`).includes(q)) : options;
+    // Tự tay chọn -> được tick sẵn (lockedReason) -> chưa tick; trong mỗi phần giữ thứ tự gốc
+    const rank = (o: MultiSelectOption<T>) => (o.lockedReason ? 1 : selected.has(o.id) ? 0 : 2);
+    return [...matched].sort((a, b) => rank(a) - rank(b));
+  }, [options, filter, selected]);
+
+  // Mục vừa tick nhảy lên đầu nhưng danh sách giữ nguyên chỗ đang cuộn, để tick tiếp các mục bên cạnh
+  const listRef = useRef<HTMLUListElement>(null);
+  const scrollBefore = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (listRef.current && scrollBefore.current !== null) listRef.current.scrollTop = scrollBefore.current;
+    scrollBefore.current = null;
+  }, [selected]);
 
   function toggle(id: T) {
+    scrollBefore.current = listRef.current?.scrollTop ?? null;
     const next = new Set(selected);
     if (next.has(id)) next.delete(id);
     else next.add(id);
@@ -70,7 +81,7 @@ export function MultiSelectList<T extends number | string>({
           />
         </div>
       </div>
-      <ul className="max-h-64 overflow-y-auto py-1">
+      <ul ref={listRef} className="max-h-64 overflow-y-auto py-1 [overflow-anchor:none]">
         {visible.length === 0 && <li className="px-3 py-4 text-center text-sm text-slate-400">Không có kết quả</li>}
         {visible.map((o) => (
           <li key={o.id}>

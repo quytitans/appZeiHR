@@ -60,8 +60,8 @@ export function AccessPickers({
     selection.levels.size > 0 && selection.positions.size === 0 ? "levels" : "positions",
   );
 
-  // Quan hệ HOẶC: thuộc phòng ban / chức danh / Zei Level đang chọn là đã có quyền -> tick sẵn ở cột tài khoản, đưa
-  // lên đầu. Chỉ để hiển thị, KHÔNG lưu vào danh sách tài khoản: người đổi phòng / vào mới thì quyền tự theo.
+  // Quan hệ HOẶC: thuộc phòng ban / chức danh / Zei Level đang chọn là đã có quyền -> tick sẵn ở cột tài khoản.
+  // Chỉ để hiển thị, KHÔNG lưu vào danh sách tài khoản: người đổi phòng / vào mới thì quyền tự theo.
   const accounts = options?.accounts ?? [];
   const reasons = new Map<number, string>();
   for (const a of accounts) {
@@ -72,14 +72,11 @@ export function AccessPickers({
     ].filter(Boolean);
     if (via.length) reasons.set(a.id, `Theo ${via.join(", ")} đã chọn`);
   }
-  const inherited = accounts.filter((a) => reasons.has(a.id));
-  const others = accounts.filter((a) => !reasons.has(a.id));
 
   // Chọn Zei Level thì các chức danh thuộc level đó tick sẵn ở tab Chức danh (cũng chỉ hiển thị). Một chiều: chọn
   // chức danh KHÔNG tick ngược sang Zei Level (user chốt).
   const positions = options?.positions ?? [];
   const positionsByLevel = positions.filter((p) => selection.levels.has(p.level));
-  const otherPositions = positions.filter((p) => !selection.levels.has(p.level));
   const tabCounts = {
     positions: new Set([...positionsByLevel.map((p) => p.id), ...selection.positions]).size,
     levels: selection.levels.size,
@@ -155,7 +152,7 @@ export function AccessPickers({
               key="positions"
               bare
               title="Chức danh"
-              options={[...positionsByLevel, ...otherPositions].map((p) => ({
+              options={positions.map((p) => ({
                 id: p.id,
                 label: p.title,
                 lockedReason: selection.levels.has(p.level) ? `Theo Zei Level ${POSITION_LEVEL_LABELS[p.level]}` : undefined,
@@ -179,7 +176,7 @@ export function AccessPickers({
 
         <MultiSelectList
           title="Tài khoản nhân sự"
-          options={[...inherited, ...others].map((a) => ({
+          options={accounts.map((a) => ({
             id: a.id,
             label: a.full_name || a.username,
             hint: [a.full_name ? a.username : null, a.position_title].filter(Boolean).join(" · ") || undefined,
