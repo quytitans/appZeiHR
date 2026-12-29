@@ -8,6 +8,7 @@ import { FeatureCard } from "@/components/ui/FeatureCard";
 import { Icon } from "@/components/ui/Icon";
 import { KeyAccessModal } from "@/components/ui/KeyAccessModal";
 import { ManageSheet } from "@/components/ui/ManageSheet";
+import { GuestHome } from "@/features/dashboard/GuestHome";
 import { findAccessItem } from "@/config/accessRegistry";
 import { MODULES, type ModuleConfig } from "@/config/modules";
 import { useMe } from "@/hooks/useMe";
@@ -53,9 +54,17 @@ export function HomePage() {
   const { data: me } = useMe();
   const displayName = me?.employee?.full_name || user?.username;
 
-  // Chỉ hiện chức năng được phân quyền. Chưa đăng nhập -> hiện tất cả (trang con tự yêu cầu
-  // đăng nhập); đang tải -> chưa hiện gì để không nháy chức năng bị giới hạn.
-  const modules = !isLoggedIn ? MODULES : visible ? MODULES.filter((m) => visible.has(m.key)) : [];
+  // Hệ thống nội bộ: chưa đăng nhập thì KHÔNG hiện chức năng nào, chỉ khẩu hiệu + lời nhắc đăng nhập
+  if (!isLoggedIn) {
+    return (
+      <PageShell>
+        <GuestHome />
+      </PageShell>
+    );
+  }
+
+  // Chỉ hiện chức năng được phân quyền; đang tải -> chưa hiện gì để không nháy chức năng bị giới hạn.
+  const modules = visible ? MODULES.filter((m) => visible.has(m.key)) : [];
 
   // Giữ thứ tự theo lúc bấm chọn; bỏ qua key không còn tồn tại / không còn được xem
   const favoriteModules = favoriteKeys

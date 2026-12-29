@@ -27,19 +27,25 @@ class AttemptOut(BaseModel):
     """1 lượt đã làm xong."""
 
     attempt_no: int
+    # Đề đã nhận ở lượt này (mỗi lượt trong kỳ có thể là 1 đề khác)
+    exam_code: str
     result: AttemptResultOut
 
 
 class MyExamOut(BaseModel):
-    """Đề thi hiện cho người thi. Không có câu hỏi, đáp án, danh sách người thi khác."""
+    """1 KỲ KHẢO SÁT hiện cho người thi (id, code, name là của kỳ). Không có câu hỏi, đáp án, danh sách người thi khác.
+    category / question_count / total_points: của đề đang làm hoặc vừa làm; chưa làm thì của 1 đề trong kỳ (các đề
+    thường cùng số câu) - đề thật được chọn ngẫu nhiên lúc bấm bắt đầu."""
 
     id: int
     code: str
     kind: ExamKind
     name: str
-    category: QuestionCategoryOut
+    category: QuestionCategoryOut | None
     question_count: int
     total_points: float
+    # Số đề đủ điều kiện trong kỳ (mỗi lượt nhận ngẫu nhiên 1 đề)
+    exam_count: int = 0
     pass_percent: int
     duration_minutes: int
     due_date: date | None

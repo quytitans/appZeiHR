@@ -96,13 +96,13 @@ export const DOCUMENT_ACCESS_ITEMS: AccessKeyItem[] = [
   },
 ];
 
-/** Quyền phụ của Đào tạo nội bộ (nút Phân quyền ở thẻ và trang Lưu trữ đề thi) */
+/** Quyền phụ của Đào tạo nội bộ (nút Phân quyền ở thẻ và trang Lưu trữ kỳ khảo sát, đề thi) */
 export const TRAINING_ACCESS_ITEMS: AccessKeyItem[] = [
   {
     key: "training-archive",
     icon: "trash",
-    title: "Xem Lưu trữ đề thi",
-    description: "Xem các đề thi đã xóa. Khôi phục vẫn chỉ Quản trị hệ thống.",
+    title: "Xem Lưu trữ khảo sát",
+    description: "Xem các kỳ khảo sát, đề thi đã xóa. Khôi phục vẫn chỉ Quản trị hệ thống.",
     note: "Chỉ có tác dụng với người đang có quyền quản lý Đào tạo nội bộ.",
     adminOnlyByDefault: true,
     action: "xem",

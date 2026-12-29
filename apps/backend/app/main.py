@@ -21,6 +21,8 @@ from app.modules.training.attempt_router import router as my_exam_router
 from app.modules.training.exam_router import router as exam_router
 from app.modules.training.results_router import router as exam_results_router
 from app.modules.training.router import router as training_router
+from app.modules.training.practice_router import router as practice_router
+from app.modules.training.survey_router import router as survey_router
 from app.modules.users.router import router as users_router
 
 
@@ -61,6 +63,8 @@ app.include_router(attendance_router, prefix=api_router_prefix)
 app.include_router(documents_router, prefix=api_router_prefix)
 app.include_router(access_router, prefix=api_router_prefix)
 app.include_router(training_router, prefix=api_router_prefix)
+app.include_router(survey_router, prefix=api_router_prefix)
+app.include_router(practice_router, prefix=api_router_prefix)
 app.include_router(exam_router, prefix=api_router_prefix)
 app.include_router(my_exam_router, prefix=api_router_prefix)
 app.include_router(exam_results_router, prefix=api_router_prefix)

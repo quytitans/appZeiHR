@@ -93,7 +93,7 @@ export function QuestionImportModal({ onClose }: { onClose: () => void }) {
       >
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-slate-600">
           <p>
-            Điền theo file mẫu, trang <strong className="font-medium text-slate-800">Ví dụ</strong> có đủ từng loại câu hỏi.
+            Điền theo file mẫu: trang <strong className="font-medium text-slate-800">Hướng dẫn</strong> mô tả cách điền từng cột, từng loại câu hỏi; trang <strong className="font-medium text-slate-800">Ví dụ</strong> có mẫu sẵn.
           </p>
           <button
             type="button"

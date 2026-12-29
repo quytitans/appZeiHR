@@ -3,8 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/Icon";
-import { formatDateTime } from "@/features/documents/format";
-import { OutcomeBadge } from "@/features/training/components/OutcomeBadge";
+import { AttemptHistoryModal, findBestAttempt } from "@/features/training/components/AttemptHistoryModal";
 import { ReviewWarningDialog } from "@/features/training/components/ReviewWarningDialog";
 import { useStartExam } from "@/features/training/useStartExam";
 import { useAuthStore } from "@/store/authStore";
@@ -88,12 +87,12 @@ const END_NOTES: Record<AttemptResult["end_reason"], string | null> = {
 export function ExamResultView({ exam, result }: { exam: MyExamDetail; result: AttemptResult }) {
   const navigate = useNavigate();
   const start = useStartExam(exam.id);
-  const [dialog, setDialog] = useState<"retake" | "review" | null>(null);
+  const [dialog, setDialog] = useState<"retake" | "review" | "history" | null>(null);
   const user = useAuthStore((state) => state.user);
   const { passed } = result;
   const endNote = END_NOTES[result.end_reason];
   const { attempts } = exam;
-  const best = attempts.find((a) => a.result.submitted_at === result.submitted_at && a.result.score === result.score);
+  const best = findBestAttempt(attempts, result);
   const last = attempts[attempts.length - 1];
   const review = (confirm: boolean) => navigate(`/training/my-exams/${exam.id}/review`, { state: { confirm } });
   const mainButton = `mt-3 flex min-h-[3rem] w-full items-center justify-center gap-2 rounded-xl text-base font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
@@ -163,21 +162,14 @@ export function ExamResultView({ exam, result }: { exam: MyExamDetail; result: A
                   {best.attempt_no}.
                 </p>
               )}
-              <ul className="mt-2 max-h-52 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
-                {[...attempts].reverse().map((attempt) => (
-                  <li
-                    key={attempt.attempt_no}
-                    className={`flex min-h-[2.75rem] items-center gap-2 px-3 py-1.5 text-sm ${attempt === best ? "bg-slate-50 font-semibold" : ""}`}
-                  >
-                    <span className="shrink-0 text-slate-900">Lần {attempt.attempt_no}</span>
-                    <span className="min-w-0 flex-1 text-xs font-normal text-slate-500">
-                      {formatDateTime(attempt.result.submitted_at)}
-                    </span>
-                    <span className="shrink-0 tabular-nums text-slate-900">{formatPercent(attempt.result.percent)}</span>
-                    <OutcomeBadge passed={attempt.result.passed} />
-                  </li>
-                ))}
-              </ul>
+              <button
+                type="button"
+                onClick={() => setDialog("history")}
+                className="mt-2 flex min-h-[2.75rem] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 text-sm font-medium text-brand-700 hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              >
+                <Icon name="history" className="h-4 w-4" />
+                Xem lịch sử {attempts.length} lần thi
+              </button>
             </div>
           )}
 
@@ -216,6 +208,15 @@ export function ExamResultView({ exam, result }: { exam: MyExamDetail; result: A
           </div>
         </section>
       </main>
+      {dialog === "history" && (
+        <AttemptHistoryModal
+          title="Lịch sử thi"
+          subtitle={exam.name}
+          attempts={attempts}
+          result={result}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog === "retake" && (
         <ConfirmDialog
           icon="refresh"

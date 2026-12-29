@@ -26,7 +26,10 @@ import { ExamBankPage } from "@/features/training/ExamBankPage";
 import { ExamDetailPage } from "@/features/training/ExamDetailPage";
 import { ExamResultsPage } from "@/features/training/ExamResultsPage";
 import { ExamReviewPage } from "@/features/training/ExamReviewPage";
+import { PracticeEvaluatePage } from "@/features/training/PracticeEvaluatePage";
+import { PracticeSurveyPage } from "@/features/training/PracticeSurveyPage";
 import { QuestionBankPage } from "@/features/training/QuestionBankPage";
+import { SurveyDetailPage } from "@/features/training/SurveyDetailPage";
 import { TakeExamPage } from "@/features/training/TakeExamPage";
 import { TrainingPage } from "@/features/training/TrainingPage";
 
@@ -57,6 +60,10 @@ export default function App() {
         <Route path="/training/exams" element={guarded("training", <ExamBankPage />)} />
         <Route path="/training/exams/archive" element={guarded("training", <ExamArchivePage />)} />
         <Route path="/training/exams/:examId" element={guarded("training", <ExamDetailPage />)} />
+        <Route path="/training/surveys/:surveyId" element={guarded("training", <SurveyDetailPage />)} />
+        <Route path="/training/practice/new" element={guarded("training", <PracticeSurveyPage />)} />
+        <Route path="/training/practice/:surveyId" element={guarded("training", <PracticeSurveyPage />)} />
+        <Route path="/training/practice/:surveyId/evaluate" element={guarded("training", <PracticeEvaluatePage />)} />
         <Route path="/training/results" element={guarded("training", <ExamResultsPage />)} />
         <Route path="/training/my-exams/:examId" element={guarded("training", <TakeExamPage />)} />
         <Route path="/training/my-exams/:examId/review" element={guarded("training", <ExamReviewPage />)} />

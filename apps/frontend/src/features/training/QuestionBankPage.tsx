@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 
 import {
+  bulkDeleteQuestions,
+  bulkUpdateQuestions,
   createQuestionCategory,
   deleteQuestion,
   deleteQuestionCategory,
@@ -12,18 +14,23 @@ import {
 } from "@/api/training";
 import { PageShell } from "@/components/layout/PageShell";
 import { ActionMenu } from "@/components/ui/ActionMenu";
+import { BulkActionBar, BulkButton } from "@/components/ui/BulkActionBar";
 import { Button } from "@/components/ui/Button";
 import { CategoryManagerModal } from "@/components/ui/CategoryManagerModal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { FilterButton, filterPanelClass } from "@/components/ui/FilterButton";
 import { Icon } from "@/components/ui/Icon";
 import { Pagination } from "@/components/ui/Pagination";
+import { RowCheckbox, SelectAllCheckbox } from "@/components/ui/SelectAllCheckbox";
+import { reportBulk } from "@/features/training/bulkResult";
 import { DifficultyBadge } from "@/features/training/components/DifficultyBadge";
+import { QuestionBulkEditModal } from "@/features/training/components/QuestionBulkEditModal";
 import { QuestionFormModal } from "@/features/training/components/QuestionFormModal";
 import { QuestionImportModal } from "@/features/training/components/QuestionImportModal";
 import { QuestionOptionList } from "@/features/training/components/QuestionOptionList";
 import { useCanManageTraining } from "@/features/training/useCanManageTraining";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useRowSelection } from "@/hooks/useRowSelection";
 import { getErrorDetail } from "@/lib/errors";
 import { toast } from "@/lib/toast";
 import {
@@ -31,6 +38,7 @@ import {
   QUESTION_DIFFICULTY_LABELS,
   QUESTION_TYPE_LABELS,
   QUESTION_TYPES,
+  type BulkResult,
   type Question,
   type QuestionDifficulty,
   type QuestionType,
@@ -69,6 +77,7 @@ export function QuestionBankPage() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Question | null>(null);
   const [deleting, setDeleting] = useState<Question | null>(null);
+  const [bulkDialog, setBulkDialog] = useState<"delete" | "category" | "difficulty" | null>(null);
   /** Câu đang mở xem đáp án */
   const [openId, setOpenId] = useState<number | null>(null);
   const toggleOpen = (id: number) => setOpenId((current) => (current === id ? null : id));
@@ -124,9 +133,26 @@ export function QuestionBankPage() {
     },
   });
 
+  const questions = data?.items ?? [];
+  const selection = useRowSelection(questions, (q) => q.id);
+
+  const bulkMutation = useMutation({
+    mutationFn: (job: { run: () => Promise<BulkResult>; action: string }) => job.run(),
+    onSuccess: (result, job) => {
+      reportBulk(result, job.action, "câu hỏi");
+      selection.clear();
+      setBulkDialog(null);
+    },
+    onError: (err) => toast.error(getErrorDetail(err) ?? "Không thực hiện được. Vui lòng thử lại."),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["questions"] });
+      queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
+    },
+  });
+  const selectedIds = selection.selected.map((q) => q.id);
+
   if (!canManage) return <Navigate to="/training" replace />;
 
-  const questions = data?.items ?? [];
   const firstNumber = (page - 1) * pageSize + 1;
   const activeFilters = [categoryId, difficulty, type].filter(Boolean).length;
 
@@ -237,6 +263,12 @@ export function QuestionBankPage() {
             </div>
           </div>
 
+          <BulkActionBar count={selection.selected.length} noun="câu hỏi" onClear={selection.clear}>
+            <BulkButton icon="folder" label="Đổi danh mục" onClick={() => setBulkDialog("category")} />
+            <BulkButton icon="chart" label="Đổi độ khó" onClick={() => setBulkDialog("difficulty")} />
+            <BulkButton icon="trash" label="Xóa" danger onClick={() => setBulkDialog("delete")} />
+          </BulkActionBar>
+
           {isError && (
             <p className="px-4 py-10 text-center text-sm text-red-600">
               Không tải được danh sách câu hỏi. Vui lòng tải lại trang.
@@ -256,6 +288,14 @@ export function QuestionBankPage() {
               <table className="hidden w-full text-left text-sm lg:table">
                 <thead className="bg-brand-50/70 text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <tr>
+                    <th className="w-10 py-3 pl-4 pr-0">
+                      <SelectAllCheckbox
+                        checked={selection.allSelected}
+                        indeterminate={selection.partlySelected}
+                        onChange={selection.toggleAll}
+                        label="Chọn tất cả câu hỏi trong trang"
+                      />
+                    </th>
                     <th className="w-16 px-4 py-3 text-center">STT</th>
                     <th className="w-24 px-4 py-3">Mã</th>
                     <th className="px-4 py-3">Nội dung</th>
@@ -267,7 +307,17 @@ export function QuestionBankPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {questions.map((question, index) => (
-                    <tr key={question.id} className="align-top hover:bg-brand-50/40">
+                    <tr
+                      key={question.id}
+                      className={`align-top ${selection.isSelected(question) ? "bg-brand-50/60" : "hover:bg-brand-50/40"}`}
+                    >
+                      <td className="py-3.5 pl-4 pr-0">
+                        <RowCheckbox
+                          checked={selection.isSelected(question)}
+                          onChange={() => selection.toggle(question)}
+                          label={`Chọn câu hỏi ${question.code}`}
+                        />
+                      </td>
                       <td className="px-4 py-3 text-center tabular-nums text-slate-500">{firstNumber + index}</td>
                       <td className="px-4 py-3 tabular-nums text-slate-600">{question.code}</td>
                       <td className="px-4 py-3">
@@ -313,15 +363,33 @@ export function QuestionBankPage() {
               </table>
 
               {/* Điện thoại, máy tính bảng: chạm vào dòng để xem đáp án, sửa / xóa nằm trong "⋯" */}
+              <label className="flex min-h-[2.5rem] items-center gap-3 border-b border-slate-100 px-3 text-xs font-medium text-slate-500 lg:hidden">
+                <SelectAllCheckbox
+                  checked={selection.allSelected}
+                  indeterminate={selection.partlySelected}
+                  onChange={selection.toggleAll}
+                  label="Chọn tất cả câu hỏi trong trang"
+                />
+                Chọn tất cả trong trang
+              </label>
               <ul className="divide-y divide-slate-100 lg:hidden">
                 {questions.map((question, index) => (
-                  <li key={question.id} className="flex items-start gap-1 pr-1">
+                  <li
+                    key={question.id}
+                    className={`flex items-start gap-1 pr-1 ${selection.isSelected(question) ? "bg-brand-50/60" : ""}`}
+                  >
+                    <RowCheckbox
+                      padded
+                      checked={selection.isSelected(question)}
+                      onChange={() => selection.toggle(question)}
+                      label={`Chọn câu hỏi ${question.code}`}
+                    />
                     <div className="min-w-0 flex-1">
                     <button
                       type="button"
                       onClick={() => toggleOpen(question.id)}
                       aria-expanded={openId === question.id}
-                      className="flex w-full gap-2 px-3 py-3 text-left active:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
+                      className="flex w-full gap-2 py-3 pl-1 pr-3 text-left active:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
                     >
                       <span className="w-6 shrink-0 text-sm tabular-nums text-slate-400">{firstNumber + index}</span>
                       <span className="min-w-0 flex-1">
@@ -337,7 +405,7 @@ export function QuestionBankPage() {
                       </span>
                     </button>
                     {openId === question.id && (
-                      <div className="pb-3 pl-9 pr-1">
+                      <div className="pb-3 pl-7 pr-1">
                         <QuestionOptionList options={question.options} />
                       </div>
                     )}
@@ -394,6 +462,35 @@ export function QuestionBankPage() {
           rename={renameQuestionCategory}
           remove={deleteQuestionCategory}
           onClose={() => setShowCategories(false)}
+        />
+      )}
+      {(bulkDialog === "category" || bulkDialog === "difficulty") && (
+        <QuestionBulkEditModal
+          mode={bulkDialog}
+          count={selectedIds.length}
+          categories={categories}
+          saving={bulkMutation.isPending}
+          onSave={(value) =>
+            bulkMutation.mutate({ run: () => bulkUpdateQuestions({ ids: selectedIds, ...value }), action: "cập nhật" })
+          }
+          onClose={() => setBulkDialog(null)}
+        />
+      )}
+      {bulkDialog === "delete" && (
+        <ConfirmDialog
+          tone="danger"
+          title={`Xóa ${selectedIds.length} câu hỏi?`}
+          message={
+            <>
+              Các câu hỏi đã chọn sẽ mất vĩnh viễn, không khôi phục được. Đề thi đã tạo vẫn giữ bản chép của câu hỏi nên
+              không bị ảnh hưởng.
+            </>
+          }
+          confirmLabel={`Xóa ${selectedIds.length} câu`}
+          confirmPhrase="XÓA"
+          loading={bulkMutation.isPending}
+          onConfirm={() => bulkMutation.mutate({ run: () => bulkDeleteQuestions(selectedIds), action: "xóa" })}
+          onCancel={() => setBulkDialog(null)}
         />
       )}
       {deleting && (

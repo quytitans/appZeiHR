@@ -2,12 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
 import {
-  EXAMS_KEY,
-  examKey,
-  getExam,
+  getSurvey,
   listCandidateOptions,
   MY_EXAMS_KEY,
-  saveExamCandidates,
+  saveSurveyCandidates,
+  surveyKey,
+  SURVEYS_KEY,
 } from "@/api/exams";
 import { Button } from "@/components/ui/Button";
 import { FilterButton, filterPanelClass } from "@/components/ui/FilterButton";
@@ -17,7 +17,7 @@ import { checkboxClass, SelectAllCheckbox } from "@/components/ui/SelectAllCheck
 import { getErrorDetail } from "@/lib/errors";
 import { matchesAllWords } from "@/lib/text";
 import { toast } from "@/lib/toast";
-import { candidateName, type Candidate, type ExamSummary } from "@/types/exam";
+import { candidateName, type Candidate, type SurveySummary } from "@/types/exam";
 import { POSITION_LEVEL_LABELS, POSITION_LEVELS, STATUS_LABELS } from "@/types/personnel";
 
 const selectClass =
@@ -53,8 +53,8 @@ function groupBy(people: Candidate[], id: (c: Candidate) => number | null, label
   return [...groups.values()].sort((a, b) => a.label.localeCompare(b.label, "vi"));
 }
 
-/** Chọn tài khoản được thi: lọc theo thuộc tính rồi chọn cả nhóm, lọc tiếp nhóm khác thì cộng dồn */
-export function ExamCandidatesModal({ exam, onClose }: { exam: ExamSummary; onClose: () => void }) {
+/** Chọn tài khoản được thi trong kỳ: lọc theo thuộc tính rồi chọn cả nhóm, lọc tiếp nhóm khác thì cộng dồn */
+export function SurveyCandidatesModal({ survey, onClose }: { survey: SurveySummary; onClose: () => void }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
@@ -63,7 +63,7 @@ export function ExamCandidatesModal({ exam, onClose }: { exam: ExamSummary; onCl
   const [edited, setEdited] = useState<Set<number> | null>(null);
 
   const people = useQuery({ queryKey: ["exam-candidate-options"], queryFn: listCandidateOptions, staleTime: 0 });
-  const detail = useQuery({ queryKey: examKey(exam.id), queryFn: () => getExam(exam.id), staleTime: 0 });
+  const detail = useQuery({ queryKey: surveyKey(survey.id), queryFn: () => getSurvey(survey.id), staleTime: 0 });
   const options = useMemo(() => people.data ?? [], [people.data]);
 
   // Người đã lưu nhưng nay bị khóa / nghỉ việc không còn trong danh sách chọn -> tự rời danh sách khi lưu lại
@@ -125,10 +125,10 @@ export function ExamCandidatesModal({ exam, onClose }: { exam: ExamSummary; onCl
   }
 
   const mutation = useMutation({
-    mutationFn: () => saveExamCandidates(exam.id, [...selected]),
+    mutationFn: () => saveSurveyCandidates(survey.id, [...selected]),
     onSuccess: ({ candidate_count }) => {
-      queryClient.invalidateQueries({ queryKey: EXAMS_KEY });
-      queryClient.invalidateQueries({ queryKey: examKey(exam.id) });
+      queryClient.invalidateQueries({ queryKey: SURVEYS_KEY });
+      queryClient.invalidateQueries({ queryKey: surveyKey(survey.id) });
       queryClient.invalidateQueries({ queryKey: MY_EXAMS_KEY });
       toast.success(candidate_count ? `Đã lưu ${candidate_count} người thi` : "Đã bỏ hết người thi");
       onClose();
@@ -155,7 +155,7 @@ export function ExamCandidatesModal({ exam, onClose }: { exam: ExamSummary; onCl
 
   return (
     <Modal
-      title={`Người thi: ${exam.name}`}
+      title={`Người thi: ${survey.name}`}
       onClose={onClose}
       size="xl"
       footer={

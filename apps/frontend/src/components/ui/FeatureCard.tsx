@@ -22,6 +22,8 @@ interface FeatureCardProps {
   /** amber: thẻ đặc biệt cần phân biệt với các thẻ thường (vd nhóm Lưu trữ);
    *  solid: nền navy thương hiệu, chữ trắng - thẻ cần nổi bật (vd Gửi yêu cầu phát triển) */
   tone?: "brand" | "amber" | "solid";
+  /** Số thứ tự khi các thẻ là các bước nối tiếp nhau (hiện nhãn "Bước N" cạnh icon) */
+  step?: number;
 }
 
 const TONE = {
@@ -52,6 +54,7 @@ export function FeatureCard({
   footerAction,
   headerAction,
   tone = "brand",
+  step,
 }: FeatureCardProps) {
   const styles = TONE[tone];
   return (
@@ -60,9 +63,19 @@ export function FeatureCard({
         to={to}
         className={`group flex h-full flex-col gap-4 rounded-2xl border p-6 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 ${styles.card}`}
       >
-        <span className={`flex h-12 w-12 items-center justify-center rounded-xl ${styles.icon}`}>
-          <Icon name={icon} className="h-6 w-6" />
-        </span>
+        <div className="flex items-start justify-between gap-3">
+          <span className={`flex h-12 w-12 items-center justify-center rounded-xl ${styles.icon}`}>
+            <Icon name={icon} className="h-6 w-6" />
+          </span>
+          {step !== undefined && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 py-1 pl-1 pr-3 text-xs font-semibold text-brand-700 ring-1 ring-inset ring-brand-100">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-700 text-xs font-bold text-white">
+                {step}
+              </span>
+              Bước {step}
+            </span>
+          )}
+        </div>
         <div className="space-y-1.5">
           <h3 className={`text-base font-semibold ${tone === "solid" ? "text-white" : "text-slate-900"}`}>{title}</h3>
           <p className={`text-sm leading-relaxed ${tone === "solid" ? "text-brand-100" : "text-slate-500"}`}>{description}</p>

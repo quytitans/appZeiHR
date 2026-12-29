@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
-import { EXAMS_KEY, generateExams } from "@/api/exams";
+import { addSurveyExams, createSurvey, EXAMS_KEY, MY_EXAMS_KEY, surveyKey, SURVEYS_KEY } from "@/api/exams";
 import { listQuestionCategories } from "@/api/training";
 import { Button } from "@/components/ui/Button";
 import { DateInput, toIsoDate } from "@/components/ui/DateInput";
@@ -20,10 +20,11 @@ import {
   minutesError,
   passPercentError,
   type ExamGenerateResult,
+  type SurveySummary,
 } from "@/types/exam";
 import { QUESTION_DIFFICULTIES, QUESTION_DIFFICULTY_LABELS, type QuestionDifficulty } from "@/types/training";
 
-const FORM_ID = "exam-form";
+const FORM_ID = "survey-exams-form";
 
 const fieldClass = (invalid: boolean) =>
   `w-full rounded-lg border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 ${
@@ -32,9 +33,21 @@ const fieldClass = (invalid: boolean) =>
       : "border-slate-300 focus:border-brand-500 focus:ring-brand-500/30"
   }`;
 
-/** Tạo 1 hoặc nhiều đề từ ngân hàng câu hỏi. Thiếu câu thì hiện kết quả kèm thông báo trước khi đóng. */
-export function ExamCreateModal({ onClose }: { onClose: () => void }) {
+/** Không truyền survey: tạo kỳ khảo sát mới (tên, cấu hình thi) kèm 1 hoặc nhiều đề.
+ *  Có survey: sinh thêm đề vào kỳ đó (chỉ danh mục, số câu, số đề).
+ *  Thiếu câu thì hiện kết quả kèm thông báo trước khi đóng. */
+export function SurveyExamsModal({
+  survey,
+  onClose,
+  onDone,
+}: {
+  survey?: SurveySummary;
+  onClose: () => void;
+  /** Tạo xong (kể cả sau khi xem thông báo thiếu câu) */
+  onDone?: (result: ExamGenerateResult) => void;
+}) {
   const queryClient = useQueryClient();
+  const adding = !!survey;
   const [name, setName] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [counts, setCounts] = useState<Record<QuestionDifficulty, string>>({ easy: "", medium: "", hard: "" });
@@ -62,7 +75,7 @@ export function ExamCreateModal({ onClose }: { onClose: () => void }) {
   const exams = Number(examCount) || 0;
   const today = toIsoDate(new Date());
   const errors = {
-    name: name.trim() ? null : "Vui lòng nhập tên đề thi",
+    name: adding || name.trim() ? null : "Vui lòng nhập tên kỳ khảo sát",
     category: !categoryId
       ? "Vui lòng chọn danh mục"
       : category?.question_count === 0
@@ -75,9 +88,15 @@ export function ExamCreateModal({ onClose }: { onClose: () => void }) {
           ? `Mỗi độ khó tối đa ${EXAM_LIMITS.perDifficulty} câu`
           : null,
     exams: exams >= 1 && exams <= EXAM_LIMITS.exams ? null : `Nhập từ 1 đến ${EXAM_LIMITS.exams} đề`,
-    minutes: minutesError(minutes),
-    pass: passPercentError(passPercent),
-    due: !dueDate ? "Vui lòng chọn hạn làm bài" : dueDate < today ? "Hạn làm bài phải từ hôm nay trở đi" : null,
+    minutes: adding ? null : minutesError(minutes),
+    pass: adding ? null : passPercentError(passPercent),
+    due: adding
+      ? null
+      : !dueDate
+        ? "Vui lòng chọn hạn làm bài"
+        : dueDate < today
+          ? "Hạn làm bài phải từ hôm nay trở đi"
+          : null,
   };
   const FOCUS: Record<keyof typeof errors, string> = {
     name: "exam-name",
@@ -90,27 +109,41 @@ export function ExamCreateModal({ onClose }: { onClose: () => void }) {
   };
 
   const mutation = useMutation({
-    mutationFn: () =>
-      generateExams({
-        name: name.trim(),
-        category_id: Number(categoryId),
-        ...numbers,
-        exam_count: exams,
-        pass_percent: Number(passPercent),
-        duration_minutes: Number(minutes),
-        due_date: dueDate,
-        allow_retake: allowRetake,
-      }),
+    mutationFn: () => {
+      const questions = { category_id: Number(categoryId), ...numbers, exam_count: exams };
+      return survey
+        ? addSurveyExams(survey.id, questions)
+        : createSurvey({
+            ...questions,
+            name: name.trim(),
+            pass_percent: Number(passPercent),
+            duration_minutes: Number(minutes),
+            due_date: dueDate,
+            allow_retake: allowRetake,
+          });
+    },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: EXAMS_KEY });
+      queryClient.invalidateQueries({ queryKey: SURVEYS_KEY });
+      queryClient.invalidateQueries({ queryKey: MY_EXAMS_KEY });
+      queryClient.invalidateQueries({ queryKey: surveyKey(data.survey.id) });
       if (data.notices.length) {
         setResult(data);
         return;
       }
-      toast.success(`Đã tạo ${data.exams.length} đề thi`);
+      toast.success(
+        survey
+          ? `Đã thêm ${data.exams.length} đề vào ${survey.code}`
+          : `Đã tạo kỳ ${data.survey.code} với ${data.exams.length} đề`,
+      );
       onClose();
+      onDone?.(data);
     },
-    onError: (err) => toast.error(getErrorDetail(err) ?? "Không tạo được đề thi. Vui lòng thử lại."),
+    onError: (err) =>
+      toast.error(
+        getErrorDetail(err) ??
+          (survey ? "Không thêm được đề. Vui lòng thử lại." : "Không tạo được kỳ khảo sát. Vui lòng thử lại."),
+      ),
   });
 
   function handleSubmit(e: FormEvent) {
@@ -137,7 +170,23 @@ export function ExamCreateModal({ onClose }: { onClose: () => void }) {
   if (result) {
     const perExam = result.exams[0].question_count;
     return (
-      <Modal title={`Đã tạo ${result.exams.length} đề thi`} onClose={onClose} footer={<Button onClick={onClose}>Đóng</Button>}>
+      <Modal
+        title={survey ? `Đã thêm ${result.exams.length} đề` : `Đã tạo kỳ ${result.survey.code}`}
+        onClose={() => {
+          onClose();
+          onDone?.(result);
+        }}
+        footer={
+          <Button
+            onClick={() => {
+              onClose();
+              onDone?.(result);
+            }}
+          >
+            Đóng
+          </Button>
+        }
+      >
         <div role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
           <p className="flex items-center gap-2 font-medium">
             <Icon name="alert" className="h-4 w-4 shrink-0" />
@@ -173,7 +222,7 @@ export function ExamCreateModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal
-      title="Tạo đề lý thuyết"
+      title={survey ? `Thêm đề vào ${survey.code}` : "Tạo kỳ khảo sát"}
       onClose={onClose}
       footer={
         <>
@@ -181,27 +230,34 @@ export function ExamCreateModal({ onClose }: { onClose: () => void }) {
             Hủy
           </Button>
           <Button type="submit" form={FORM_ID} disabled={mutation.isPending}>
-            {mutation.isPending ? "Đang tạo..." : exams > 1 ? `Tạo ${exams} đề` : "Tạo đề thi"}
+            {mutation.isPending ? "Đang tạo..." : survey ? (exams > 1 ? `Thêm ${exams} đề` : "Thêm đề") : "Tạo kỳ khảo sát"}
           </Button>
         </>
       }
     >
       <form id={FORM_ID} onSubmit={handleSubmit} noValidate className="space-y-4">
+        {survey ? (
+          <p className="rounded-xl bg-brand-50 px-4 py-3 text-sm text-brand-700">
+            Đề mới dùng cấu hình thi của kỳ <strong className="[overflow-wrap:anywhere]">{survey.name}</strong>. Tên đề
+            tự đánh số tiếp theo các đề đang có.
+          </p>
+        ) : (
         <div>
           <label htmlFor="exam-name" className="mb-1 block text-sm font-medium text-slate-700">
-            Tên đề thi <span className="text-red-500">*</span>
+            Tên kỳ khảo sát <span className="text-red-500">*</span>
           </label>
           <input
             id="exam-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={EXAM_LIMITS.name}
-            placeholder="Vd: Kiểm tra định kỳ quý 1"
+            placeholder="Nhập tên kỳ khảo sát"
             autoFocus
             {...invalidProps("name")}
           />
           {errorText("name")}
         </div>
+        )}
         <div>
           <label htmlFor="exam-category" className="mb-1 block text-sm font-medium text-slate-700">
             Danh mục <span className="text-red-500">*</span>
@@ -260,7 +316,7 @@ export function ExamCreateModal({ onClose }: { onClose: () => void }) {
             </p>
           )}
         </fieldset>
-        <div className="grid grid-cols-3 items-start gap-2 sm:gap-3">
+        <div className={`grid items-start gap-2 sm:gap-3 ${survey ? "grid-cols-1 sm:max-w-[10rem]" : "grid-cols-3"}`}>
           <div>
             <label htmlFor="exam-count" className="mb-1 block text-sm font-medium text-slate-700">
               Số đề <span className="text-red-500">*</span>
@@ -275,6 +331,8 @@ export function ExamCreateModal({ onClose }: { onClose: () => void }) {
             />
             {errorText("exams")}
           </div>
+          {!survey && (
+          <>
           <div>
             <label htmlFor="exam-minutes" className="mb-1 block text-sm font-medium text-slate-700">
               Số phút <span className="text-red-500">*</span>
@@ -302,12 +360,18 @@ export function ExamCreateModal({ onClose }: { onClose: () => void }) {
             />
             {errorText("pass")}
           </div>
-          {exams > 1 && !errors.exams && (
-            <p className="col-span-3 text-xs text-slate-500">
-              Tên các đề tự thêm “- Đề 01”, “- Đề 02”... Câu hỏi được chọn ngẫu nhiên cho từng đề.
-            </p>
+          </>
           )}
         </div>
+        {!errors.exams && (
+          <p className="-mt-2 text-xs text-slate-500">
+            {survey
+              ? "Câu hỏi được chọn ngẫu nhiên cho từng đề."
+              : "Đề tên “<tên kỳ> - Đề 01”, “- Đề 02”..., câu hỏi chọn ngẫu nhiên cho từng đề. Mỗi lượt thi, người thi nhận ngẫu nhiên 1 đề; thi lại thì ưu tiên đề chưa làm."}
+          </p>
+        )}
+        {!survey && (
+        <>
         <div>
           <label htmlFor="exam-due" className="mb-1 block text-sm font-medium text-slate-700">
             Hạn làm bài <span className="text-red-500">*</span>
@@ -325,6 +389,8 @@ export function ExamCreateModal({ onClose }: { onClose: () => void }) {
           {errorText("due") || <p className="mt-1 text-xs text-slate-500">Làm được đến hết ngày này.</p>}
         </div>
         <ExamRetakeField value={allowRetake} onChange={setAllowRetake} />
+        </>
+        )}
       </form>
     </Modal>
   );

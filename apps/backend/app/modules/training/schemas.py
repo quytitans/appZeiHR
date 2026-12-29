@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from app.models.training import QuestionDifficulty, QuestionType
 
@@ -94,3 +94,42 @@ class QuestionImportResult(BaseModel):
     created: int
     skipped: int
     errors: int
+
+
+# ---------- Thao tác hàng loạt (chọn nhiều dòng trong bảng) ----------
+
+MAX_BULK = 200
+
+
+class BulkIdsIn(BaseModel):
+    """Các dòng đã tick; trùng thì bỏ, giữ thứ tự."""
+
+    ids: list[int] = Field(min_length=1, max_length=MAX_BULK)
+
+    @field_validator("ids")
+    @classmethod
+    def _unique(cls, value: list[int]) -> list[int]:
+        return list(dict.fromkeys(value))
+
+
+class BulkSkipOut(BaseModel):
+    code: str
+    reason: str
+
+
+class BulkResultOut(BaseModel):
+    """done: số dòng đã xử lý; skipped: dòng không làm được kèm lý do (vd kỳ chưa đủ điều kiện công khai)."""
+
+    done: int
+    skipped: list[BulkSkipOut] = []
+
+
+class QuestionBulkUpdateIn(BulkIdsIn):
+    category_id: int | None = None
+    difficulty: QuestionDifficulty | None = None
+
+    @model_validator(mode="after")
+    def _something(self):
+        if self.category_id is None and self.difficulty is None:
+            raise ValueError("Chọn danh mục hoặc độ khó cần đổi")
+        return self

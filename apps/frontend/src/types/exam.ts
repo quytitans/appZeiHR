@@ -14,12 +14,62 @@ export const EXAM_STATUSES: ExamStatus[] = ["draft", "published"];
 export const EXAM_STATUS_LABELS: Record<ExamStatus, string> = { draft: "Bản nháp", published: "Công khai" };
 /** Người thi có thấy đề không, theo trạng thái */
 export const EXAM_STATUS_HINTS: Record<ExamStatus, string> = {
-  draft: "Người thi chưa thấy đề này.",
-  published: "Người thi thấy đề này trong Đào tạo nội bộ và làm bài được.",
+  draft: "Người thi chưa thấy kỳ khảo sát này.",
+  published: "Người thi thấy kỳ này trong Đào tạo nội bộ, mỗi lượt thi nhận ngẫu nhiên 1 đề đủ điều kiện.",
 };
 
 export const DEFAULT_PASS_PERCENT = 50;
 export const DEFAULT_MINUTES = 30;
+
+/** Kỳ chứa 1 đề, đi kèm đề */
+export interface SurveyBrief {
+  id: number;
+  /** Mã tự sinh, vd KS0001 */
+  code: string;
+  name: string;
+  status: ExamStatus;
+  archived: boolean;
+}
+
+/** Kỳ khảo sát: cấu hình thi (người thi, hạn, thi lại, số phút, % đạt, trạng thái) nằm ở kỳ.
+ *  Mỗi lượt thi người thi nhận ngẫu nhiên 1 đề đủ điều kiện của kỳ. */
+export interface SurveySummary {
+  id: number;
+  code: string;
+  /** theory: gồm các đề, người thi tự làm · practice: checklist tiêu chí, người quản lý chấm */
+  kind: ExamKind;
+  name: string;
+  status: ExamStatus;
+  /** Lần đầu bấm Công khai = ngày thực hiện */
+  published_at: string | null;
+  /** Đạt khi đúng từ bao nhiêu % tổng điểm */
+  pass_percent: number;
+  duration_minutes: number;
+  /** Ngày cuối được bắt đầu làm bài (hết ngày, giờ VN), yyyy-mm-dd */
+  due_date: string | null;
+  is_overdue: boolean;
+  /** Được thi lại tới khi hết hạn (mỗi lượt 1 đề khác nếu còn), lấy lượt cao nhất */
+  allow_retake: boolean;
+  /** Đã có người làm bài: khóa số phút, % đạt, thi lại */
+  is_locked: boolean;
+  created_at: string;
+  archived_at: string | null;
+  archived_by_name: string | null;
+  /** Đề chưa lưu trữ trong kỳ / trong đó đủ câu và đủ điểm */
+  exam_count: number;
+  ready_exam_count: number;
+  candidate_count: number;
+  /** Danh mục câu hỏi của các đề chưa xóa trong kỳ, xếp theo tên */
+  categories: { id: number; name: string }[];
+  /** Chỉ kỳ thực hành */
+  criteria_count: number;
+  evaluation_count: number;
+}
+
+export interface SurveyPage {
+  items: SurveySummary[];
+  total: number;
+}
 
 export interface ExamSummary {
   id: number;
@@ -28,17 +78,8 @@ export interface ExamSummary {
   kind: ExamKind;
   name: string;
   category: QuestionCategory;
-  status: ExamStatus;
-  /** Đạt khi đúng từ bao nhiêu % tổng điểm */
-  pass_percent: number;
-  /** Thời gian làm bài */
-  duration_minutes: number;
-  /** Ngày cuối được bắt đầu làm bài (hết ngày, giờ VN), yyyy-mm-dd. null = đề cũ chưa đặt hạn */
-  due_date: string | null;
-  is_overdue: boolean;
-  /** Được thi lại tới khi hết hạn, kết quả lấy lần cao nhất. false = chỉ thi 1 lần */
-  allow_retake: boolean;
-  /** Đã có người làm bài: không đổi được cấu hình, câu hỏi, điểm */
+  survey: SurveyBrief;
+  /** Đã có người làm bài: không đổi câu hỏi, điểm, số câu được */
   is_locked: boolean;
   created_at: string;
   /** Khác null = đang nằm trong Lưu trữ */
@@ -51,7 +92,8 @@ export interface ExamSummary {
   total_points: number;
   /** Số câu chưa cấu hình điểm */
   unscored_count: number;
-  candidate_count: number;
+  /** Đủ câu + đủ điểm: được giao cho người thi khi kỳ công khai */
+  is_ready: boolean;
 }
 
 /** submitted: nộp bài · stopped: dừng thi, nộp giấy trắng · timed_out: hết giờ tự nộp */
@@ -72,12 +114,19 @@ export interface AttemptResult {
   submitted_at: string;
 }
 
-/** Đề thi hiện cho người thi: không có câu hỏi, đáp án */
+/** 1 kỳ khảo sát hiện cho người thi (id, code, name là của kỳ): không có câu hỏi, đáp án.
+ *  category / question_count / total_points: của đề đang làm / vừa làm, chưa làm thì của 1 đề trong kỳ. */
 export interface MyExam
   extends Pick<
-    ExamSummary,
-    "id" | "code" | "kind" | "name" | "category" | "question_count" | "total_points" | "pass_percent" | "duration_minutes" | "due_date" | "is_overdue" | "allow_retake"
+    SurveySummary,
+    "id" | "code" | "name" | "pass_percent" | "duration_minutes" | "due_date" | "is_overdue" | "allow_retake"
   > {
+  kind: ExamKind;
+  category: QuestionCategory | null;
+  question_count: number;
+  total_points: number;
+  /** Số đề đủ điều kiện trong kỳ, mỗi lượt nhận ngẫu nhiên 1 đề */
+  exam_count: number;
   /** Đã bắt đầu, chưa nộp */
   in_progress: boolean;
   /** Kết quả chính thức: lần điểm cao nhất trong các lần đã làm xong */
@@ -92,6 +141,8 @@ export interface MyExam
 /** 1 lần thi đã xong */
 export interface Attempt {
   attempt_no: number;
+  /** Đề đã nhận ở lượt này */
+  exam_code: string;
   result: AttemptResult;
 }
 
@@ -153,7 +204,10 @@ export interface ResultPeopleFilters {
 }
 
 export interface ExamResultSummary {
-  exam: ExamSummary;
+  survey: SurveySummary;
+  /** Đối tượng: chức danh / cơ sở của người trong kỳ, nhiều người trước */
+  positions: string[];
+  departments: string[];
   /** Số người phải thi */
   total: number;
   in_progress: number;
@@ -183,27 +237,36 @@ export interface ExamPage {
   total: number;
 }
 
-export interface ExamGenerateInput extends Record<QuestionDifficulty, number> {
-  name: string;
+/** Số câu mỗi độ khó cho mỗi đề + số đề cần sinh */
+export interface QuestionCountsInput extends Record<QuestionDifficulty, number> {
   category_id: number;
   exam_count: number;
+}
+
+export interface SurveyCreateInput extends QuestionCountsInput {
+  name: string;
   pass_percent: number;
   duration_minutes: number;
   due_date: string;
   allow_retake: boolean;
 }
 
-export interface ExamSettings {
+export interface SurveySettings {
   name: string;
   status: ExamStatus;
-  target_question_count: number;
   pass_percent: number;
   duration_minutes: number;
   due_date: string | null;
   allow_retake: boolean;
 }
 
+export interface ExamSettings {
+  name: string;
+  target_question_count: number;
+}
+
 export interface ExamGenerateResult {
+  survey: SurveySummary;
   exams: ExamSummary[];
   /** Không đủ câu hỏi, đã chọn bù thế nào... Trống = đủ như yêu cầu */
   notices: string[];
@@ -237,9 +300,23 @@ export interface Candidate {
 
 export interface ExamDetail extends ExamSummary {
   questions: ExamQuestion[];
+}
+
+export interface SurveyDetail extends SurveySummary {
+  /** Mọi đề của kỳ, đề trong Lưu trữ xếp sau */
+  exams: ExamSummary[];
   candidates: Candidate[];
   /** Người đã làm bài: không bỏ khỏi danh sách thi được */
   attempted_user_ids: number[];
+}
+
+/** Những gì còn thiếu để công khai kỳ. Khớp survey_publish_errors (exam_service.py) - sửa thì sửa cả 2 */
+export function surveyPublishErrors(survey: Pick<SurveySummary, "ready_exam_count" | "candidate_count" | "due_date">) {
+  return [
+    !survey.ready_exam_count && "Chưa có đề nào đủ câu hỏi và đủ điểm",
+    !survey.candidate_count && "Chưa chọn người thi",
+    !survey.due_date && "Chưa đặt hạn làm bài",
+  ].filter((e): e is string => !!e);
 }
 
 export const candidateName = (c: Candidate) => c.full_name ?? c.username;

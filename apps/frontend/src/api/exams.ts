@@ -1,10 +1,11 @@
 import { apiClient } from "@/api/client";
+import { saveBlob } from "@/api/documents";
+import type { BulkResult } from "@/types/training";
 import type {
   Answers,
   Candidate,
   ExamArchiveInfo,
   ExamDetail,
-  ExamGenerateInput,
   ExamGenerateResult,
   ExamKind,
   ExamPage,
@@ -12,11 +13,16 @@ import type {
   ExamResultSummary,
   ExamReview,
   ExamSettings,
-  ExamStatus,
   ExamSummary,
   MyExam,
   MyExamDetail,
+  QuestionCountsInput,
   ResultPeopleFilters,
+  SurveyCreateInput,
+  SurveyDetail,
+  SurveyPage,
+  SurveySettings,
+  SurveySummary,
 } from "@/types/exam";
 
 const BASE = "/training/exams";
@@ -28,11 +34,13 @@ export const MY_RESULTS_KEY = ["my-exam-results"];
 export const EXAM_RESULTS_KEY = ["exam-results"];
 export const myExamKey = (id: number) => ["my-exam", id];
 export const examKey = (id: number) => ["exam", id];
+export const SURVEYS_KEY = ["exam-surveys"];
+export const surveyKey = (id: number) => ["exam-survey", id];
 
 export interface ListExamsParams {
   search?: string;
   category_id?: number;
-  status?: ExamStatus;
+  survey_id?: number;
   kind?: ExamKind;
   /** true = các đề trong Lưu trữ */
   archived?: boolean;
@@ -50,11 +58,6 @@ export async function getExam(id: number): Promise<ExamDetail> {
   return data;
 }
 
-export async function generateExams(payload: ExamGenerateInput): Promise<ExamGenerateResult> {
-  const { data } = await apiClient.post<ExamGenerateResult>(BASE, payload);
-  return data;
-}
-
 export async function updateExam(id: number, payload: ExamSettings): Promise<ExamSummary> {
   const { data } = await apiClient.put<ExamSummary>(`${BASE}/${id}`, payload);
   return data;
@@ -63,6 +66,11 @@ export async function updateExam(id: number, payload: ExamSettings): Promise<Exa
 /** Xóa = chuyển vào Lưu trữ, bài làm và kết quả vẫn còn */
 export async function deleteExam(id: number): Promise<void> {
   await apiClient.delete(`${BASE}/${id}`);
+}
+
+export async function bulkArchiveExams(ids: number[]): Promise<BulkResult> {
+  const { data } = await apiClient.post<BulkResult>(`${BASE}/bulk-archive`, { ids });
+  return data;
 }
 
 /** null = không có quyền xem Lưu trữ */
@@ -90,13 +98,76 @@ export async function saveExamPoints(
   return data;
 }
 
-export async function listCandidateOptions(): Promise<Candidate[]> {
-  const { data } = await apiClient.get<Candidate[]>(`${BASE}/candidate-options`);
+// ---------- Kỳ khảo sát ----------
+const SURVEY_BASE = "/training/surveys";
+
+export interface ListSurveysParams {
+  search?: string;
+  /** yyyy-mm-dd, tính trọn ngày */
+  created_from?: string;
+  created_to?: string;
+  /** Kỳ có ít nhất 1 đề thuộc danh mục này */
+  category_id?: number;
+  archived?: boolean;
+  page: number;
+  page_size: number;
+}
+
+export async function listSurveys(params: ListSurveysParams): Promise<SurveyPage> {
+  const { data } = await apiClient.get<SurveyPage>(SURVEY_BASE, { params });
   return data;
 }
 
-export async function saveExamCandidates(id: number, userIds: number[]): Promise<ExamSummary> {
-  const { data } = await apiClient.put<ExamSummary>(`${BASE}/${id}/candidates`, { user_ids: userIds });
+/** Tạo kỳ (Bản nháp) kèm các đề */
+export async function createSurvey(payload: SurveyCreateInput): Promise<ExamGenerateResult> {
+  const { data } = await apiClient.post<ExamGenerateResult>(SURVEY_BASE, payload);
+  return data;
+}
+
+export async function getSurvey(id: number): Promise<SurveyDetail> {
+  const { data } = await apiClient.get<SurveyDetail>(`${SURVEY_BASE}/${id}`);
+  return data;
+}
+
+export async function updateSurvey(id: number, payload: SurveySettings): Promise<SurveySummary> {
+  const { data } = await apiClient.put<SurveySummary>(`${SURVEY_BASE}/${id}`, payload);
+  return data;
+}
+
+/** Sinh thêm đề vào kỳ */
+export async function addSurveyExams(id: number, payload: QuestionCountsInput): Promise<ExamGenerateResult> {
+  const { data } = await apiClient.post<ExamGenerateResult>(`${SURVEY_BASE}/${id}/exams`, payload);
+  return data;
+}
+
+export async function listCandidateOptions(): Promise<Candidate[]> {
+  const { data } = await apiClient.get<Candidate[]>(`${SURVEY_BASE}/candidate-options`);
+  return data;
+}
+
+export async function saveSurveyCandidates(id: number, userIds: number[]): Promise<SurveySummary> {
+  const { data } = await apiClient.put<SurveySummary>(`${SURVEY_BASE}/${id}/candidates`, { user_ids: userIds });
+  return data;
+}
+
+/** Xóa = chuyển cả kỳ kèm các đề vào Lưu trữ */
+export async function deleteSurvey(id: number): Promise<void> {
+  await apiClient.delete(`${SURVEY_BASE}/${id}`);
+}
+
+export async function bulkArchiveSurveys(ids: number[]): Promise<BulkResult> {
+  const { data } = await apiClient.post<BulkResult>(`${SURVEY_BASE}/bulk-archive`, { ids });
+  return data;
+}
+
+export async function bulkSetSurveyStatus(ids: number[], status: SurveySummary["status"]): Promise<BulkResult> {
+  const { data } = await apiClient.post<BulkResult>(`${SURVEY_BASE}/bulk-status`, { ids, status });
+  return data;
+}
+
+/** Chỉ System Admin */
+export async function restoreSurvey(id: number): Promise<SurveySummary> {
+  const { data } = await apiClient.post<SurveySummary>(`${SURVEY_BASE}/${id}/restore`);
   return data;
 }
 
@@ -154,7 +225,6 @@ export async function reviewMyExam(id: number, attemptNo: number | null, confirm
 // ---------- Người quản lý: kết quả đánh giá ----------
 export interface ListResultsParams extends ResultPeopleFilters {
   search?: string;
-  category_id?: number;
 }
 
 export async function listExamResults(params: ListResultsParams): Promise<ExamResultSummary[]> {
@@ -177,4 +247,15 @@ export async function getExamResults(id: number, params: ResultPeopleFilters): P
 export async function fillExam(id: number): Promise<ExamSummary> {
   const { data } = await apiClient.post<ExamSummary>(`${BASE}/${id}/fill`);
   return data;
+}
+
+/** Excel kết quả các kỳ đã chọn, cùng bộ lọc người đang bật (số liệu khớp màn hình) */
+export async function exportExamResults(surveyIds: number[], filters: ResultPeopleFilters): Promise<void> {
+  // Lặp tham số survey_id=1&survey_id=2 (FastAPI đọc danh sách kiểu này, không đọc survey_id[]=)
+  const params = new URLSearchParams();
+  for (const id of surveyIds) params.append("survey_id", String(id));
+  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== "") params.append(key, String(value));
+  const { data, headers } = await apiClient.get<Blob>("/training/results/export", { params, responseType: "blob" });
+  const match = /filename\*=UTF-8''([^;]+)/.exec(String(headers["content-disposition"] ?? ""));
+  saveBlob(data, match ? decodeURIComponent(match[1]) : "ket-qua-danh-gia.xlsx");
 }

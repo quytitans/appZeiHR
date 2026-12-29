@@ -19,6 +19,7 @@ export function AppTile({
   tone = "brand",
   badge,
   starred = false,
+  step,
 }: {
   icon: IconName;
   label: string;
@@ -27,6 +28,8 @@ export function AppTile({
   /** Số nhỏ ở góc icon (vd số tài liệu); bỏ trống hoặc 0 = không hiện */
   badge?: number;
   starred?: boolean;
+  /** Số thứ tự bước (góc trái trên icon) khi các ô là các bước nối tiếp nhau */
+  step?: number;
 }) {
   return (
     <Link
@@ -35,6 +38,11 @@ export function AppTile({
     >
       <span className={`relative flex h-14 w-14 items-center justify-center rounded-2xl ${TONE[tone]}`}>
         <Icon name={icon} className="h-7 w-7" />
+        {step !== undefined && (
+          <span className="absolute -left-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-brand-700 text-[11px] font-bold text-white shadow ring-2 ring-white">
+            {step}
+          </span>
+        )}
         {!!badge && (
           <span className="absolute -right-1.5 -top-1.5 min-w-[1.25rem] rounded-full bg-white px-1 text-center text-[11px] font-semibold leading-5 text-brand-700 shadow ring-1 ring-brand-100">
             {badge > 99 ? "99+" : badge}

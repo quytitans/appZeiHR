@@ -34,3 +34,23 @@ export function SelectAllCheckbox({
     />
   );
 }
+
+/** Ô tick của 1 dòng. `padded`: bọc nhãn có lề để vùng chạm rộng (danh sách trên điện thoại) */
+export function RowCheckbox({
+  checked,
+  onChange,
+  label,
+  disabled,
+  padded,
+}: {
+  checked: boolean;
+  onChange: () => void;
+  label: string;
+  disabled?: boolean;
+  padded?: boolean;
+}) {
+  const input = (
+    <input type="checkbox" checked={checked} onChange={onChange} disabled={disabled} aria-label={label} className={checkboxClass} />
+  );
+  return padded ? <label className="flex shrink-0 cursor-pointer self-stretch py-3.5 pl-3 pr-1">{input}</label> : input;
+}

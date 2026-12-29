@@ -10,26 +10,33 @@ const KINDS: { key: "theory" | "practice"; icon: IconName; title: string; descri
     ready: true,
   },
   {
-    // Chưa làm: user sẽ mô tả sau
     key: "practice",
     icon: "activity",
     title: "Đánh giá thực hành",
-    description: "Chấm điểm kỹ năng thực hành của nhân viên.",
-    ready: false,
+    description: "Cấu hình checklist tiêu chí, người quản lý chấm trực tiếp từng người.",
+    ready: true,
   },
 ];
 
-/** Bước đầu khi bấm Tạo đề thi: chọn loại đề */
-export function ExamKindModal({ onTheory, onClose }: { onTheory: () => void; onClose: () => void }) {
+/** Bước đầu khi bấm Tạo kỳ khảo sát: chọn loại đề của kỳ */
+export function ExamKindModal({
+  onTheory,
+  onPractice,
+  onClose,
+}: {
+  onTheory: () => void;
+  onPractice: () => void;
+  onClose: () => void;
+}) {
   return (
-    <Modal title="Bạn muốn tạo loại đề nào?" onClose={onClose}>
+    <Modal title="Kỳ khảo sát gồm loại đề nào?" onClose={onClose}>
       <div className="grid gap-3 sm:grid-cols-2">
         {KINDS.map((kind) => (
           <button
             key={kind.key}
             type="button"
             disabled={!kind.ready}
-            onClick={onTheory}
+            onClick={kind.key === "theory" ? onTheory : onPractice}
             className="flex items-start gap-3 rounded-xl border border-slate-200 p-4 text-left transition-colors enabled:hover:border-brand-400 enabled:hover:bg-brand-50/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:bg-slate-50 sm:flex-col"
           >
             <span

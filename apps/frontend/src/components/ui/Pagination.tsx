@@ -5,7 +5,8 @@ interface PaginationProps {
   pageSize: number;
   total: number;
   onPageChange: (page: number) => void;
-  onPageSizeChange: (pageSize: number) => void;
+  /** Bỏ trống = cố định số dòng mỗi trang, không hiện ô chọn */
+  onPageSizeChange?: (pageSize: number) => void;
   pageSizeOptions?: number[];
 }
 
@@ -27,6 +28,7 @@ export function Pagination({
         <span>
           {from}-{to} / {total}
         </span>
+        {onPageSizeChange && (
         <select
           value={pageSize}
           onChange={(e) => onPageSizeChange(Number(e.target.value))}
@@ -38,6 +40,7 @@ export function Pagination({
             </option>
           ))}
         </select>
+        )}
       </div>
 
       <div className="flex items-center gap-1">

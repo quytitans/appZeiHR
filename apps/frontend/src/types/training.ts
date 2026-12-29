@@ -103,3 +103,9 @@ export interface QuestionImportResult {
   skipped: number;
   errors: number;
 }
+
+/** Kết quả thao tác hàng loạt: số dòng đã xử lý + dòng bị bỏ qua kèm lý do */
+export interface BulkResult {
+  done: number;
+  skipped: { code: string; reason: string }[];
+}

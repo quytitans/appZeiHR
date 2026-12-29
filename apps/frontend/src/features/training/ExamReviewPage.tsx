@@ -95,6 +95,8 @@ function ReviewContent({ review, onAttempt }: { review: ExamReview; onAttempt: (
   const { exam, result, questions, attempts, attempt_no } = review;
   const numbered = questions.map((question, index) => ({ question, number: index + 1 }));
   const visible = numbered.filter(({ question }) => FILTERS[filter].match(question));
+  /** Mỗi lượt có thể nhận 1 đề khác trong kỳ */
+  const examCode = attempts.find((a) => a.attempt_no === attempt_no)?.exam_code;
 
   return (
     <>
@@ -105,6 +107,7 @@ function ReviewContent({ review, onAttempt }: { review: ExamReview; onAttempt: (
         <span>
           Đúng {result.correct_count}/{result.question_count} câu
         </span>
+        {examCode && <span className="tabular-nums text-slate-500">Đề {examCode}</span>}
       </p>
       {result.end_reason === "stopped" && (
         <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">

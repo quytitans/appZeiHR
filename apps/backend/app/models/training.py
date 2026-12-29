@@ -95,7 +95,7 @@ class QuestionOption(Base):
 
 class ExamKind(str, enum.Enum):
     THEORY = "theory"  # lý thuyết: câu hỏi lấy từ ngân hàng
-    PRACTICE = "practice"  # đánh giá thực hành: chưa làm, mới giữ chỗ
+    PRACTICE = "practice"  # đánh giá thực hành: kỳ có checklist tiêu chí, người quản lý chấm trực tiếp (không có đề)
 
 
 # Mã đề = tiền tố theo loại + id. 2 loại chung 1 dãy số nên số không bao giờ trùng nhau
@@ -106,58 +106,104 @@ EXAM_CODE_PREFIXES = {ExamKind.THEORY: "LT", ExamKind.PRACTICE: "TH"}
 
 
 class ExamStatus(str, enum.Enum):
-    DRAFT = "draft"  # đề vừa tạo, người thi chưa thấy
-    PUBLISHED = "published"  # người thi thấy đề
+    """Trạng thái của KỲ KHẢO SÁT (đề thi không còn trạng thái riêng)."""
+
+    DRAFT = "draft"  # kỳ vừa tạo, người thi chưa thấy
+    PUBLISHED = "published"  # người thi thấy kỳ, mỗi người nhận ngẫu nhiên 1 đề trong kỳ
 
 
-exam_candidates = Table(
-    "exam_candidates",
+SURVEY_CODE_PREFIX = "KS"
+
+exam_survey_candidates = Table(
+    "exam_survey_candidates",
     Base.metadata,
-    Column("exam_id", ForeignKey("exams.id", ondelete="CASCADE"), primary_key=True),
+    Column("survey_id", ForeignKey("exam_surveys.id", ondelete="CASCADE"), primary_key=True),
     Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True),
 )
 
 
+class ExamSurvey(TimestampMixin, Base):
+    """Kỳ khảo sát: nhóm nhiều đề thi + MỌI cấu hình thi (người thi, công khai, hạn, thi lại, số phút, % đạt).
+    Kỳ công khai -> mỗi người thi nhận ngẫu nhiên 1 đề trong kỳ; thi lại nhận đề khác chưa làm, làm hết rồi thì quay
+    vòng lại đề cũ (khác đề vừa làm). Kết quả của người thi trong kỳ = lần có % điểm cao nhất."""
+
+    __tablename__ = "exam_surveys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Lý thuyết: gồm các đề, người thi tự làm. Thực hành: gồm các tiêu chí (criteria), người quản lý chấm
+    kind: Mapped[ExamKind] = mapped_column(
+        Enum(ExamKind), default=ExamKind.THEORY, server_default=ExamKind.THEORY.name, nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    status: Mapped[ExamStatus] = mapped_column(Enum(ExamStatus), default=ExamStatus.DRAFT, nullable=False)
+    # Lần đầu bấm Công khai (UTC) = ngày thực hiện hiện ở Kết quả đánh giá
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Chỉ kỳ thực hành (kỳ lý thuyết lấy danh mục theo các đề). Xóa danh mục thì chuyển về "Khác"
+    category_id: Mapped[int | None] = mapped_column(
+        ForeignKey("question_categories.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # Đạt khi đúng từ bao nhiêu % tổng điểm của đề mình nhận (1-100)
+    pass_percent: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    # Thời gian làm bài, phút
+    duration_minutes: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    # Ngày cuối được bắt đầu làm bài, tính hết ngày theo giờ VN. NULL = dữ liệu cũ chưa đặt hạn
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Được thi lại tới khi hết hạn (kết quả lấy lần cao nhất) hay chỉ thi 1 lần
+    allow_retake: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # Đã xóa = nằm trong Lưu trữ (UTC), kèm mọi đề của kỳ. Bài làm và kết quả vẫn còn
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    archived_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+    archived_by: Mapped["User | None"] = relationship("User", foreign_keys=[archived_by_id])
+    exams: Mapped[list["Exam"]] = relationship("Exam", back_populates="survey", order_by="Exam.id")
+    # Tài khoản được chọn vào danh sách thi (danh sách cố định, không phải quy tắc tự cập nhật)
+    candidates: Mapped[list["User"]] = relationship("User", secondary=exam_survey_candidates, passive_deletes=True)
+    category: Mapped[QuestionCategory | None] = relationship(QuestionCategory)
+    criteria: Mapped[list["PracticeCriterion"]] = relationship(
+        "PracticeCriterion", order_by="PracticeCriterion.position", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    @property
+    def code(self) -> str:
+        return f"{SURVEY_CODE_PREFIX}{self.id:04d}"
+
+    @property
+    def is_overdue(self) -> bool:
+        return self.due_date is not None and self.due_date < today_vn()
+
+
 class Exam(TimestampMixin, Base):
+    """1 đề trong 1 kỳ khảo sát: chỉ giữ câu hỏi + điểm. Cấu hình thi nằm ở kỳ (ExamSurvey)."""
+
     __tablename__ = "exams"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    survey_id: Mapped[int] = mapped_column(
+        ForeignKey("exam_surveys.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
     kind: Mapped[ExamKind] = mapped_column(Enum(ExamKind), default=ExamKind.THEORY, nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     category_id: Mapped[int] = mapped_column(
         ForeignKey("question_categories.id", ondelete="RESTRICT"), nullable=False, index=True
     )
-    status: Mapped[ExamStatus] = mapped_column(Enum(ExamStatus), default=ExamStatus.DRAFT, nullable=False)
-    # Số câu đề phải có; thiếu thì chưa công khai được (lúc tạo ngân hàng có thể không đủ câu)
+    # Số câu đề phải có; thiếu thì kỳ chưa công khai được (lúc tạo ngân hàng có thể không đủ câu)
     target_question_count: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    # Đạt khi đúng từ bao nhiêu % tổng điểm của đề (1-100)
-    pass_percent: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    # Thời gian làm bài, phút
-    duration_minutes: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    # Ngày cuối được bắt đầu làm bài, tính hết ngày theo giờ VN. NULL = đề cũ chưa đặt hạn
-    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
-    # Được thi lại tới khi hết hạn (kết quả lấy lần cao nhất) hay chỉ thi 1 lần
-    allow_retake: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    # Đã xóa = nằm trong Lưu trữ (UTC). Đề không bao giờ bị xóa hẳn, bài làm và kết quả vẫn còn
+    # Đã xóa = nằm trong Lưu trữ (UTC): không giao cho người thi nữa. Bài làm và kết quả vẫn còn
     archived_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     archived_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
+    survey: Mapped[ExamSurvey] = relationship(ExamSurvey, back_populates="exams", lazy="joined")
     archived_by: Mapped["User | None"] = relationship("User", foreign_keys=[archived_by_id])
     category: Mapped[QuestionCategory] = relationship(QuestionCategory, lazy="joined")
     questions: Mapped[list["ExamQuestion"]] = relationship(
         "ExamQuestion", order_by="ExamQuestion.position", cascade="all, delete-orphan", passive_deletes=True
     )
-    # Tài khoản được chọn vào danh sách thi (danh sách cố định, không phải quy tắc tự cập nhật)
-    candidates: Mapped[list["User"]] = relationship("User", secondary=exam_candidates, passive_deletes=True)
 
     @property
     def code(self) -> str:
         return f"{EXAM_CODE_PREFIXES[self.kind]}{self.id:04d}"
-
-    @property
-    def is_overdue(self) -> bool:
-        return self.due_date is not None and self.due_date < today_vn()
 
 
 class ExamQuestion(Base):
@@ -192,14 +238,18 @@ class AttemptEnd(str, enum.Enum):
 
 
 class ExamAttempt(Base):
-    """1 lượt làm bài của 1 người thi; đề cho thi lại thì 1 người có nhiều lượt. Mọi mốc giờ là UTC.
-    Kết quả chốt lúc nộp: sau đó sửa điểm / tỉ lệ đạt của đề không làm đổi bài đã nộp."""
+    """1 lượt làm bài của 1 người thi trong 1 kỳ; kỳ cho thi lại thì 1 người có nhiều lượt, mỗi lượt 1 đề (exam_id).
+    attempt_no đánh số theo (kỳ, người). Mọi mốc giờ là UTC.
+    Kết quả chốt lúc nộp: sau đó sửa điểm của đề / tỉ lệ đạt của kỳ không làm đổi bài đã nộp."""
 
     __tablename__ = "exam_attempts"
-    __table_args__ = (UniqueConstraint("exam_id", "user_id", "attempt_no", name="uq_exam_attempts_exam_user_no"),)
+    __table_args__ = (
+        UniqueConstraint("survey_id", "user_id", "attempt_no", name="uq_exam_attempts_survey_user_no"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    exam_id: Mapped[int] = mapped_column(ForeignKey("exams.id", ondelete="CASCADE"), nullable=False)
+    survey_id: Mapped[int] = mapped_column(ForeignKey("exam_surveys.id", ondelete="CASCADE"), nullable=False)
+    exam_id: Mapped[int] = mapped_column(ForeignKey("exams.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     attempt_no: Mapped[int] = mapped_column(SmallInteger, default=1, server_default="1", nullable=False)
     started_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
@@ -227,3 +277,61 @@ class ExamAttempt(Base):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     exam: Mapped[Exam] = relationship(Exam)
+    survey: Mapped[ExamSurvey] = relationship(ExamSurvey)
+
+
+# ---------- Đánh giá thực hành ----------
+
+class PracticeCriterion(Base):
+    """1 tiêu chí trong checklist của kỳ thực hành. Đạt tiêu chí = được đủ số điểm của tiêu chí.
+    Kỳ đã có lượt đánh giá thì khóa danh sách tiêu chí (kết quả các lượt mới so được với nhau)."""
+
+    __tablename__ = "practice_criteria"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    survey_id: Mapped[int] = mapped_column(ForeignKey("exam_surveys.id", ondelete="CASCADE"), nullable=False, index=True)
+    position: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    content: Mapped[str] = mapped_column(String(500), nullable=False)
+    points: Mapped[Decimal] = mapped_column(Numeric(7, 2), nullable=False)
+
+
+class PracticeEvaluation(TimestampMixin, Base):
+    """1 lượt chấm thực hành. Người được chấm là 1 tài khoản (user_id) hoặc nhập tay (person_name + department_id).
+    Kết quả chốt lúc lưu (score / total_points / pass_percent / passed). 1 người chấm nhiều lần thì lấy lượt % cao nhất."""
+
+    __tablename__ = "practice_evaluations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    survey_id: Mapped[int] = mapped_column(ForeignKey("exam_surveys.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    person_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Cơ sở / phòng ban của người nhập tay
+    department_id: Mapped[int | None] = mapped_column(
+        ForeignKey("departments.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    evaluator_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    score: Mapped[Decimal] = mapped_column(Numeric(9, 2), nullable=False)
+    total_points: Mapped[Decimal] = mapped_column(Numeric(9, 2), nullable=False)
+    pass_percent: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    passed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    survey: Mapped[ExamSurvey] = relationship(ExamSurvey)
+    user: Mapped["User | None"] = relationship("User", foreign_keys=[user_id])
+    evaluator: Mapped["User | None"] = relationship("User", foreign_keys=[evaluator_id])
+    department: Mapped["Department | None"] = relationship("Department")
+    items: Mapped[list["PracticeEvaluationItem"]] = relationship(
+        "PracticeEvaluationItem", cascade="all, delete-orphan", passive_deletes=True, lazy="selectin"
+    )
+
+
+class PracticeEvaluationItem(Base):
+    """Tiêu chí X của lượt chấm Y: đạt hay không."""
+
+    __tablename__ = "practice_evaluation_items"
+
+    evaluation_id: Mapped[int] = mapped_column(
+        ForeignKey("practice_evaluations.id", ondelete="CASCADE"), primary_key=True
+    )
+    criterion_id: Mapped[int] = mapped_column(ForeignKey("practice_criteria.id", ondelete="CASCADE"), primary_key=True)
+    achieved: Mapped[bool] = mapped_column(Boolean, nullable=False)

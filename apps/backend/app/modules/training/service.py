@@ -158,13 +158,22 @@ def _find_header(rows: list[tuple]) -> tuple[int, dict[str, int]]:
     return best
 
 
+def _question_sheet(workbook):
+    """Trang chứa câu hỏi: trang tên "Câu hỏi"; file tự làm thì lấy trang đầu tiên không phải trang phụ của file mẫu."""
+    if not workbook.worksheets:
+        raise bad_file("File không có trang tính nào")
+    by_name = {text_key(ws.title): ws for ws in workbook.worksheets}
+    if sheet := by_name.get(text_key(QUESTION_SHEET)):
+        return sheet
+    helpers = {text_key(name) for name in HELPER_SHEETS}
+    return next((ws for ws in workbook.worksheets if text_key(ws.title) not in helpers), workbook.worksheets[0])
+
+
 def read_questions(db: Session, content: bytes) -> QuestionImportPreview:
-    """Đọc trang tính đầu tiên và đánh giá từng dòng. Không ghi DB."""
+    """Đọc trang "Câu hỏi" và đánh giá từng dòng. Không ghi DB."""
     workbook = open_workbook(content)
     try:
-        if not workbook.worksheets:
-            raise bad_file("File không có trang tính nào")
-        sheet = workbook.worksheets[0]
+        sheet = _question_sheet(workbook)
         cells = list(
             sheet.iter_rows(
                 max_row=min(sheet.max_row, MAX_ROWS + HEADER_SEARCH_ROWS + 1),
@@ -273,19 +282,138 @@ def add_questions(db: Session, rows: list[QuestionImportRow], user_id: int | Non
     return created
 
 
+QUESTION_SHEET = "Câu hỏi"
+GUIDE_SHEET = "Hướng dẫn"
+EXAMPLE_SHEET = "Ví dụ"
+CATEGORY_SHEET = "Danh mục"
+HELPER_SHEETS = (GUIDE_SHEET, EXAMPLE_SHEET, CATEGORY_SHEET)
+
 TEMPLATE_EXAMPLES = (
     (1, "Số điện thoại gọi cứu hỏa là số nào?", "1 đáp án", "An toàn", "Dễ", "113", "114", "115", None, None, None, "B"),
-    (2, "Những số nào là số chẵn?", "Nhiều đáp án", "Khác", "Dễ", "2", "3", "4", "5", None, None, "A,C"),
-    (3, "Được dùng thang máy khi có cháy.", "Đúng / Sai", "An toàn", "Dễ", *([None] * MAX_OPTIONS), "Sai"),
+    (2, "Bình chữa cháy CO2 không dùng cho đám cháy nào?", "1 đáp án", "An toàn", "Trung bình",
+     "Giấy, gỗ", "Thiết bị điện", "Kim loại kiềm (natri, kali)", "Xăng dầu", None, None, "C"),
+    (3, "Những việc nào cần làm khi phát hiện cháy?", "Nhiều đáp án", "An toàn", "Trung bình",
+     "Hô hoán báo mọi người", "Gọi 114", "Dùng thang máy thoát nạn", "Ngắt điện khu vực cháy", None, None, "A,B,D"),
+    (4, "Được dùng thang máy khi có cháy.", "Đúng / Sai", "An toàn", "Dễ", *([None] * MAX_OPTIONS), "Sai"),
+    (5, "Phải kiểm tra áp suất bình chữa cháy định kỳ.", "Đúng / Sai", "An toàn", "Dễ", *([None] * MAX_OPTIONS), "Đúng"),
 )
+
+_HEAD_FILL = PatternFill("solid", fgColor="21408F")
+_SECTION_FILL = PatternFill("solid", fgColor="F3F7FF")
+
+
+def _guide_sheet(workbook: Workbook, categories: list[str]) -> None:
+    """Trang Hướng dẫn: viết để người và AI đọc là điền đúng. Quy tắc lấy từ chính các hằng số dùng khi đọc file."""
+    sheet = workbook.create_sheet(GUIDE_SHEET, 0)
+    sheet.column_dimensions["A"].width = 24
+    sheet.column_dimensions["B"].width = 14
+    sheet.column_dimensions["C"].width = 46
+    sheet.column_dimensions["D"].width = 70
+    wrap = Alignment(wrap_text=True, vertical="top")
+
+    def title(text: str) -> None:
+        sheet.append([])
+        sheet.append([text])
+        row = sheet.max_row
+        sheet.merge_cells(start_row=row, start_column=1, end_row=row, end_column=4)
+        cell = sheet.cell(row, 1)
+        cell.font = Font(bold=True, size=12, color="21408F")
+        cell.fill = _SECTION_FILL
+
+    def header(*cells: str) -> None:
+        sheet.append(list(cells))
+        for cell in sheet[sheet.max_row]:
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = _HEAD_FILL
+            cell.alignment = Alignment(vertical="center", wrap_text=True)
+
+    def row(*cells: str) -> None:
+        sheet.append(list(cells))
+        for cell in sheet[sheet.max_row]:
+            cell.alignment = wrap
+
+    def line(text: str) -> None:
+        sheet.append([text])
+        r = sheet.max_row
+        sheet.merge_cells(start_row=r, start_column=1, end_row=r, end_column=4)
+        sheet.cell(r, 1).alignment = wrap
+        sheet.row_dimensions[r].height = 15 * max(1, len(text) // 150 + 1)
+
+    sheet.append(["HƯỚNG DẪN ĐIỀN FILE NHẬP CÂU HỎI (Ngân hàng câu hỏi - HKMedi One)"])
+    sheet.merge_cells("A1:D1")
+    sheet["A1"].font = Font(bold=True, size=14, color="21408F")
+
+    title("1. Cấu trúc file")
+    header("Trang tính", "", "Dùng để", "Ghi chú")
+    row(GUIDE_SHEET, "", "Đọc trước khi điền", "Trang này. Hệ thống không đọc trang này.")
+    row(QUESTION_SHEET, "", "ĐIỀN CÂU HỎI VÀO ĐÂY", "Mỗi dòng 1 câu hỏi, bắt đầu từ dòng 2. Giữ nguyên dòng tiêu đề (dòng 1), "
+        "không đổi tên trang. Cột Loại, Độ khó, Danh mục có danh sách chọn sẵn.")
+    row(EXAMPLE_SHEET, "", "Xem mẫu từng loại câu hỏi", "Hệ thống không đọc trang này, chép sang trang Câu hỏi nếu muốn dùng.")
+    row(CATEGORY_SHEET, "", "Danh mục đang có trong hệ thống", f"Hiện có {len(categories)} danh mục. "
+        "Gõ tên danh mục mới ở trang Câu hỏi thì hệ thống tự tạo khi nhập.")
+
+    title("2. Các cột của trang Câu hỏi")
+    header("Cột", "Bắt buộc", "Giá trị hợp lệ", "Ghi chú")
+    row("STT", "Không", "Số bất kỳ", "Chỉ để dễ theo dõi, hệ thống bỏ qua.")
+    row("Nội dung", "Có", f"Chữ, tối đa {MAX_CONTENT} ký tự", "Câu hỏi. Không được trùng câu đã có trong ngân hàng hoặc "
+        "trùng dòng khác trong file (không phân biệt hoa/thường, khoảng trắng thừa).")
+    row("Loại", "Có", " | ".join(TYPE_LABELS.values()), "Ghi đúng 1 trong các giá trị bên trái (chọn từ danh sách).")
+    row("Danh mục", "Có", f"Tên danh mục, tối đa {MAX_CATEGORY} ký tự", "Tên đã có (xem trang Danh mục) hoặc tên mới.")
+    row("Độ khó", "Có", " | ".join(DIFFICULTY_LABELS.values()), "Dùng để chia số câu theo độ khó khi tạo đề.")
+    row(f"Phương án {OPTION_LETTERS[0]} … Phương án {OPTION_LETTERS[-1]}", "Tùy loại",
+        f"Chữ, mỗi ô tối đa {MAX_OPTION} ký tự", f"Tối đa {MAX_OPTIONS} phương án. Điền liên tục từ A, ô trống bị bỏ qua. "
+        "Câu Đúng / Sai để trống hết.")
+    row("Đáp án đúng", "Có", "Chữ cái của phương án, hoặc Đúng / Sai", "Xem quy tắc từng loại ở mục 3.")
+
+    title("3. Quy tắc từng loại câu hỏi")
+    header("Loại", "Số phương án", "Cách ghi Đáp án đúng", "Ví dụ")
+    row(TYPE_LABELS[QuestionType.SINGLE], f"{MIN_OPTIONS[QuestionType.SINGLE]} - {MAX_OPTIONS}",
+        "Đúng 1 chữ cái, vd: B", "Phương án A=113, B=114, C=115 → Đáp án đúng: B")
+    row(TYPE_LABELS[QuestionType.MULTIPLE], f"{MIN_OPTIONS[QuestionType.MULTIPLE]} - {MAX_OPTIONS}",
+        "Từ 2 chữ cái trở lên, cách nhau dấu phẩy, vd: A,C. Phải còn ít nhất 1 phương án sai.",
+        "4 phương án, đúng A, B, D → Đáp án đúng: A,B,D")
+    row(TYPE_LABELS[QuestionType.TRUE_FALSE], "Không điền", "Ghi Đúng hoặc Sai",
+        "“Được dùng thang máy khi có cháy.” → Đáp án đúng: Sai")
+    line("Khi làm bài, câu Nhiều đáp án phải chọn đủ và đúng hết mới được điểm. Thứ tự phương án được xáo cho từng "
+         "người thi, nên đừng viết phương án kiểu “Cả A và B đều đúng” hay “Tất cả các ý trên”.")
+
+    title("4. Các bước nhập")
+    for step in (
+        "Bước 1: Điền câu hỏi vào trang Câu hỏi, mỗi dòng 1 câu (có thể chép từ trang Ví dụ).",
+        "Bước 2: Lưu file dạng .xlsx (tối đa 5MB, tối đa {} dòng).".format(MAX_ROWS),
+        "Bước 3: Ở Ngân hàng câu hỏi, bấm Nhập từ file và chọn file. Hệ thống hiện xem trước từng dòng: "
+        "Mới / Đã có / Lỗi (kèm lý do).",
+        "Bước 4: Bấm Nhập. Chỉ các dòng Mới được thêm; dòng Lỗi sửa trong file rồi nhập lại, dòng Đã có bị bỏ qua.",
+    ):
+        line(step)
+
+    title("5. Lỗi hay gặp")
+    header("Lỗi", "", "Nguyên nhân", "Cách sửa")
+    row("Thiếu cột", "", "Đổi tên / xóa cột tiêu đề", "Dùng lại file mẫu, giữ nguyên dòng tiêu đề.")
+    row("Đáp án đúng không hợp lệ", "", "Ghi nội dung thay vì chữ cái, hoặc chữ cái của ô trống",
+        "Ghi chữ cái (B, A,C); kiểm tra phương án đó đã có nội dung.")
+    row("Loại / Độ khó không hợp lệ", "", "Gõ sai chính tả", "Chọn từ danh sách trong ô.")
+    row("Phương án trùng nhau", "", "2 phương án giống hệt", "Sửa cho các phương án khác nhau.")
+    row("Đã có trong ngân hàng", "", "Câu này đã được nhập trước đó", "Không cần làm gì, dòng bị bỏ qua.")
+
+    title("6. Dành cho AI soạn câu hỏi (tóm tắt máy đọc)")
+    line("Xuất 1 bảng đúng các cột theo thứ tự: STT | Nội dung | Loại | Danh mục | Độ khó | Phương án A | Phương án B | "
+         "Phương án C | Phương án D | Phương án E | Phương án F | Đáp án đúng. "
+         f"Loại ∈ {{{', '.join(TYPE_LABELS.values())}}}. Độ khó ∈ {{{', '.join(DIFFICULTY_LABELS.values())}}}. "
+         f"1 đáp án: {MIN_OPTIONS[QuestionType.SINGLE]}-{MAX_OPTIONS} phương án, Đáp án đúng = 1 chữ cái. "
+         f"Nhiều đáp án: {MIN_OPTIONS[QuestionType.MULTIPLE]}-{MAX_OPTIONS} phương án, Đáp án đúng = ≥2 chữ cái cách "
+         "nhau dấu phẩy, không được đúng hết. Đúng / Sai: để trống phương án, Đáp án đúng = Đúng hoặc Sai. "
+         "Các phương án trong 1 câu không trùng nhau, không phụ thuộc thứ tự (không dùng “tất cả các ý trên”). "
+         "Mỗi câu chỉ có 1 cách hiểu, đáp án dựa trên quy định chuyên môn hiện hành.")
+    sheet.freeze_panes = "A2"
 
 
 def import_template(db: Session) -> bytes:
-    """File mẫu: trang "Câu hỏi" để điền (có danh sách chọn), trang "Ví dụ" cho từng loại, trang "Danh mục" liệt kê danh mục hiện có."""
+    """File mẫu: trang "Hướng dẫn" (đọc trước), trang "Câu hỏi" để điền (có danh sách chọn), trang "Ví dụ" cho từng loại, trang "Danh mục" liệt kê danh mục hiện có."""
     workbook = Workbook()
     sheet = workbook.active
-    sheet.title = "Câu hỏi"
-    examples = workbook.create_sheet("Ví dụ")
+    sheet.title = QUESTION_SHEET
+    examples = workbook.create_sheet(EXAMPLE_SHEET)
     for target in (sheet, examples):
         target.append(["STT", *(aliases[0] for aliases in COLUMNS.values())])
         for cell in target[1]:
@@ -299,7 +427,7 @@ def import_template(db: Session) -> bytes:
         examples.append(example)
 
     names = [c.name for c in db.query(QuestionCategory).order_by(QuestionCategory.is_default, QuestionCategory.name)]
-    listing = workbook.create_sheet("Danh mục")
+    listing = workbook.create_sheet(CATEGORY_SHEET)
     listing.append(["Danh mục hiện có (gõ tên mới ở trang Câu hỏi thì hệ thống tự tạo thêm)"])
     listing["A1"].font = Font(bold=True)
     listing.column_dimensions["A"].width = 70
@@ -326,6 +454,9 @@ def import_template(db: Session) -> bytes:
     )
     pick_type.add(f"C2:C{last}")
     sheet.add_data_validation(pick_type)
+
+    _guide_sheet(workbook, names)
+    workbook.active = 0  # mở file là thấy Hướng dẫn trước
 
     buffer = io.BytesIO()
     workbook.save(buffer)

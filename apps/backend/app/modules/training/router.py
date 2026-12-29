@@ -11,10 +11,22 @@ from app.common.access import require_module_manage
 from app.common.deps import get_current_user
 from app.db.session import get_db
 from app.models.system_log import LogLevel, LogSource
-from app.models.training import QUESTION_CODE_PREFIX, Exam, Question, QuestionCategory, QuestionDifficulty, QuestionType
+from app.models.training import (
+    QUESTION_CODE_PREFIX,
+    Exam,
+    ExamSurvey,
+    Question,
+    QuestionCategory,
+    QuestionDifficulty,
+    QuestionType,
+)
 from app.models.user import User
-from app.modules.training import service
+from app.modules.training import bulk, service
 from app.modules.training.schemas import (
+    BulkIdsIn,
+    BulkResultOut,
+    BulkSkipOut,
+    QuestionBulkUpdateIn,
     QuestionCategoryDeleteOut,
     QuestionCategoryIn,
     QuestionCategoryOut,
@@ -108,7 +120,7 @@ def rename_category(category_id: int, payload: QuestionCategoryIn, db: Session =
 
 @router.delete("/question-categories/{category_id}", response_model=QuestionCategoryDeleteOut)
 def delete_category(category_id: int, db: Session = Depends(get_db)):
-    """Xóa danh mục; câu hỏi và đề thi bên trong chuyển sang "Khác"."""
+    """Xóa danh mục; câu hỏi, đề thi, kỳ đánh giá thực hành bên trong chuyển sang "Khác"."""
     category = _get_category(db, category_id)
     if category.is_default:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Không thể xóa danh mục mặc định")
@@ -124,6 +136,9 @@ def delete_category(category_id: int, db: Session = Depends(get_db)):
     )
     db.query(Exam).filter(Exam.category_id == category_id).update(
         {Exam.category_id: default.id, Exam.updated_at: Exam.updated_at}, synchronize_session=False
+    )
+    db.query(ExamSurvey).filter(ExamSurvey.category_id == category_id).update(
+        {ExamSurvey.category_id: default.id, ExamSurvey.updated_at: ExamSurvey.updated_at}, synchronize_session=False
     )
     db.delete(category)
     _commit(
@@ -269,3 +284,33 @@ def update_question(question_id: int, payload: QuestionIn, db: Session = Depends
 def delete_question(question_id: int, db: Session = Depends(get_db)):
     db.delete(_get_question(db, question_id))
     db.commit()
+
+
+def _found_questions(db: Session, ids: list[int]) -> tuple[list[Question], list[BulkSkipOut]]:
+    found = {q.id: q for q in db.query(Question).filter(Question.id.in_(ids))}
+    missing = [BulkSkipOut(code=f"{QUESTION_CODE_PREFIX}{i:04d}", reason=bulk.NOT_FOUND) for i in ids if i not in found]
+    return [found[i] for i in ids if i in found], missing
+
+
+@router.post("/questions/bulk-delete", response_model=BulkResultOut)
+def bulk_delete_questions(payload: BulkIdsIn, db: Session = Depends(get_db)):
+    """Xóa vĩnh viễn nhiều câu (như xóa từng câu: đề đã tạo vẫn giữ bản chép của câu hỏi)."""
+    questions, skipped = _found_questions(db, payload.ids)
+    for question in questions:
+        db.delete(question)
+    db.commit()
+    return bulk.finish("Xóa câu hỏi hàng loạt", len(questions), skipped)
+
+
+@router.post("/questions/bulk-update", response_model=BulkResultOut)
+def bulk_update_questions(payload: QuestionBulkUpdateIn, db: Session = Depends(get_db)):
+    """Đổi danh mục và/hoặc độ khó cho nhiều câu cùng lúc."""
+    category = _get_category(db, payload.category_id) if payload.category_id is not None else None
+    questions, skipped = _found_questions(db, payload.ids)
+    for question in questions:
+        if category is not None:
+            question.category = category
+        if payload.difficulty is not None:
+            question.difficulty = payload.difficulty
+    db.commit()
+    return bulk.finish("Sửa câu hỏi hàng loạt", len(questions), skipped)

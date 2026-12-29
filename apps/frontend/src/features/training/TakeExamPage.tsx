@@ -83,7 +83,7 @@ function ExamIntro({ exam }: { exam: MyExamDetail }) {
   return (
     <section className="mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="bg-brand-700 px-5 py-6 text-white">
-        <p className="text-sm text-brand-100 [overflow-wrap:anywhere]">{exam.category.name}</p>
+        {exam.category && <p className="text-sm text-brand-100 [overflow-wrap:anywhere]">{exam.category.name}</p>}
         <h1 className="mt-1 text-xl font-bold [overflow-wrap:anywhere]">{exam.name}</h1>
       </div>
       <dl className="grid grid-cols-3 divide-x divide-slate-100 border-b border-slate-100 text-center">
@@ -97,7 +97,14 @@ function ExamIntro({ exam }: { exam: MyExamDetail }) {
       <div className="p-5">
         <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-600">
           {exam.due_date && <li>Bắt đầu chậm nhất trong ngày {formatViDate(exam.due_date)}.</li>}
-          <li>{exam.allow_retake ? "Được thi lại tới khi hết hạn, lấy kết quả cao nhất." : "Mỗi người chỉ được thi 1 lần."}</li>
+          {exam.exam_count > 1 && <li>Kỳ có {exam.exam_count} đề, bấm bắt đầu sẽ nhận ngẫu nhiên 1 đề.</li>}
+          <li>
+            {exam.allow_retake
+              ? exam.exam_count > 1
+                ? "Được thi lại tới khi hết hạn, mỗi lần thi lại ưu tiên đề chưa làm; lấy kết quả cao nhất."
+                : "Được thi lại tới khi hết hạn, lấy kết quả cao nhất."
+              : "Mỗi người chỉ được thi 1 lần."}
+          </li>
           <li>Bấm bắt đầu là tính giờ. Thoát ra giữa chừng, đồng hồ vẫn chạy.</li>
           <li>Câu trả lời tự lưu, mở lại là làm tiếp được khi còn giờ.</li>
           <li>Hết giờ, bài tự nộp với các câu đã trả lời.</li>

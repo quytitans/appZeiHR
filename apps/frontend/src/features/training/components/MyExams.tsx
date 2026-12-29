@@ -6,7 +6,7 @@ import { ExamKindBadge } from "@/features/training/components/ExamKindBadge";
 import { OutcomeBadge } from "@/features/training/components/OutcomeBadge";
 import { formatPercent, type MyExam } from "@/types/exam";
 
-/** Đề thi được giao cho tài khoản hiện tại, bấm cả thẻ để làm bài / làm tiếp / xem kết quả */
+/** Kỳ khảo sát được giao cho tài khoản hiện tại, bấm cả thẻ để làm bài / làm tiếp / xem kết quả */
 export function MyExams({ exams }: { exams: MyExam[] }) {
   return (
     <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
@@ -22,7 +22,7 @@ export function MyExams({ exams }: { exams: MyExam[] }) {
                 <span className="block text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">{exam.name}</span>
                 <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
                   <ExamKindBadge kind={exam.kind} />
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{exam.category.name}</span>
+                  {exam.category && <span className="min-w-0 [overflow-wrap:anywhere]">{exam.category.name}</span>}
                 </span>
                 <span className="mt-1.5 block text-sm text-slate-600">
                   {exam.question_count} câu · {exam.duration_minutes} phút · Đạt từ {exam.pass_percent}%

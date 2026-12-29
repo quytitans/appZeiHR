@@ -3,11 +3,11 @@ const OPTIONS = [
   {
     value: true,
     label: "Được thi lại",
-    hint: "Làm lại tới khi hết hạn, lấy kết quả cao nhất. Mỗi lần xáo lại câu hỏi và đáp án. Xem lại bài rồi thì không thi lại được nữa.",
+    hint: "Làm lại tới khi hết hạn, lấy kết quả cao nhất. Mỗi lần thi lại nhận 1 đề khác trong kỳ (hết đề thì quay vòng), xáo lại câu hỏi và đáp án. Xem lại bài rồi thì không thi lại được nữa.",
   },
 ];
 
-/** Số lần thi của đề, dùng ở form tạo đề và trang chi tiết đề */
+/** Số lần thi của kỳ khảo sát, dùng ở form tạo kỳ và trang chi tiết kỳ */
 export function ExamRetakeField({
   value,
   onChange,

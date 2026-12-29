@@ -1,6 +1,7 @@
 import { apiClient } from "@/api/client";
 import { saveBlob } from "@/api/documents";
 import type {
+  BulkResult,
   Question,
   QuestionCategory,
   QuestionCategoryWithCount,
@@ -38,6 +39,20 @@ export async function updateQuestion(id: number, payload: QuestionInput): Promis
 
 export async function deleteQuestion(id: number): Promise<void> {
   await apiClient.delete(`/training/questions/${id}`);
+}
+
+export async function bulkDeleteQuestions(ids: number[]): Promise<BulkResult> {
+  const { data } = await apiClient.post<BulkResult>("/training/questions/bulk-delete", { ids });
+  return data;
+}
+
+export async function bulkUpdateQuestions(payload: {
+  ids: number[];
+  category_id?: number;
+  difficulty?: QuestionDifficulty;
+}): Promise<BulkResult> {
+  const { data } = await apiClient.post<BulkResult>("/training/questions/bulk-update", payload);
+  return data;
 }
 
 export async function listQuestionCategories(): Promise<QuestionCategoryWithCount[]> {

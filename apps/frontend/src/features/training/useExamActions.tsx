@@ -9,14 +9,15 @@ import {
   EXAMS_KEY,
   MY_EXAMS_KEY,
   restoreExam,
+  surveyKey,
+  SURVEYS_KEY,
 } from "@/api/exams";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { ExamCandidatesModal } from "@/features/training/components/ExamCandidatesModal";
 import { getErrorDetail } from "@/lib/errors";
 import { toast } from "@/lib/toast";
 import type { ExamSummary } from "@/types/exam";
 
-/** Thao tác trên 1 đề (người thi, nhân bản, xóa, khôi phục) dùng chung cho danh sách, Lưu trữ và trang chi tiết.
+/** Thao tác trên 1 đề (nhân bản, xóa, khôi phục) dùng chung cho danh sách, Lưu trữ và trang chi tiết.
  *  `dialogs` phải được render trong trang. */
 export function useExamActions({
   onCloned,
@@ -28,11 +29,13 @@ export function useExamActions({
   onRestored?: () => void;
 } = {}) {
   const queryClient = useQueryClient();
-  const [dialog, setDialog] = useState<{ kind: "candidates" | "delete" | "restore"; exam: ExamSummary } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: "delete" | "restore"; exam: ExamSummary } | null>(null);
   const close = () => setDialog(null);
 
-  function refreshLists() {
+  function refreshLists(exam?: ExamSummary) {
     queryClient.invalidateQueries({ queryKey: EXAMS_KEY });
+    queryClient.invalidateQueries({ queryKey: SURVEYS_KEY });
+    if (exam) queryClient.invalidateQueries({ queryKey: surveyKey(exam.survey.id) });
     queryClient.invalidateQueries({ queryKey: EXAM_ARCHIVE_INFO_KEY });
     queryClient.invalidateQueries({ queryKey: MY_EXAMS_KEY });
   }
@@ -40,7 +43,7 @@ export function useExamActions({
   const cloneMutation = useMutation({
     mutationFn: (exam: ExamSummary) => cloneExam(exam.id),
     onSuccess: (copy) => {
-      queryClient.invalidateQueries({ queryKey: EXAMS_KEY });
+      refreshLists(copy);
       toast.success(`Đã nhân bản thành ${copy.code}`);
       onCloned?.(copy);
     },
@@ -55,29 +58,28 @@ export function useExamActions({
       queryClient.removeQueries({ queryKey: examKey(exam.id) });
     },
     onError: (err) => toast.error(getErrorDetail(err) ?? "Không xóa được đề thi. Vui lòng thử lại."),
-    onSettled: () => {
+    onSettled: (_, __, exam) => {
       close();
-      refreshLists();
+      refreshLists(exam);
     },
   });
 
   const restoreMutation = useMutation({
     mutationFn: (exam: ExamSummary) => restoreExam(exam.id),
     onSuccess: (_, exam) => {
-      toast.success(`Đã khôi phục ${exam.code} về Ngân hàng đề thi`);
+      toast.success(`Đã khôi phục ${exam.code} về kỳ ${exam.survey.code}`);
       queryClient.invalidateQueries({ queryKey: examKey(exam.id) });
       onRestored?.();
     },
     onError: (err) => toast.error(getErrorDetail(err) ?? "Không khôi phục được đề thi. Vui lòng thử lại."),
-    onSettled: () => {
+    onSettled: (_, __, exam) => {
       close();
-      refreshLists();
+      refreshLists(exam);
     },
   });
 
   let dialogs: ReactNode = null;
-  if (dialog?.kind === "candidates") dialogs = <ExamCandidatesModal exam={dialog.exam} onClose={close} />;
-  else if (dialog?.kind === "delete")
+  if (dialog?.kind === "delete")
     dialogs = (
       <ConfirmDialog
         tone="danger"
@@ -86,8 +88,8 @@ export function useExamActions({
           <>
             <span className="line-clamp-3 font-medium text-slate-700 [overflow-wrap:anywhere]">{dialog.exam.name}</span>
             <span className="mt-1 block">
-              Đề chuyển vào Lưu trữ, người thi không thấy đề nữa. Ai đang làm dở vẫn được làm nốt, kết quả đã thi còn
-              nguyên.
+              Đề chuyển vào Lưu trữ, không còn được giao cho người thi của kỳ {dialog.exam.survey.code}. Ai đang làm dở
+              vẫn được làm nốt, kết quả đã thi còn nguyên.
             </span>
           </>
         }
@@ -106,9 +108,11 @@ export function useExamActions({
           <>
             <span className="line-clamp-3 font-medium text-slate-700 [overflow-wrap:anywhere]">{dialog.exam.name}</span>
             <span className="mt-1 block">
-              {dialog.exam.status === "published" && !dialog.exam.is_overdue
-                ? "Đề đang ở trạng thái Công khai và còn hạn nên người thi sẽ thấy lại ngay."
-                : "Đề trở về Ngân hàng đề thi, giữ nguyên trạng thái lúc xóa."}
+              {dialog.exam.survey.archived
+                ? `Đề trở về kỳ ${dialog.exam.survey.code}, nhưng kỳ này đang nằm trong Lưu trữ: khôi phục cả kỳ thì người thi mới thấy.`
+                : dialog.exam.survey.status === "published" && dialog.exam.is_ready
+                  ? `Đề trở về kỳ ${dialog.exam.survey.code} đang công khai và được giao cho người thi ngay.`
+                  : `Đề trở về kỳ ${dialog.exam.survey.code}.`}
             </span>
           </>
         }
@@ -125,7 +129,6 @@ export function useExamActions({
     clone: (exam: ExamSummary) => {
       if (!cloneMutation.isPending) cloneMutation.mutate(exam);
     },
-    editCandidates: (exam: ExamSummary) => setDialog({ kind: "candidates", exam }),
     restore: (exam: ExamSummary) => setDialog({ kind: "restore", exam }),
     remove: (exam: ExamSummary) => setDialog({ kind: "delete", exam }),
   };
