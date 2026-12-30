@@ -10,7 +10,6 @@ import {
   EXAM_RESULTS_KEY,
   EXAMS_KEY,
   exportExamResults,
-  GRADING_QUEUE_KEY,
   listExamResults,
   listResultPeople,
   MY_EXAMS_KEY,
@@ -32,7 +31,6 @@ import { ExamDueText } from "@/features/training/components/ExamDueText";
 import { ExamStatusBadge } from "@/features/training/components/ExamStatusBadge";
 import { currentMonth, currentYear, formatDay, rangeText } from "@/features/training/monthRange";
 import { ExamKindBadge } from "@/features/training/components/ExamKindBadge";
-import { GradingNotice } from "@/features/training/components/GradingNotice";
 import { MyHistory } from "@/features/training/components/MyHistory";
 import { PersonResults, RESULT_PAGE_SIZES } from "@/features/training/components/PersonResults";
 import { ResultCard, resultCheckClass, resultStripClass } from "@/features/training/components/ResultCard";
@@ -52,7 +50,6 @@ import {
   type Candidate,
   type ExamOutcome,
   type ExamResultSummary,
-  type GradingQueueItem,
   type ResultPeopleFilters,
 } from "@/types/exam";
 import { POSITION_LEVEL_LABELS, POSITION_LEVELS, type PositionLevel } from "@/types/personnel";
@@ -137,15 +134,6 @@ function ManagerResults() {
     setSearchInput("");
   }
 
-  function openForGrading(item: GradingQueueItem) {
-    setMode("survey");
-    setFilters(NO_FILTERS);
-    setRanges((prev) => ({ ...prev, survey: ALL_TIME }));
-    setSearchInput(item.code);
-    setShowFilters(false);
-    setOpenId(item.survey_id);
-  }
-
   const people = useQuery({ queryKey: [...EXAM_RESULTS_KEY, "people"], queryFn: listResultPeople });
   const options = useMemo(() => people.data ?? [], [people.data]);
   const departments = useMemo(() => distinct(options, (c) => c.department_id, (c) => c.department_name), [options]);
@@ -197,9 +185,9 @@ function ManagerResults() {
       await queryClient.invalidateQueries({ queryKey: [...EXAM_RESULTS_KEY, "list"] });
       return false;
     }
-    // Danh sách người thi, bài tự luận đang mở và khung nhắc chấm phải khớp số liệu trên thẻ
+    // Danh sách người thi và bài tự luận đang mở phải khớp số liệu trên thẻ
     await Promise.all(
-      [[...EXAM_RESULTS_KEY, id], [...EXAM_RESULTS_KEY, "practice", id], ["exam-essays", id], GRADING_QUEUE_KEY].map((queryKey) =>
+      [[...EXAM_RESULTS_KEY, id], [...EXAM_RESULTS_KEY, "practice", id], ["exam-essays", id]].map((queryKey) =>
         queryClient.invalidateQueries({ queryKey }, { throwOnError: true }),
       ),
     );
@@ -257,7 +245,6 @@ function ManagerResults() {
 
   return (
     <>
-      <GradingNotice onOpen={openForGrading} />
       <div
         role="group"
         aria-label="Cách xem kết quả"

@@ -10,7 +10,7 @@ import { FeatureCard } from "@/components/ui/FeatureCard";
 import { Icon } from "@/components/ui/Icon";
 import { KeyAccessModal } from "@/components/ui/KeyAccessModal";
 import { findAccessItem } from "@/config/accessRegistry";
-import { useGradingQueue } from "@/features/training/components/GradingNotice";
+import { useGradingQueue } from "@/features/training/useGradingQueue";
 import { isTodo, MyExams } from "@/features/training/components/MyExams";
 import { MyHistory } from "@/features/training/components/MyHistory";
 import { TrainingGuide } from "@/features/training/components/TrainingGuide";
