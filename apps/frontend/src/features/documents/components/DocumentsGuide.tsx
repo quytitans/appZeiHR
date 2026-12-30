@@ -53,5 +53,5 @@ const VIEWER_GUIDES = [VIEWER];
  *  tài liệu thì sửa nội dung ở đây. */
 export function DocumentsGuide({ isAdmin, canUpload }: { isAdmin: boolean; canUpload: boolean }) {
   const guides = isAdmin ? ADMIN_GUIDES : canUpload ? UPLOADER_GUIDES : VIEWER_GUIDES;
-  return <UsageGuide guides={guides} storageKey="hkmedi-documents-guide-hidden" />;
+  return <UsageGuide guides={guides} />;
 }

@@ -9,48 +9,45 @@ export interface Guide {
   notes: string[];
 }
 
-function readHidden(key: string): boolean {
-  try {
-    return localStorage.getItem(key) === "1";
-  } catch {
-    return false; // trình duyệt chặn lưu trữ: cứ hiện hướng dẫn
-  }
-}
-
 /** Khung "Hướng dẫn sử dụng" dưới tiêu đề trang 1 chức năng: luồng 4 bước + lưu ý, mỗi vai trò 1 tab (chỉ có 1 hướng
- *  dẫn thì không hiện tab). Thu gọn được, máy nhớ lựa chọn theo storageKey. */
-export function UsageGuide({ guides, storageKey }: { guides: Guide[]; storageKey: string }) {
-  const [hidden, setHidden] = useState(() => readHidden(storageKey));
+ *  dẫn thì không hiện tab). Mỗi lần vào trang đều thu gọn, nút trắng nổi bật để mở. */
+export function UsageGuide({ guides }: { guides: Guide[] }) {
+  const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<string | null>(null);
   const guide = guides.find((g) => g.tab === tab) ?? guides[0];
-
-  function toggle() {
-    setHidden(!hidden);
-    try {
-      localStorage.setItem(storageKey, hidden ? "0" : "1");
-    } catch {
-      // không lưu được thì chỉ có tác dụng tới khi tải lại trang
-    }
-  }
 
   return (
     <section className="mb-4 overflow-hidden rounded-2xl bg-gradient-to-br from-brand-700 to-brand-900 text-white shadow-sm sm:mb-6">
       <button
         type="button"
-        onClick={toggle}
-        aria-expanded={!hidden}
-        className="flex min-h-[3rem] w-full items-center gap-3 px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-300 sm:px-6"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="group flex min-h-[3.5rem] w-full items-center gap-3 px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-300 sm:px-6"
       >
         <Icon name="lightbulb" className="h-5 w-5 shrink-0 text-brand-200" />
         <h2 className="min-w-0 flex-1 text-base font-semibold">Hướng dẫn sử dụng</h2>
-        <span className="text-sm text-brand-100">{hidden ? "Xem" : "Thu gọn"}</span>
-        <Icon
-          name="chevron-right"
-          className={`h-4 w-4 shrink-0 text-brand-200 transition-transform ${hidden ? "rotate-90" : "-rotate-90"}`}
-        />
+        <span
+          className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full pl-4 pr-3 text-sm transition-colors ${
+            open
+              ? "bg-white/10 font-medium text-brand-100 group-hover:bg-white/20"
+              : "bg-white font-semibold text-brand-700 shadow-sm group-hover:bg-brand-100"
+          }`}
+        >
+          {open ? (
+            "Thu gọn"
+          ) : (
+            <span>
+              Xem<span className="hidden sm:inline"> hướng dẫn</span>
+            </span>
+          )}
+          <Icon
+            name="chevron-right"
+            className={`h-4 w-4 shrink-0 transition-transform ${open ? "-rotate-90" : "rotate-90"}`}
+          />
+        </span>
       </button>
 
-      {!hidden && (
+      {open && (
         <div className="px-4 pb-4 sm:px-6 sm:pb-6">
           {guides.length > 1 && (
             <div role="group" aria-label="Chọn hướng dẫn" className="mb-4 flex gap-1 rounded-xl bg-white/10 p-1 sm:max-w-lg">

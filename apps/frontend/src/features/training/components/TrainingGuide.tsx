@@ -36,5 +36,5 @@ const LEARNER_GUIDES = [LEARNER];
 /** Hướng dẫn sử dụng trang Đào tạo nội bộ. Nội dung phải khớp quy tắc thi thật (CLAUDE.md mục Đào tạo nội bộ), đổi quy
  *  tắc thì sửa ở đây. */
 export function TrainingGuide({ canManage }: { canManage: boolean }) {
-  return <UsageGuide guides={canManage ? MANAGER_GUIDES : LEARNER_GUIDES} storageKey="hkmedi-training-guide-hidden" />;
+  return <UsageGuide guides={canManage ? MANAGER_GUIDES : LEARNER_GUIDES} />;
 }
