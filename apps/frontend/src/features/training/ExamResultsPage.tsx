@@ -10,6 +10,7 @@ import {
   EXAM_RESULTS_KEY,
   EXAMS_KEY,
   exportExamResults,
+  GRADING_QUEUE_KEY,
   listExamResults,
   listResultPeople,
   MY_EXAMS_KEY,
@@ -34,7 +35,9 @@ import { ExamKindBadge } from "@/features/training/components/ExamKindBadge";
 import { GradingNotice } from "@/features/training/components/GradingNotice";
 import { MyHistory } from "@/features/training/components/MyHistory";
 import { PersonResults, RESULT_PAGE_SIZES } from "@/features/training/components/PersonResults";
+import { ResultCard, resultCheckClass, resultStripClass } from "@/features/training/components/ResultCard";
 import { ExamResultRows, PracticeResultRows } from "@/features/training/components/ResultRows";
+import { SurveyRefreshButton } from "@/features/training/components/SurveyRefreshButton";
 import { useCanManageTraining } from "@/features/training/useCanManageTraining";
 import { useSurveyActions } from "@/features/training/useSurveyActions";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -180,12 +183,29 @@ function ManagerResults() {
     performed_from: range.from || undefined,
     performed_to: range.to || undefined,
   };
+  const listKey = [...EXAM_RESULTS_KEY, "list", params, search];
   const { data, isLoading, error, isPlaceholderData } = useQuery({
-    queryKey: [...EXAM_RESULTS_KEY, "list", params, search],
+    queryKey: listKey,
     queryFn: () => listExamResults({ ...params, search: search || undefined }),
     enabled: mode === "survey",
     placeholderData: (previous) => previous,
   });
+  /** Lấy số liệu mới nhất của RIÊNG 1 kỳ, thẻ giữ nguyên vị trí. false = kỳ không còn trong danh sách đang xem */
+  async function refreshSurvey(id: number): Promise<boolean> {
+    const [fresh] = await listExamResults({ ...peopleFilters, archived: params.archived, survey_id: id });
+    if (!fresh) {
+      await queryClient.invalidateQueries({ queryKey: [...EXAM_RESULTS_KEY, "list"] });
+      return false;
+    }
+    // Danh sách người thi, bài tự luận đang mở và khung nhắc chấm phải khớp số liệu trên thẻ
+    await Promise.all(
+      [[...EXAM_RESULTS_KEY, id], [...EXAM_RESULTS_KEY, "practice", id], ["exam-essays", id], GRADING_QUEUE_KEY].map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }, { throwOnError: true }),
+      ),
+    );
+    queryClient.setQueryData<ExamResultSummary[]>(listKey, (old) => old?.map((item) => (item.survey.id === id ? fresh : item)));
+    return true;
+  }
   const peopleFilterCount = Object.values(filters).filter(Boolean).length;
   const activeFilters = peopleFilterCount + [range.from, range.to].filter(Boolean).length;
   const rangeLabel = rangeText(range.from, range.to);
@@ -414,7 +434,7 @@ function ManagerResults() {
           </label>
         </div>
       )}
-      <ul className={`space-y-3 transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}>
+      <ul className={`space-y-4 transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}>
         {visible.map((item) => (
           <ExamResultCard
             key={item.survey.id}
@@ -422,6 +442,7 @@ function ManagerResults() {
             onSelect={() => selection.toggle(item)}
             item={item}
             filters={peopleFilters}
+            onRefresh={() => refreshSurvey(item.survey.id)}
             open={openId === item.survey.id}
             onToggle={() => setOpenId(openId === item.survey.id ? null : item.survey.id)}
             onDelete={item.survey.archived_at ? undefined : () => actions.remove(item.survey, item.to_grade)}
@@ -481,7 +502,9 @@ function ExamResultCard({
   onSelect,
   onDelete,
   onRestore,
+  onRefresh,
 }: {
+  onRefresh: () => Promise<boolean>;
   onDelete?: () => void;
   onRestore?: () => void;
   selected: boolean;
@@ -510,97 +533,111 @@ function ExamResultCard({
     { label: "Chưa làm", count: total - done - in_progress, dot: "bg-slate-300" },
   ];
   return (
-    <li
-      className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${
-        selected
-          ? "border-brand-300 ring-1 ring-brand-300"
-          : to_grade
-            ? "border-amber-400 ring-1 ring-amber-400"
-            : "border-slate-200"
-      }`}
-    >
-      <div className={`relative flex items-stretch ${selected ? "bg-brand-50/60" : ""}`}>
-        {/* Ô tick nằm ngoài nút mở thẻ (không lồng phần tử tương tác) */}
-        <RowCheckbox padded checked={selected} onChange={onSelect} label={`Chọn kỳ ${exam.code}`} />
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded={open}
-          className="block min-w-0 flex-1 py-4 pl-2 pr-4 text-left hover:bg-brand-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
-        >
-          <span className="flex items-start gap-3 pr-9">
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold text-slate-900 [overflow-wrap:anywhere] sm:text-base">{exam.name}</span>
+    <ResultCard
+      open={open}
+      selected={selected}
+      alert={to_grade > 0}
+      endLabel={`Hết kỳ ${exam.code}`}
+      onCollapse={onToggle}
+      header={
+        <>
+          <span className={resultCheckClass}>
+            <RowCheckbox padded checked={selected} onChange={onSelect} label={`Chọn kỳ ${exam.code}`} />
+          </span>
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={open}
+            className={`block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset ${
+              open ? "focus-visible:ring-white" : "focus-visible:ring-brand-500"
+            }`}
+          >
+            <span className={`${resultStripClass(open, selected)} pr-12 sm:pr-[9.5rem]`}>
+              <span className="min-w-0 flex-1 text-sm font-semibold [overflow-wrap:anywhere] sm:text-base">{exam.name}</span>
+              <span className="shrink-0 text-right sm:flex sm:flex-row-reverse sm:items-baseline sm:gap-2">
+                <strong className={`block text-lg font-extrabold tabular-nums ${open ? "text-white" : "text-brand-700"}`}>
+                  {practice ? (total ? Math.floor((passed / total) * 100) : 0) : total ? Math.floor((done / total) * 100) : 0}%
+                </strong>
+                <span className={`block text-xs ${open ? "text-brand-100" : "text-slate-600"}`}>
+                  {practice ? `${passed}/${total} người đạt` : `${done}/${total} đã làm`}
+                </span>
+              </span>
+              <Icon
+                name="chevron-right"
+                className={`h-5 w-5 shrink-0 transition-transform ${open ? "-rotate-90" : "rotate-90 text-brand-700"}`}
+              />
             </span>
-            <span className="shrink-0 text-right">
-              <strong className="block text-xl font-extrabold tabular-nums text-brand-700">
-                {practice ? (total ? Math.floor((passed / total) * 100) : 0) : total ? Math.floor((done / total) * 100) : 0}%
-              </strong>
-              <span className="block text-xs text-slate-500">
-                {practice ? `${passed}/${total} người đạt` : `${done}/${total} đã làm`}
+            <span className="block px-4 pb-4 pt-3">
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                <span className="tabular-nums">{exam.code}</span>
+                <ExamKindBadge kind={exam.kind} />
+                {exam.archived_at ? (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800">Lưu trữ</span>
+                ) : (
+                  exam.status === "draft" && <ExamStatusBadge status={exam.status} />
+                )}
+                <span>{practice ? `${exam.criteria_count} tiêu chí` : `${exam.exam_count} đề`}</span>
+                <span>Đạt từ {exam.pass_percent}%</span>
+                {exam.essay_exam_count > 0 && <span>Có tự luận</span>}
+                {!practice && exam.allow_retake && <span>Được thi lại</span>}
+                {!practice && <ExamDueText exam={exam} />}
+              </span>
+              {to_grade > 0 && (
+                <span className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-200 px-2.5 py-1 text-xs font-semibold text-amber-900">
+                  <Icon name="edit" className="h-3.5 w-3.5" />
+                  Cần chấm tự luận: {to_grade} người
+                </span>
+              )}
+              <span className="mt-2 grid gap-x-4 gap-y-0.5 text-xs sm:grid-cols-2">
+                {facts.map((fact) => (
+                  <span key={fact.label} className="min-w-0 max-sm:[overflow-wrap:anywhere] sm:truncate" title={fact.title ?? fact.value}>
+                    <span className="text-slate-500">{fact.label}: </span>
+                    <span className="text-slate-900">{fact.value}</span>
+                  </span>
+                ))}
+              </span>
+              <span className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-slate-200" aria-hidden="true">
+                <span className="bg-emerald-500" style={width(passed)} />
+                <span className="bg-red-500" style={width(failed)} />
+                <span className="bg-amber-500" style={width(pending)} />
+                <span className="bg-amber-300" style={width(in_progress)} />
+              </span>
+              <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                {legend
+                  .filter((l) => l.count > 0)
+                  .map((l) => (
+                    <span key={l.label} className="inline-flex items-center gap-1.5">
+                      <span className={`h-2 w-2 rounded-full ${l.dot}`} />
+                      {l.label} <strong className="tabular-nums text-slate-900">{l.count}</strong>
+                    </span>
+                  ))}
               </span>
             </span>
-            <Icon
-              name="chevron-right"
-              className={`mt-1 h-5 w-5 shrink-0 text-slate-400 transition-transform ${open ? "-rotate-90" : "rotate-90"}`}
+          </button>
+          {/* Máy tính: trên dải tiêu đề. Điện thoại: hàng riêng dưới thẻ, tên kỳ không bị ép hẹp thêm */}
+          <SurveyRefreshButton
+            code={exam.code}
+            onRefresh={onRefresh}
+            className="absolute right-12 top-2.5 hidden h-8 w-[5.75rem] sm:inline-flex"
+          />
+          <div className="flex justify-end px-4 pb-3 sm:hidden">
+            <SurveyRefreshButton code={exam.code} onRefresh={onRefresh} className="relative inline-flex h-10 w-28" />
+          </div>
+          <span className={`absolute right-1 top-1.5 ${
+              open ? "[&>button:active]:bg-white/20 [&>button]:text-white" : "[&>button]:text-brand-700"
+            }`}>
+            <ActionMenu
+              title={`${exam.code} · ${exam.name}`}
+              items={[
+                onRestore && { icon: "refresh", label: "Khôi phục", onClick: onRestore },
+                onDelete && { icon: "trash", label: "Xóa", danger: true, onClick: onDelete },
+              ]}
             />
           </span>
-          <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
-            <span className="tabular-nums">{exam.code}</span>
-            <ExamKindBadge kind={exam.kind} />
-            {exam.archived_at ? (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800">Lưu trữ</span>
-            ) : (
-              exam.status === "draft" && <ExamStatusBadge status={exam.status} />
-            )}
-            <span>{practice ? `${exam.criteria_count} tiêu chí` : `${exam.exam_count} đề`}</span>
-            <span>Đạt từ {exam.pass_percent}%</span>
-            {exam.essay_exam_count > 0 && <span>Có tự luận</span>}
-            {!practice && exam.allow_retake && <span>Được thi lại</span>}
-            {!practice && <ExamDueText exam={exam} />}
-          </span>
-          {to_grade > 0 && (
-            <span className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-200 px-2.5 py-1 text-xs font-semibold text-amber-900">
-              <Icon name="edit" className="h-3.5 w-3.5" />
-              Cần chấm tự luận: {to_grade} người
-            </span>
-          )}
-          <span className="mt-2 grid gap-x-4 gap-y-0.5 text-xs sm:grid-cols-2">
-            {facts.map((fact) => (
-              <span key={fact.label} className="min-w-0 max-sm:[overflow-wrap:anywhere] sm:truncate" title={fact.title ?? fact.value}>
-                <span className="text-slate-400">{fact.label}: </span>
-                <span className="text-slate-700">{fact.value}</span>
-              </span>
-            ))}
-          </span>
-          <span className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-slate-200" aria-hidden="true">
-            <span className="bg-emerald-500" style={width(passed)} />
-            <span className="bg-red-500" style={width(failed)} />
-            <span className="bg-amber-500" style={width(pending)} />
-            <span className="bg-amber-300" style={width(in_progress)} />
-          </span>
-          <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-            {legend
-              .filter((l) => l.count > 0)
-              .map((l) => (
-                <span key={l.label} className="inline-flex items-center gap-1.5">
-                  <span className={`h-2 w-2 rounded-full ${l.dot}`} />
-                  {l.label} <strong className="tabular-nums text-slate-900">{l.count}</strong>
-                </span>
-              ))}
-          </span>
-        </button>
-        <span className="absolute right-1 top-3">
-          <ActionMenu
-            title={`${exam.code} · ${exam.name}`}
-            items={[
-              onRestore && { icon: "refresh", label: "Khôi phục", onClick: onRestore },
-              onDelete && { icon: "trash", label: "Xóa", danger: true, onClick: onDelete },
-            ]}
-          />
-        </span>
-      </div>
-      {open && (practice ? <PracticeResultRows surveyId={exam.id} filters={filters} /> : <ExamResultRows examId={exam.id} filters={filters} />)}
-    </li>
+        </>
+      }
+    >
+      {practice ? <PracticeResultRows surveyId={exam.id} filters={filters} /> : <ExamResultRows examId={exam.id} filters={filters} />}
+    </ResultCard>
   );
 }

@@ -49,7 +49,7 @@ function FilterChips<K extends string>({
   onChange: (key: K) => void;
 }) {
   return (
-    <div className="no-scrollbar flex gap-2 overflow-x-auto bg-brand-50/70 px-4 py-2">
+    <div className="no-scrollbar flex gap-2 overflow-x-auto border-b border-brand-100 bg-brand-50 px-3 py-2 sm:px-4">
       {options.map((o) => (
         <button
           key={o.key}
@@ -89,7 +89,7 @@ export function PracticeResultRows({ surveyId, filters }: { surveyId: number; fi
   if (!rows) return <RowsStatus loading={isLoading} error={error} />;
   const visible = rows.filter(PRACTICE_FILTERS[filter].match);
   return (
-    <div className="border-t border-slate-200">
+    <div>
       <FilterChips
         value={filter}
         onChange={setFilter}
@@ -121,7 +121,7 @@ export function PracticeResultRows({ surveyId, filters }: { surveyId: number; fi
 export function PracticeResultRow({ row, title, subtitle }: { row: PracticeRow; title: string; subtitle: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <li className="flex items-start gap-3 px-4 py-3">
+    <li className="flex items-start gap-3 px-3 py-3 sm:px-4">
       <div className="min-w-0 flex-1 sm:grid sm:grid-cols-2 sm:items-start sm:gap-4">
         <div className="min-w-0">
           <p className="text-sm font-medium text-slate-900 [overflow-wrap:anywhere]">{title}</p>
@@ -142,7 +142,7 @@ export function PracticeResultRow({ row, title, subtitle }: { row: PracticeRow; 
           </button>
         </div>
       </div>
-      <div className="flex w-24 shrink-0 flex-col items-end gap-1">
+      <div className="flex shrink-0 flex-col items-end gap-1 sm:w-24">
         <strong className={`text-base font-bold tabular-nums ${row.result.passed ? "text-emerald-700" : "text-red-600"}`}>
           {formatPercent(row.result.percent)}
         </strong>
@@ -155,7 +155,7 @@ export function PracticeResultRow({ row, title, subtitle }: { row: PracticeRow; 
 
 function RowsStatus({ loading, error }: { loading: boolean; error: unknown }) {
   return (
-    <p className={`border-t border-slate-200 px-4 py-6 text-center text-sm ${loading ? "text-slate-500" : "text-red-600"}`}>
+    <p className={`px-4 py-6 text-center text-sm ${loading ? "text-slate-500" : "text-red-600"}`}>
       {loading ? "Đang tải..." : (getErrorDetail(error) ?? "Không tải được chi tiết. Vui lòng thử lại.")}
     </p>
   );
@@ -195,7 +195,7 @@ export function ExamResultRows({ examId, filters }: { examId: number; filters: R
     }))
     .filter((o) => o.key !== "to_grade" || o.count > 0 || filter === "to_grade");
   return (
-    <div className="border-t border-slate-200">
+    <div>
       <FilterChips value={filter} onChange={setFilter} options={options} />
       {visible.length === 0 && (
         <p className="px-4 py-6 text-center text-sm text-slate-500">
@@ -244,7 +244,7 @@ export function TheoryResultRow({
       {/* Chạm chỗ nào trên dòng cũng mở; nút "Chấm ... câu" là bản dùng được bằng bàn phím */}
       <div
         onClick={has_essay ? () => setOpen((v) => !v) : undefined}
-        className={`flex items-center gap-3 px-4 py-3 ${background} ${has_essay ? "cursor-pointer" : ""}`}
+        className={`flex items-center gap-2.5 px-3 py-3 sm:gap-3 sm:px-4 ${background} ${has_essay ? "cursor-pointer" : ""}`}
       >
         {avatar && <Avatar name={title} passed={result?.passed} />}
         <div className="min-w-0 flex-1 sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center sm:gap-4">
@@ -305,7 +305,7 @@ export function TheoryResultRow({
             </div>
           )}
         </div>
-        <div className="flex w-24 shrink-0 flex-col items-end gap-1">
+        <div className="flex shrink-0 flex-col items-end gap-1 sm:w-24">
           {result ? (
             <>
               {result.passed !== null && (

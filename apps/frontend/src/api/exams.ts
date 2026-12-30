@@ -254,6 +254,8 @@ export interface ListResultsParams extends ResultPeopleFilters {
   performed_to?: string;
   /** false = kỳ đang dùng, true = kỳ đã xóa (trong Lưu trữ) */
   archived?: boolean;
+  /** Chỉ lấy 1 kỳ (làm mới riêng kỳ đó) */
+  survey_id?: number;
 }
 
 export async function listExamResults(params: ListResultsParams): Promise<ExamResultSummary[]> {

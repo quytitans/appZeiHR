@@ -342,12 +342,19 @@ def _vn_day_start_utc(day: date) -> datetime:
 class SurveyFilters:
     """Bộ lọc theo KỲ, dùng chung cho 2 cách xem (theo kỳ / theo nhân sự).
     performed_from / performed_to: theo NGÀY THỰC HIỆN (lần đầu công khai, giờ VN, tính trọn ngày).
-    archived: false = kỳ đang dùng, true = kỳ đã xóa (trong Lưu trữ), không gửi = cả hai."""
+    archived: false = kỳ đang dùng, true = kỳ đã xóa (trong Lưu trữ), không gửi = cả hai.
+    survey_id: chỉ 1 kỳ (nút Làm mới trên từng thẻ)."""
 
     def __init__(
-        self, performed_from: date | None = None, performed_to: date | None = None, archived: bool | None = None
+        self,
+        performed_from: date | None = None,
+        performed_to: date | None = None,
+        archived: bool | None = None,
+        survey_id: int | None = None,
     ):
         self.conditions = []
+        if survey_id is not None:
+            self.conditions.append(ExamSurvey.id == survey_id)
         if performed_from is not None:
             self.conditions.append(ExamSurvey.published_at >= _vn_day_start_utc(performed_from))
         if performed_to is not None:

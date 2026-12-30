@@ -7,6 +7,7 @@ import { BulkActionBar, BulkButton } from "@/components/ui/BulkActionBar";
 import { Icon } from "@/components/ui/Icon";
 import { Pagination } from "@/components/ui/Pagination";
 import { RowCheckbox, SelectAllCheckbox } from "@/components/ui/SelectAllCheckbox";
+import { ResultCard, resultCheckClass, resultStripClass } from "@/features/training/components/ResultCard";
 import { PracticeResultRow, TheoryResultRow } from "@/features/training/components/ResultRows";
 import { formatDay } from "@/features/training/monthRange";
 import { useRowSelection } from "@/hooks/useRowSelection";
@@ -109,7 +110,7 @@ export function PersonResults({
           <span className="ml-auto hidden text-xs text-slate-400 sm:inline">Tick để xuất Excel theo bộ lọc đang bật</span>
         </label>
       </div>
-      <ul className={`space-y-3 transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}>
+      <ul className={`space-y-4 transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}>
         {visible.map((person) => {
           const open = toggled[person.key] ?? people.length === 1;
           return (
@@ -159,33 +160,52 @@ function PersonCard({
   );
   const passed = counts.find((c) => c.key === "passed")?.count ?? 0;
   return (
-    <li
-      className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${
-        selected ? "border-brand-300 ring-1 ring-brand-300" : "border-slate-200"
-      }`}
-    >
-      <div className={`flex items-stretch ${selected ? "bg-brand-50/60" : ""}`}>
-        {/* Ô tick nằm ngoài nút mở thẻ (không lồng phần tử tương tác) */}
-        <RowCheckbox padded checked={selected} onChange={onSelect} label={`Chọn ${person.person_name}`} />
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded={open}
-          className="flex min-w-0 flex-1 items-start gap-3 py-3.5 pl-2 pr-4 text-left hover:bg-brand-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
-        >
-          <span
-            aria-hidden="true"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-bold text-brand-700"
-          >
-            {(person.person_name.split(/\s+/).pop() ?? "").charAt(0).toUpperCase()}
+    <ResultCard
+      open={open}
+      selected={selected}
+      endLabel={`Hết kết quả của ${person.person_name}`}
+      onCollapse={onToggle}
+      header={
+        <>
+          <span className={resultCheckClass}>
+            <RowCheckbox padded checked={selected} onChange={onSelect} label={`Chọn ${person.person_name}`} />
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">{person.person_name}</span>
-            <span className="block text-xs text-slate-500 [overflow-wrap:anywhere]">
-              {[person.position_title, person.department_name].filter(Boolean).join(" · ") || person.user?.username}
-              {!person.user && " · Nhập tay"}
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={open}
+            className={`block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset ${
+              open ? "focus-visible:ring-white" : "focus-visible:ring-brand-500"
+            }`}
+          >
+            <span className={`${resultStripClass(open, selected)} pr-4`}>
+              <span
+                aria-hidden="true"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-sm font-bold text-brand-700"
+              >
+                {(person.person_name.split(/\s+/).pop() ?? "").charAt(0).toUpperCase()}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold [overflow-wrap:anywhere]">
+                  {person.person_name}
+                </span>
+                <span className={`block text-xs [overflow-wrap:anywhere] ${open ? "text-brand-100" : "text-slate-600"}`}>
+                  {[person.position_title, person.department_name].filter(Boolean).join(" · ") || person.user?.username}
+                  {!person.user && " · Nhập tay"}
+                </span>
+              </span>
+              <span className="shrink-0 text-right">
+                <strong className={`block text-xl font-extrabold tabular-nums ${open ? "text-white" : "text-brand-700"}`}>
+                  {passed}/{person.surveys.length}
+                </strong>
+                <span className={`block text-xs ${open ? "text-brand-100" : "text-slate-600"}`}>kỳ đạt</span>
+              </span>
+              <Icon
+                name="chevron-right"
+                className={`h-5 w-5 shrink-0 transition-transform ${open ? "-rotate-90" : "rotate-90 text-brand-700"}`}
+              />
             </span>
-            <span className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+            <span className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-2.5 text-xs text-slate-600">
               {counts.map((c) => (
                 <span key={c.key} className="inline-flex items-center gap-1.5">
                   <span className={`h-2 w-2 rounded-full ${c.dot}`} />
@@ -193,27 +213,16 @@ function PersonCard({
                 </span>
               ))}
             </span>
-          </span>
-          <span className="shrink-0 text-right">
-            <strong className="block text-xl font-extrabold tabular-nums text-brand-700">
-              {passed}/{person.surveys.length}
-            </strong>
-            <span className="block text-xs text-slate-500">kỳ đạt</span>
-          </span>
-          <Icon
-            name="chevron-right"
-            className={`mt-1 h-5 w-5 shrink-0 text-slate-400 transition-transform ${open ? "-rotate-90" : "rotate-90"}`}
-          />
-        </button>
-      </div>
-      {open && (
-        <ul className="divide-y divide-slate-100 border-t border-slate-200">
-          {person.surveys.map((item) => (
-            <PersonSurveyRow key={item.survey.id} item={item} />
-          ))}
-        </ul>
-      )}
-    </li>
+          </button>
+        </>
+      }
+    >
+      <ul className="divide-y divide-slate-100">
+        {person.surveys.map((item) => (
+          <PersonSurveyRow key={item.survey.id} item={item} />
+        ))}
+      </ul>
+    </ResultCard>
   );
 }
 
